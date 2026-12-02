@@ -99,9 +99,66 @@ function coinTypeFromPoolType(typeTag: string | undefined): string {
 }
 
 /**
+ * Safety valve for the exhaustive goal-pool event scans: 200 pages x 50 events
+ * = 10k events of one type. Hitting it with pages still left throws: a partial
+ * scan must not be reported as the whole list. Exported so tests can pin it.
+ */
+export const MAX_GOAL_POOL_EVENT_PAGES = 200;
+const GOAL_POOL_EVENT_PAGE_SIZE = 50;
+
+type GoalPoolEventName = 'GoalPoolOpened' | 'ContributionRecorded';
+type EventPage = Awaited<ReturnType<SuiClient['queryEvents']>>;
+
+/**
+ * Reads EVERY `eventName` event newest-first, following nextCursor until
+ * hasNextPage === false, and hands each event's parsedJson to `visit` (which
+ * returns true to stop early). A page that is malformed or incomplete, or a scan
+ * that hits the page cap with pages left, throws naming the event type; RPC
+ * errors propagate unchanged. The first page is never treated as the whole list.
+ */
+async function scanGoalPoolEvents(
+  client: SuiClient,
+  network: NetworkType,
+  eventName: GoalPoolEventName,
+  visit: (parsed: Record<string, unknown>) => boolean,
+): Promise<void> {
+  const packageId = eventTypePackageIdFor(network);
+  let cursor: EventPage['nextCursor'] = null;
+  for (let pages = 1; ; pages += 1) {
+    const page: EventPage = await client.queryEvents({
+      query: { MoveEventType: `${packageId}::njangi_goal_pool::${eventName}` },
+      limit: GOAL_POOL_EVENT_PAGE_SIZE,
+      order: 'descending',
+      cursor: cursor ?? undefined,
+    });
+    if (!page || !Array.isArray(page.data)) {
+      throw new Error(`Could not read ${eventName} events: page ${pages} has no data array.`);
+    }
+    if (typeof page.hasNextPage !== 'boolean') {
+      throw new Error(`Could not read ${eventName} events: page ${pages} does not say whether more pages follow.`);
+    }
+    if (page.hasNextPage && !page.nextCursor) {
+      throw new Error(`Could not read ${eventName} events: page ${pages} has more pages but no nextCursor.`);
+    }
+    for (const event of page.data) {
+      if (visit((event.parsedJson ?? {}) as Record<string, unknown>)) return;
+    }
+    if (!page.hasNextPage) return;
+    if (pages >= MAX_GOAL_POOL_EVENT_PAGES) {
+      throw new Error(
+        `Could not read every ${eventName} event: stopped after ${MAX_GOAL_POOL_EVENT_PAGES} pages with more remaining.`,
+      );
+    }
+    cursor = page.nextCursor;
+  }
+}
+
+/**
  * Lists GoalPools opened by an admin (newest first). Used by the dashboard.
  * Throws when the events can't be read: `[]` would read as "no pools", and the
  * dashboard cached that. Its caller keeps the cached pools on a throw.
+ * `opts.limit` caps the matching pools returned (the newest N); without it every
+ * pool is returned. It is not the RPC page size.
  */
 export async function findGoalPoolsByAdmin(
   client: SuiClient,
@@ -109,18 +166,13 @@ export async function findGoalPoolsByAdmin(
   adminAddress: string,
   opts?: { limit?: number },
 ): Promise<GoalPoolSummary[]> {
-  const packageId = eventTypePackageIdFor(network);
-  const limit = opts?.limit ?? 100;
+  const cap = opts?.limit;
   const target = normalizeAddress(adminAddress);
   const out: GoalPoolSummary[] = [];
-  const events = await client.queryEvents({
-    query: { MoveEventType: `${packageId}::njangi_goal_pool::GoalPoolOpened` },
-    limit,
-    order: 'descending',
-  });
-  for (const event of events.data) {
-    const p = (event.parsedJson ?? {}) as Record<string, unknown>;
-    if (typeof p.admin !== 'string' || normalizeAddress(p.admin) !== target) continue;
+  const full = () => cap !== undefined && out.length >= cap;
+  await scanGoalPoolEvents(client, network, 'GoalPoolOpened', (p) => {
+    if (full()) return true;
+    if (typeof p.admin !== 'string' || normalizeAddress(p.admin) !== target) return false;
     out.push({
       poolId: String(p.pool_id),
       name: typeof p.name === 'string' ? p.name : decodeBytesToType(p.name),
@@ -134,7 +186,8 @@ export async function findGoalPoolsByAdmin(
       requiresAttestation: Boolean(p.requires_attestation),
       openedAtMs: Number(p.opened_at_ms ?? 0),
     });
-  }
+    return full();
+  });
   return out;
 }
 
@@ -195,6 +248,8 @@ export interface GoalPoolContributor {
 /**
  * Lists contributors via ContributionRecorded events (gross, newest first).
  * Throws when the events can't be read, rather than reporting nobody paid.
+ * `opts.limit` caps the contributions returned (the newest N); without it every
+ * contribution is returned. It is not the RPC page size.
  */
 export async function listGoalPoolContributors(
   client: SuiClient,
@@ -202,20 +257,16 @@ export async function listGoalPoolContributors(
   poolId: string,
   opts?: { limit?: number },
 ): Promise<GoalPoolContributor[]> {
-  const packageId = eventTypePackageIdFor(network);
-  const limit = opts?.limit ?? 200;
+  const cap = opts?.limit;
   const target = normalizeAddress(poolId);
   const out: GoalPoolContributor[] = [];
-  const events = await client.queryEvents({
-    query: { MoveEventType: `${packageId}::njangi_goal_pool::ContributionRecorded` },
-    limit,
-    order: 'descending',
-  });
-  for (const event of events.data) {
-    const p = (event.parsedJson ?? {}) as Record<string, unknown>;
-    if (typeof p.pool_id !== 'string' || normalizeAddress(p.pool_id) !== target) continue;
+  const full = () => cap !== undefined && out.length >= cap;
+  await scanGoalPoolEvents(client, network, 'ContributionRecorded', (p) => {
+    if (full()) return true;
+    if (typeof p.pool_id !== 'string' || normalizeAddress(p.pool_id) !== target) return false;
     out.push({ contributor: String(p.contributor), amount: String(p.amount ?? '0') });
-  }
+    return full();
+  });
   return out;
 }
 

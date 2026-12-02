@@ -26,6 +26,8 @@ describe('findGoalPoolsByAdmin', () => {
           { parsedJson: { pool_id: POOL, admin: ADMIN, name: 'Roof', beneficiary: ADMIN, goal_kind: 0 } },
           { parsedJson: { pool_id: '0xother', admin: '0x' + 'c'.repeat(64) } },
         ],
+        hasNextPage: false,
+        nextCursor: null,
       }),
     );
     const pools = await findGoalPoolsByAdmin(client, 'testnet', ADMIN);
@@ -33,7 +35,7 @@ describe('findGoalPoolsByAdmin', () => {
   });
 
   it('answers [] when the read succeeded and the admin has no pools', async () => {
-    const client = clientAnswering(() => Promise.resolve({ data: [] }));
+    const client = clientAnswering(() => Promise.resolve({ data: [], hasNextPage: false, nextCursor: null }));
     await expect(findGoalPoolsByAdmin(client, 'testnet', ADMIN)).resolves.toEqual([]);
   });
 
@@ -49,7 +51,11 @@ describe('listGoalPoolContributors', () => {
 
   it("lists the pool's contributions", async () => {
     const client = clientAnswering(() =>
-      Promise.resolve({ data: [{ parsedJson: { pool_id: POOL, contributor: ADMIN, amount: '5' } }] }),
+      Promise.resolve({
+        data: [{ parsedJson: { pool_id: POOL, contributor: ADMIN, amount: '5' } }],
+        hasNextPage: false,
+        nextCursor: null,
+      }),
     );
     await expect(listGoalPoolContributors(client, 'testnet', POOL)).resolves.toEqual([
       { contributor: ADMIN, amount: '5' },
