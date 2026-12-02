@@ -54,7 +54,6 @@ function loadOpenControlGate(): (inputs: GateInputs) => boolean {
   const match = panel.match(/const openControlDisabled\s*=\s*([\s\S]*?);\s*\n/);
   expect(match).not.toBeNull();
   const expr = (match as RegExpMatchArray)[1];
-  // eslint-disable-next-line @typescript-eslint/no-implied-eval, no-new-func
   const evaluate = new Function(
     'isReady',
     'openLock',
