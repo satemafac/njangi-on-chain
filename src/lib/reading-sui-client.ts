@@ -20,6 +20,9 @@
 // confirmed by the signing client (signing-sui-client.ts), unchanged.
 // Methods not listed here (getTransactionBlock, queryTransactionBlocks, …)
 // are the pooled client's own, still JSON-RPC.
+// The pooled client itself (sui-rpc-failover.ts getPooledSuiClient) carries
+// these read methods too when it carries a 2.x read source
+// (installReadingSuiClientMethods), so its direct callers read the same way.
 
 import type { EventId, PaginatedEvents, SuiClient, SuiEventFilter, SuiObjectDataOptions } from '@mysten/sui/client';
 import { getCurrentNetwork, type NetworkType } from '@/services/network-config';
@@ -136,21 +139,16 @@ function pageOfOwned(
   return { refs, hasNextPage: end < whole.length, nextCursor: last ? last.objectId : cursor };
 }
 
-// Keyed by the pooled client it wraps, so a new pooled client gets a new wrapper.
-let readingClients = new WeakMap<object, SuiClient>();
-
 /**
- * The read-only client for `network` (default: the current one). A pooled
- * client without a 2.x read source (a test's stub) is returned as it is,
- * as sui-read.ts keeps JSON-RPC for one.
+ * The read methods a reading client serves off JSON-RPC for `net`, through
+ * the shared read layer (sui-read.ts) and the 2.x reads, in the JSON-RPC
+ * shapes callers parse: SuiClient method names, plus V2_READS_KEY. A read
+ * that fails throws (a SuiReadError, a listing that fails or stops short, an
+ * unserved filter, a cursor not in the list); none falls back to JSON-RPC.
+ * getReadingSuiClient serves them over the pooled client, and
+ * getPooledSuiClient installs them on it (installReadingSuiClientMethods).
  */
-export function getReadingSuiClient(network?: NetworkType): SuiClient {
-  const net = network ?? getCurrentNetwork();
-  const pooled = getPooledSuiClient({ network: net });
-  if (!attachedV2ReadSource(pooled)) return pooled;
-  const existing = readingClients.get(pooled);
-  if (existing) return existing;
-
+export function readingSuiClientMethods(net: NetworkType): Record<PropertyKey, unknown> {
   const opts = { network: net };
   const reads = lazyV2Reads(net);
 
@@ -242,7 +240,7 @@ export function getReadingSuiClient(network?: NetworkType): SuiClient {
     return (confirmed ?? indexed) as Awaited<ReturnType<SuiClient['waitForTransaction']>>;
   };
 
-  const overrides: Record<PropertyKey, unknown> = {
+  return {
     getObject,
     multiGetObjects,
     getOwnedObjects,
@@ -255,6 +253,40 @@ export function getReadingSuiClient(network?: NetworkType): SuiClient {
     // v11-circle-tx.ts reads the asset policy through these when present.
     [V2_READS_KEY]: reads,
   };
+}
+
+/**
+ * Gives `client`, when it carries a 2.x read source, the read methods of
+ * readingSuiClientMethods as its own non-enumerable properties (as
+ * attachV2ReadSource gives it the source), so they shadow SuiClient's
+ * JSON-RPC methods and stay out of equality checks and logs. A client without
+ * a source keeps its JSON-RPC methods, as sui-read.ts does for one.
+ */
+export function installReadingSuiClientMethods<T extends object>(client: T, network: NetworkType): T {
+  if (!attachedV2ReadSource(client)) return client;
+  const methods = readingSuiClientMethods(network);
+  for (const key of Reflect.ownKeys(methods)) {
+    Object.defineProperty(client, key, { value: methods[key], enumerable: false, configurable: true, writable: true });
+  }
+  return client;
+}
+
+// Keyed by the pooled client it wraps, so a new pooled client gets a new wrapper.
+let readingClients = new WeakMap<object, SuiClient>();
+
+/**
+ * The read-only client for `network` (default: the current one). A pooled
+ * client without a 2.x read source (a test's stub) is returned as it is,
+ * as sui-read.ts keeps JSON-RPC for one.
+ */
+export function getReadingSuiClient(network?: NetworkType): SuiClient {
+  const net = network ?? getCurrentNetwork();
+  const pooled = getPooledSuiClient({ network: net });
+  if (!attachedV2ReadSource(pooled)) return pooled;
+  const existing = readingClients.get(pooled);
+  if (existing) return existing;
+
+  const overrides = readingSuiClientMethods(net);
   const client = new Proxy(pooled, {
     get(target, prop) {
       if (Object.prototype.hasOwnProperty.call(overrides, prop)) return overrides[prop];
