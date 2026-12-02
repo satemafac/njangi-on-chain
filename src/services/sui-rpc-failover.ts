@@ -12,6 +12,7 @@ import {
   type NetworkType,
 } from './network-config';
 import { attachV2ReadSource, lazyV2ReadSource } from '@/lib/v2-read-source';
+import { installReadingSuiClientMethods } from '@/lib/reading-sui-client';
 
 const directClientPool = new Map<string, SuiClient>();
 const failoverClientPool = new Map<string, SuiClient>();
@@ -262,6 +263,14 @@ class SuiFailoverTransport implements SuiTransport {
       );
     }
 
+    // Every endpoint answered that it has retired JSON-RPC (markCooldown keeps
+    // that answer as the reason): not a transient failure, so say what it is.
+    if (cooldownReasons.length > 0 && cooldownReasons.every((reason) => isJsonRpcWithdrawnError(reason))) {
+      return new Error(
+        `[sui.transport:${method}] All configured Sui RPC endpoints have retired JSON-RPC and are in cooldown for about ${remainingSeconds}s.`,
+      );
+    }
+
     return new Error(
       `[sui.transport:${method}] All configured Sui RPC endpoints are cooling down after transient failures. Retry in about ${remainingSeconds}s.`,
     );
@@ -432,6 +441,11 @@ export function getPooledSuiClient(args: SharedSuiClientArgs = {}): SuiClient {
     const network = networkOfPooledClient(args);
     if (network) {
       attachV2ReadSource(client, lazyV2ReadSource(network));
+      // So do the client's own read methods (getObject, multiGetObjects,
+      // getDynamicFields, queryEvents, getCoins, …): installed on it, as
+      // getReadingSuiClient() serves them, for the callers that read it
+      // directly. A client without a source keeps its JSON-RPC methods.
+      installReadingSuiClientMethods(client, network);
     }
     failoverClientPool.set(cacheKey, client);
   }
