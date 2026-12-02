@@ -511,8 +511,10 @@ export function CycleEscrowPanel({
 
   // Every control that opens a round shares this gate and this label, so no
   // two of them can be enabled at once — the 2026-08-30 duplicate open came
-  // from two controls with two separate ideas of "in flight".
-  const openControlDisabled = !isReady || isOpenRoundLocked(openLock) || !circleIsActive;
+  // from two controls with two separate ideas of "in flight". A failed read
+  // is not "no round": while loadError is set the round may already be open
+  // (the escrow.loadFailed notice says so), so no open control is offered.
+  const openControlDisabled = !isReady || isOpenRoundLocked(openLock) || !circleIsActive || loadError;
   const openControlLabel = (idleLabel: string): string =>
     openLock.kind === 'submitting'
       ? t('escrow.openingRound')
@@ -693,6 +695,14 @@ export function CycleEscrowPanel({
     setOpenLock(next);
   }, []);
 
+  // The latest loadError for onStartRound's re-check after its awaits: a
+  // refresh can fail while the sanctions or compliance reads are in flight,
+  // and the callback's own `loadError` is the value from before they began.
+  const loadErrorRef = useRef(loadError);
+  useEffect(() => {
+    loadErrorRef.current = loadError;
+  }, [loadError]);
+
   // Every open control funnels through here. The open does NOT go through
   // runWithSigner: its busy flag clears when the transaction resolves, and
   // that is exactly the window the duplicate open slipped through.
@@ -700,6 +710,13 @@ export function CycleEscrowPanel({
     // The ref, not the rendered value: two clicks inside one render must
     // not both get past this line.
     if (isOpenRoundLocked(openLockRef.current)) return;
+    // A failed read is not "no round": the round may already be open. Refuse
+    // without taking the lock, so the controls come back as soon as a later
+    // read succeeds.
+    if (loadError) {
+      toast.error(t('escrow.loadFailed'));
+      return;
+    }
     if (!isReady) {
       toast.error(t('toast.signInAgain'));
       return;
@@ -740,6 +757,11 @@ export function CycleEscrowPanel({
     }
     // The awaits above yielded; another control may have taken the lock.
     if (isOpenRoundLocked(openLockRef.current)) return;
+    // ...and a refresh may have failed meanwhile: still not "no round".
+    if (loadErrorRef.current) {
+      toast.error(t('escrow.loadFailed'));
+      return;
+    }
     const priorEscrowId = summary?.escrowId ?? null;
     // A refunded escrow keeps its round pinned on chain once the
     // duplicate-open guard is published; the builder chains the release
@@ -803,6 +825,7 @@ export function CycleEscrowPanel({
     }
   }, [
     isReady,
+    loadError,
     userAddress,
     network,
     circleId,
