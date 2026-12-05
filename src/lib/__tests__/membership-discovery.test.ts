@@ -8,6 +8,7 @@ jest.mock('@/services/sui-rpc-failover', () => ({
 }));
 jest.mock('@/services/network-config', () => ({
   getCurrentNetwork: () => 'testnet',
+  getNetworkConfig: () => ({ packageId: '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee' }),
 }));
 jest.mock('@/lib/circle-chain', () => ({
   getPublishedPackageMetadata: () => ({ originalId: mockOriginalId, publishedAt: '0xnew' }),
@@ -73,7 +74,7 @@ describe('isCurrentMemberOrAdmin', () => {
   const withTable = { admin: '0xadmin', members: { fields: { id: { id: '0xtable' } } } };
   const clientWith = (
     getObject: () => Promise<unknown>,
-    getDynamicFieldObject: () => Promise<unknown> = async () => ({ data: { content: {} } }),
+    getDynamicFieldObject: () => Promise<unknown> = async () => ({ data: { content: { fields: { value: { type: '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02::njangi_members::Member' } } } } }),
   ) => ({ getObject: jest.fn(getObject), getDynamicFieldObject: jest.fn(getDynamicFieldObject) }) as never;
 
   it('confirms the admin without reading the members table', async () => {
