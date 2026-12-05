@@ -56,6 +56,7 @@
 
 import { getCurrentNetwork, type NetworkType } from '@/services/network-config';
 import { getPooledSuiClient, withSuiRpcFailover } from '@/services/sui-rpc-failover';
+import { appPackageIds } from './app-packages';
 import { discoverMemberCircleIds } from './membership-discovery';
 import { getPublishedPackageMetadata } from './circle-chain';
 import { cachedRead } from './sui-read';
@@ -194,6 +195,82 @@ interface MemberRow {
   payoutPosition: number | null;
 }
 
+/** A members-table value's Move type when it is this app's Member: a
+ *  package, then exactly `njangi_members::Member` (no type arguments). */
+const MEMBER_VALUE_TYPE = /^(0x[0-9a-fA-F]{1,64})::njangi_members::Member$/;
+
+/** A members-table entry's own Move type, `0x2::dynamic_field::Field<address, V>`:
+ *  captures V. */
+const MEMBERS_FIELD_TYPE = /^0x0*2::dynamic_field::Field<address,\s*(.+)>$/;
+
+/** The 64 lowercase hex digits of a Sui address (left-padded), or null when
+ *  `value` is not one. */
+function memberAddressHex(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const hex = value.toLowerCase().replace(/^0x/, '');
+  return hex !== '' && hex.length <= 64 && /^[0-9a-f]+$/.test(hex) ? hex.padStart(64, '0') : null;
+}
+
+/**
+ * Throws unless the members-table entry `data` (getDynamicFieldObject's
+ * `data`) holds njangi_members::Member from one of this app's packages on
+ * `network`: appPackageIds (app-packages.ts), exactly. The value's type is
+ * read from the value itself and from the entry's `Field<address, V>` type;
+ * a missing, unparseable, conflicting or foreign type is a failed read,
+ * never the member's row and never an absence. So is a package list that
+ * cannot be computed, an empty list, or a list holding an id that is not a
+ * Sui address: the list is never replaced by a fallback and no id in it is
+ * skipped. Mirrors membership-discovery.ts's assertAppMemberType.
+ */
+function assertAppMemberEntry(data: unknown, network: NetworkType): void {
+  const record = asRecord(data);
+  const content = asRecord(record?.content);
+  const value = asRecord(asRecord(content?.fields)?.value);
+  const types: unknown[] = [];
+  if (value && value.type != null) types.push(value.type);
+  for (const entryType of [content?.type, record?.type]) {
+    if (entryType == null) continue;
+    const valueType =
+      typeof entryType === 'string' ? MEMBERS_FIELD_TYPE.exec(entryType)?.[1] : undefined;
+    if (valueType === undefined) {
+      throw new Error(`members entry of type ${String(entryType)} is not a Field<address, V>`);
+    }
+    types.push(valueType);
+  }
+  let packageHex: string | null = null;
+  for (const type of types) {
+    const packageId = typeof type === 'string' ? MEMBER_VALUE_TYPE.exec(type)?.[1] : undefined;
+    const hex = packageId === undefined ? null : memberAddressHex(packageId);
+    if (hex === null) {
+      throw new Error(`members entry of type ${String(type)} is not njangi_members::Member`);
+    }
+    if (packageHex !== null && packageHex !== hex) {
+      throw new Error(`members entry's types disagree: ${types.map(String).join(', ')}`);
+    }
+    packageHex = hex;
+  }
+  if (packageHex === null) {
+    throw new Error('members entry carries no Move type');
+  }
+  if (!network) {
+    throw new Error("no network to read this app's packages on");
+  }
+  const appPackages: unknown = appPackageIds(network);
+  if (!Array.isArray(appPackages) || appPackages.length === 0) {
+    throw new Error(`no packages of this app on ${network} to read a members entry against`);
+  }
+  const appHexes = appPackages.map((id: unknown) => {
+    const hex = memberAddressHex(id);
+    if (hex === null) {
+      throw new Error(`this app's package list on ${network} holds ${String(id)}, which is not a Sui address`);
+    }
+    return hex;
+  });
+  if (!appHexes.includes(packageHex)) {
+    throw new Error(`members entry of type ${String(types[0])} is not from this app's packages on ${network}`);
+  }
+}
+
 /**
  * The member's own row. Absence is meaningful: a membership receipt can
  * outlive a removal, so the receipt is only a discovery hint and this is
@@ -202,6 +279,10 @@ interface MemberRow {
  * Returns `undefined` when the lookup could not be performed (RPC error),
  * distinct from `null` for "verified absent" — the caller must not turn an
  * outage into "not a member".
+ *
+ * The entry counts only when its value is this app's njangi_members::Member
+ * (assertAppMemberEntry): a look-alike from another package, or a value
+ * with no type, is `undefined` as well, never the member's row.
  */
 async function readMemberRow(
   membersTableId: string | null,
@@ -221,10 +302,14 @@ async function readMemberRow(
     }
     const content = field.data?.content;
     if (!content || content.dataType !== 'moveObject') return undefined;
+    // Only this app's njangi_members::Member is the member's row: anything
+    // else throws, and the catch below makes it unknown (undefined).
+    assertAppMemberEntry(field.data, network);
     const outer = asRecord((content as { fields?: unknown }).fields);
     const value = asRecord(outer?.value);
-    const inner = asRecord(value?.fields) ?? value ?? outer;
-    if (!inner) return undefined;
+    // The row is the entry's value, never the Field's own fields.
+    if (!value) return undefined;
+    const inner = asRecord(value.fields) ?? value;
 
     // payout_position is Option<u64>: `{ fields: { vec: [n] } }` or null.
     let payoutPosition: number | null = null;

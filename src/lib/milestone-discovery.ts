@@ -9,6 +9,7 @@
 import type { SuiClient } from '@mysten/sui/client';
 import type { NetworkType } from '../services/whatsapp-registry-service';
 import { getNetworkConfig, getPackageIdForNetwork } from '../services/network-config';
+import { appPackageIds } from './app-packages';
 import { getPublishedPackageMetadata } from './circle-chain';
 import { getPooledSuiClient } from '../services/sui-rpc-failover';
 import { getCircleConfigFields } from './circle-config';
@@ -760,10 +761,91 @@ export async function readCircleGoalContext(
   }
 }
 
+/** A members-table value's Move type when it is this app's Member: a
+ *  package, then exactly `njangi_members::Member` (no type arguments). */
+const MEMBER_VALUE_TYPE = /^(0x[0-9a-fA-F]{1,64})::njangi_members::Member$/;
+
+/** A members-table entry's own Move type, `0x2::dynamic_field::Field<address, V>`:
+ *  captures V. */
+const MEMBERS_FIELD_TYPE = /^0x0*2::dynamic_field::Field<address,\s*(.+)>$/;
+
+/** The 64 lowercase hex digits of a Sui address (left-padded), or null when
+ *  `value` is not one. */
+function memberAddressHex(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const hex = value.toLowerCase().replace(/^0x/, '');
+  return hex !== '' && hex.length <= 64 && /^[0-9a-f]+$/.test(hex) ? hex.padStart(64, '0') : null;
+}
+
+/**
+ * Throws unless the members-table entry `data` (getDynamicFieldObject's
+ * `data`) holds njangi_members::Member from one of this app's packages on
+ * `network`: appPackageIds (app-packages.ts), exactly. The value's type is
+ * read from the value itself and from the entry's `Field<address, V>` type;
+ * a missing, unparseable, conflicting or foreign type is a failed read,
+ * never the member's row and never an absence. So is a package list that
+ * cannot be computed, an empty list, or a list holding an id that is not a
+ * Sui address: the list is never replaced by a fallback and no id in it is
+ * skipped. Mirrors membership-discovery.ts's assertAppMemberType.
+ */
+function assertAppMemberEntry(data: unknown, network: NetworkType): void {
+  const record = asRecord(data);
+  const content = asRecord(record?.content);
+  const value = asRecord(asRecord(content?.fields)?.value);
+  const types: unknown[] = [];
+  if (value && value.type != null) types.push(value.type);
+  for (const entryType of [content?.type, record?.type]) {
+    if (entryType == null) continue;
+    const valueType =
+      typeof entryType === 'string' ? MEMBERS_FIELD_TYPE.exec(entryType)?.[1] : undefined;
+    if (valueType === undefined) {
+      throw new Error(`members entry of type ${String(entryType)} is not a Field<address, V>`);
+    }
+    types.push(valueType);
+  }
+  let packageHex: string | null = null;
+  for (const type of types) {
+    const packageId = typeof type === 'string' ? MEMBER_VALUE_TYPE.exec(type)?.[1] : undefined;
+    const hex = packageId === undefined ? null : memberAddressHex(packageId);
+    if (hex === null) {
+      throw new Error(`members entry of type ${String(type)} is not njangi_members::Member`);
+    }
+    if (packageHex !== null && packageHex !== hex) {
+      throw new Error(`members entry's types disagree: ${types.map(String).join(', ')}`);
+    }
+    packageHex = hex;
+  }
+  if (packageHex === null) {
+    throw new Error('members entry carries no Move type');
+  }
+  if (!network) {
+    throw new Error("no network to read this app's packages on");
+  }
+  const appPackages: unknown = appPackageIds(network);
+  if (!Array.isArray(appPackages) || appPackages.length === 0) {
+    throw new Error(`no packages of this app on ${network} to read a members entry against`);
+  }
+  const appHexes = appPackages.map((id: unknown) => {
+    const hex = memberAddressHex(id);
+    if (hex === null) {
+      throw new Error(`this app's package list on ${network} holds ${String(id)}, which is not a Sui address`);
+    }
+    return hex;
+  });
+  if (!appHexes.includes(packageHex)) {
+    throw new Error(`members entry of type ${String(types[0])} is not from this app's packages on ${network}`);
+  }
+}
+
 /**
  * Best-effort membership probe via the circle's members Table. Returns
  * null on RPC trouble so callers can fail open (the contract enforces
  * membership on chain anyway).
+ *
+ * An entry counts only when its value is this app's njangi_members::Member
+ * (assertAppMemberEntry): a look-alike from another package, or a value with
+ * no type, is null (unknown), never true. Only `dynamicFieldNotFound` is a
+ * confirmed absence (false).
  */
 export async function isCircleMember(
   membersTableId: string | null,
@@ -787,7 +869,11 @@ export async function isCircleMember(
       const code = (field.error as { code?: string }).code ?? '';
       return code === 'dynamicFieldNotFound' ? false : null;
     }
-    return field.data ? true : false;
+    // Neither an error nor an entry is not a confirmed absence: unknown.
+    if (!field.data) return null;
+    // Any other value type throws, and the catch below answers null.
+    assertAppMemberEntry(field.data, network);
+    return true;
   } catch {
     return null;
   }
