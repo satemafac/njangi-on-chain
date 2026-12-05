@@ -43,6 +43,7 @@ jest.mock('@/services/network-config', () => ({
   getCurrentNetwork: () => 'testnet',
   getGraphqlUrlForNetwork: () => mockGraphqlUrl,
   getCurrentGraphqlUrl: () => mockGraphqlUrl,
+  getNetworkConfig: () => ({ packageId: '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee' }),
 }));
 jest.mock('@/lib/circle-chain', () => ({
   getPublishedPackageMetadata: () => ({
@@ -95,8 +96,8 @@ const circleAnswer = {
   },
 };
 
-/** The members entry, as address(address: MEMBERS_TABLE) { dynamicField(...) { name { json } } } answers it. */
-const memberEntry = (address: string) => ({ data: { address: { dynamicField: { name: { json: address } } } } });
+/** The members entry, as address(address: MEMBERS_TABLE) { dynamicField(...) { name { json } value { ... on MoveValue { type { repr } } } } } answers it: this app's njangi_members::Member. */
+const memberEntry = (address: string) => ({ data: { address: { dynamicField: { name: { json: address }, value: { type: { repr: '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02::njangi_members::Member' } } } } } });
 const noMemberEntry = { data: { address: { dynamicField: null } } };
 
 /**

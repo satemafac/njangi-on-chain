@@ -33,7 +33,7 @@ const graphqlResponse = (body: unknown) =>
   Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 
 /** The members entry as Sui GraphQL answers it: the Member's fields under `value.json`. */
-const graphqlEntry = (json: unknown) => ({ data: { address: { dynamicField: { value: { json } } } } });
+const graphqlEntry = (json: unknown) => ({ data: { address: { dynamicField: { value: { type: { repr: '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02::njangi_members::Member' }, json } } } } });
 
 /** The same entry as JSON-RPC getDynamicFieldObject gives it: a Field whose `value` is the Member struct. */
 const rpcEntry = (fields: Record<string, unknown>) => ({
@@ -43,9 +43,9 @@ const rpcEntry = (fields: Record<string, unknown>) => ({
     digest: 'digest',
     content: {
       dataType: 'moveObject',
-      type: '0x2::dynamic_field::Field<address, 0xc::njangi_circles::Member>',
+      type: '0x2::dynamic_field::Field<address, 0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02::njangi_members::Member>',
       hasPublicTransfer: false,
-      fields: { id: { id: '0x5' }, name: MEMBER, value: { type: '0xc::njangi_circles::Member', fields } },
+      fields: { id: { id: '0x5' }, name: MEMBER, value: { type: '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02::njangi_members::Member', fields } },
     },
   },
 });

@@ -27,6 +27,7 @@
 import type { SuiClient } from '@mysten/sui/client';
 import { getCurrentNetwork, getGraphqlUrlForNetwork, type NetworkType } from '@/services/network-config';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
+import { appPackageIds } from './app-packages';
 import { getPublishedPackageMetadata } from './circle-chain';
 import { cachedRead, isGoneObjectResponse } from './sui-read';
 
@@ -277,10 +278,11 @@ const CIRCLE_MEMBERSHIP_QUERY = `query ($id: SuiAddress!) {
  *  table id and named by the member's BCS bytes (its 32 address bytes). A
  *  Table's id is not an object, so object(address: <table id>) answers
  *  `object: null` for every table (NJA-2909); address(...) answers
- *  `dynamicField: null` for a non-member. */
+ *  `dynamicField: null` for a non-member. The value's Move type is read too:
+ *  the entry counts only when it is this app's njangi_members::Member. */
 const MEMBERS_ENTRY_QUERY = `query ($table: SuiAddress!, $bcs: Base64!) {
   address(address: $table) {
-    dynamicField(name: { type: "address", bcs: $bcs }) { name { json } }
+    dynamicField(name: { type: "address", bcs: $bcs }) { name { json } value { ... on MoveValue { type { repr } } } }
   }
 }`;
 
@@ -298,6 +300,45 @@ function readField(value: unknown, key: string): unknown {
 function addressHex(address: string): string | null {
   const hex = address.toLowerCase().replace(/^0x/, '');
   return hex !== '' && hex.length <= 64 && /^[0-9a-f]+$/.test(hex) ? hex.padStart(64, '0') : null;
+}
+
+/** A members-table value's Move type when it is this app's Member: a
+ *  package, then exactly `njangi_members::Member` (no type arguments). */
+const APP_MEMBER_TYPE = /^(0x[0-9a-fA-F]{1,64})::njangi_members::Member$/;
+
+/**
+ * Throws unless `type` is njangi_members::Member from one of this app's
+ * packages on the current network: appPackageIds (app-packages.ts), exactly.
+ * A missing, unparseable or foreign type is a failed read, never a member
+ * and never an absence. So is a package list that cannot be computed (no
+ * current network, a network config that throws), an empty list, or a list
+ * holding an id that is not a Sui address: the list is never replaced by a
+ * fallback and no id in it is skipped.
+ */
+function assertAppMemberType(type: unknown): void {
+  const packageId = typeof type === 'string' ? APP_MEMBER_TYPE.exec(type)?.[1] : undefined;
+  if (packageId === undefined) {
+    throw new Error(`members entry of type ${String(type)} is not njangi_members::Member`);
+  }
+  if (typeof getCurrentNetwork !== 'function') {
+    throw new Error("no current network to read this app's packages on");
+  }
+  const network = getCurrentNetwork();
+  const appPackages: unknown = appPackageIds(network);
+  if (!Array.isArray(appPackages) || appPackages.length === 0) {
+    throw new Error(`no packages of this app on ${network} to read a members entry against`);
+  }
+  const appHexes = appPackages.map((id: unknown) => {
+    const hex = typeof id === 'string' ? addressHex(id) : null;
+    if (hex === null) {
+      throw new Error(`this app's package list on ${network} holds ${String(id)}, which is not a Sui address`);
+    }
+    return hex;
+  });
+  const packageHex = addressHex(packageId);
+  if (packageHex === null || !appHexes.includes(packageHex)) {
+    throw new Error(`members entry of type ${String(type)} is not from this app's packages on ${network}`);
+  }
 }
 
 /** Base64 of the bytes an even-length hex string spells. */
@@ -352,11 +393,13 @@ async function queryGraphqlData(url: string, query: string, variables: Record<st
 /**
  * Whether `userAddress` is the admin or a member of `circleId`, from Sui
  * GraphQL. Resolves only on a confirmed answer: true for the admin or an entry
- * in the members table; false when the service says the circle is not there
+ * in the members table whose value is this app's njangi_members::Member;
+ * false when the service says the circle is not there
  * (`object: null`) or the table holds no entry for the address
  * (`dynamicField: null`). Throws on anything else (a failed request, `errors`,
  * no `data`, `address: null`, a circle without a string `admin` and
- * `members.id`), so an unreadable answer is never "not a member".
+ * `members.id`, an entry whose value is not this app's Member), so an
+ * unreadable answer is never "not a member" and a look-alike never a member.
  */
 async function readMembershipViaGraphql(url: string, circleId: string, userAddress: string): Promise<boolean> {
   const userHex = addressHex(userAddress);
@@ -394,6 +437,8 @@ async function readMembershipViaGraphql(url: string, circleId: string, userAddre
   if (typeof entry !== 'object' || Array.isArray(entry)) {
     throw new Error(`GraphQL ${url} returned an unreadable members entry in ${membersTableId}`);
   }
+  // Only this app's Member counts: a look-alike from another package is a failed read.
+  assertAppMemberType(readField(readField(readField(entry, 'value'), 'type'), 'repr'));
   return true;
 }
 
@@ -422,6 +467,10 @@ function membershipGraphqlUrl(): string | null {
  * not a confirmed answer goes to `client.getObject` /
  * `client.getDynamicFieldObject`, whose answer stands alone; when that read
  * fails too the answer is null, never false.
+ *
+ * On both paths a members entry counts only when its value is this app's
+ * njangi_members::Member (appPackageIds): a look-alike from any other
+ * package, or one whose type cannot be read, is a failed read: never true.
  */
 export async function isCurrentMemberOrAdmin(
   client: SuiClient,
@@ -470,16 +519,26 @@ export async function isCurrentMemberOrAdmin(
   if (member.error) {
     return member.error.code === 'dynamicFieldNotFound' ? false : null;
   }
-  return member.data?.content ? true : null;
+  const memberContent: unknown = member.data?.content;
+  if (!memberContent) return null;
+  try {
+    assertAppMemberType(readField(readField(readField(memberContent, 'fields'), 'value'), 'type'));
+  } catch (error) {
+    console.warn(
+      `[membership-discovery] JSON-RPC members entry of ${userAddress} in circle ${circleId} is not a readable member of this app: ${describeError(error)}`,
+    );
+    return null;
+  }
+  return true;
 }
 
-/** One entry of a circle's members table with its value, the Member's own
- *  fields as JSON. The entry is named as MEMBERS_ENTRY_QUERY names it (the
- *  member's BCS bytes, through address(...) on the table id); a Table's
- *  entries are dynamic fields, so the value is a MoveValue. */
+/** One entry of a circle's members table with its value: the Member's Move
+ *  type and its own fields as JSON. The entry is named as MEMBERS_ENTRY_QUERY
+ *  names it (the member's BCS bytes, through address(...) on the table id); a
+ *  Table's entries are dynamic fields, so the value is a MoveValue. */
 const MEMBERS_ENTRY_VALUE_QUERY = `query ($table: SuiAddress!, $bcs: Base64!) {
   address(address: $table) {
-    dynamicField(name: { type: "address", bcs: $bcs }) { value { ... on MoveValue { json } } }
+    dynamicField(name: { type: "address", bcs: $bcs }) { value { ... on MoveValue { type { repr } json } } }
   }
 }`;
 
@@ -494,8 +553,9 @@ function memberRecord(value: unknown): Record<string, unknown> | null {
  *  GraphQL: its fields (`value.json`), or null when the table answered and
  *  holds no entry for the address (`dynamicField: null`). Throws on anything
  *  else (a failed request, `errors`, no `data`, `address: null`, a value
- *  without a `json` object), so an unreadable answer is never "not a
- *  member". */
+ *  without a `json` object, a value whose `type.repr` is not this app's
+ *  njangi_members::Member), so an unreadable answer is never "not a member"
+ *  and a look-alike is never a member. */
 async function readMembersTableEntryViaGraphql(
   url: string,
   membersTableId: string,
@@ -513,17 +573,20 @@ async function readMembersTableEntryViaGraphql(
   if (entry === null) {
     return null; // The table answered and holds no entry for this address.
   }
-  const member = memberRecord(readField(readField(entry, 'value'), 'json'));
+  const value = readField(entry, 'value');
+  const member = memberRecord(readField(value, 'json'));
   if (member === null) {
     throw new Error(`GraphQL ${url} returned an unreadable members entry in ${membersTableId}`);
   }
+  assertAppMemberType(readField(readField(value, 'type'), 'repr'));
   return member;
 }
 
 /** The same entry read with JSON-RPC getDynamicFieldObject: the Member's
  *  fields (`content.fields.value.fields`), or null only for
  *  `dynamicFieldNotFound`. Throws on any other error, a rejected request, a
- *  response without the entry, or a value without its fields. */
+ *  response without the entry, a value without its fields, or a value whose
+ *  type (`content.fields.value.type`) is not this app's njangi_members::Member. */
 async function readMembersTableEntryViaJsonRpc(
   client: Pick<SuiClient, 'getDynamicFieldObject'>,
   membersTableId: string,
@@ -540,10 +603,12 @@ async function readMembersTableEntryViaJsonRpc(
     throw new Error(`JSON-RPC answered ${response.error.code} for ${address} in members table ${membersTableId}`);
   }
   const content: unknown = response.data?.content;
-  const member = memberRecord(readField(readField(readField(content, 'fields'), 'value'), 'fields'));
+  const value = readField(readField(content, 'fields'), 'value');
+  const member = memberRecord(readField(value, 'fields'));
   if (readField(content, 'dataType') !== 'moveObject' || member === null) {
     throw new Error(`JSON-RPC returned an unreadable members entry for ${address} in ${membersTableId}`);
   }
+  assertAppMemberType(readField(value, 'type'));
   return member;
 }
 
@@ -558,6 +623,11 @@ async function readMembersTableEntryViaJsonRpc(
  * or its read is not a confirmed answer, `client.getDynamicFieldObject` is
  * asked. Throws when neither transport reads the entry, or when `address` is
  * not a Sui address: a failed read is never "not a member".
+ *
+ * An entry is read only when its value is njangi_members::Member from one of
+ * this app's packages (appPackageIds): a look-alike from any other package,
+ * or a value whose type is missing or unparseable, is a failed read on that
+ * transport, never a member and never an absence.
  */
 export async function readMembersTableEntry(
   client: Pick<SuiClient, 'getDynamicFieldObject'>,
