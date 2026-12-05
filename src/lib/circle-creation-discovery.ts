@@ -106,6 +106,10 @@ export function circleCreatedEventPackageIds(network: NetworkType, currentPackag
  * The circle id of the newest `CircleCreated` event in `events` whose admin
  * is `admin`; null when none is. Newest by the event's timestamp, so events
  * merged from several packages are compared as one list.
+ *
+ * Not for naming the circle a creation just made: until that circle's event
+ * is indexed, the newest one is the admin's PREVIOUS circle (production,
+ * 2026-12-05). The create page uses resolveNewCircleId.
  */
 export function newestCircleCreatedBy(
   events: ReadonlyArray<Record<string, unknown>>,
@@ -123,4 +127,123 @@ export function newestCircleCreatedBy(
     if (typeof parsed.circle_id === 'string' && isResolvedSuiObjectId(parsed.circle_id)) return parsed.circle_id;
   }
   return null;
+}
+
+/**
+ * How long the invite step keeps reading the creation transaction itself
+ * before it looks at the events: about 30 s. Right after execution a fullnode
+ * may not serve the transaction yet, and GraphQL indexes it a few seconds
+ * later; a failed read then is not an answer.
+ */
+export const CREATED_CIRCLE_RETRY_DELAYS_MS: readonly number[] = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 5_000, 5_000];
+
+/** How far this device's clock may run ahead of the chain's when matching a creation by its submit time. */
+export const CREATION_CLOCK_SKEW_MS = 60_000;
+
+/** What the create page knows about the creation it just submitted. */
+export interface NewCircleHints {
+  /** The creation transaction's digest, when the signing call returned it. */
+  digest: string | null;
+  /** The organiser's address: the circle's admin. */
+  admin: string;
+  /** The name the circle was created with, as sent on chain. */
+  name?: string | null;
+  /** When the creation was submitted, by this device's clock (ms). */
+  submittedAtMs?: number | null;
+}
+
+/**
+ * The circle id from the `CircleCreated` event in `events` that THIS creation
+ * emitted, or null when none is certainly it.
+ *
+ * - With the creation's digest: only the event that transaction emitted (its
+ *   `id.txDigest`), with this admin. Never "the newest by this admin": until
+ *   the new circle's event is indexed, that is the admin's previous circle.
+ * - Without a digest: only an event by this admin with exactly this name and
+ *   a timestamp no earlier than the submit time (less CREATION_CLOCK_SKEW_MS),
+ *   and only when exactly one matches.
+ * - Otherwise null.
+ */
+export function createdCircleFromEvents(
+  events: ReadonlyArray<Record<string, unknown>>,
+  hints: NewCircleHints,
+): string | null {
+  const admin = hints.admin.trim().toLowerCase();
+  const circleOf = (event: Record<string, unknown>): string | null => {
+    const parsed = (event.parsedJson ?? {}) as { admin?: unknown; circle_id?: unknown };
+    if (typeof parsed.admin !== 'string' || parsed.admin.trim().toLowerCase() !== admin) return null;
+    return typeof parsed.circle_id === 'string' && isResolvedSuiObjectId(parsed.circle_id) ? parsed.circle_id : null;
+  };
+  const single = (ids: Array<string | null>): string | null => {
+    const distinct = Array.from(new Set(ids.filter((id): id is string => id !== null)));
+    return distinct.length === 1 ? distinct[0] : null;
+  };
+
+  const digest = hints.digest?.trim();
+  if (digest) {
+    return single(
+      events
+        .filter((event) => (event.id as { txDigest?: unknown } | undefined)?.txDigest === digest)
+        .map(circleOf),
+    );
+  }
+
+  const name = hints.name;
+  const submittedAtMs = hints.submittedAtMs;
+  if (typeof name !== 'string' || name === '' || typeof submittedAtMs !== 'number' || !Number.isFinite(submittedAtMs)) {
+    return null;
+  }
+  return single(
+    events
+      .filter((event) => {
+        const at = Number(event.timestampMs);
+        const parsedName = (event.parsedJson as { name?: unknown } | undefined)?.name;
+        return Number.isFinite(at) && at >= submittedAtMs - CREATION_CLOCK_SKEW_MS && parsedName === name;
+      })
+      .map(circleOf),
+  );
+}
+
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The circle a creation just made, for its invite link; null when it cannot
+ * be named for certain (the page then says it couldn't fetch the link yet,
+ * with Try again). Never another circle.
+ *
+ * 1. With a digest: the creation transaction itself (resolveCreatedCircleId),
+ *    retried for about 30 s (CREATED_CIRCLE_RETRY_DELAYS_MS) while the read
+ *    fails. A transaction read that names no single circle is final.
+ * 2. Then the events (`listCircleCreatedEvents`), matched to THIS creation
+ *    only (createdCircleFromEvents).
+ *
+ * Throws when the events cannot be listed either.
+ */
+export async function resolveNewCircleId(args: {
+  client: CreationTxClient;
+  hints: NewCircleHints;
+  listCircleCreatedEvents: () => Promise<ReadonlyArray<Record<string, unknown>>>;
+  retryDelaysMs?: readonly number[];
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<string | null> {
+  const { client, hints, listCircleCreatedEvents } = args;
+  const delays = args.retryDelaysMs ?? CREATED_CIRCLE_RETRY_DELAYS_MS;
+  const sleep = args.sleep ?? realSleep;
+
+  const digest = hints.digest?.trim();
+  if (digest) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await resolveCreatedCircleId(client, digest);
+      } catch (error) {
+        if (attempt >= delays.length) {
+          console.warn('[circle-creation] the creation transaction could not be read; matching its event instead', error);
+          break;
+        }
+        await sleep(delays[attempt]);
+      }
+    }
+  }
+
+  return createdCircleFromEvents(await listCircleCreatedEvents(), hints);
 }
