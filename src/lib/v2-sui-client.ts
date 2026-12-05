@@ -17,8 +17,11 @@ import {
   toDryRunError,
   toJsonRpcBalance,
   toJsonRpcCoinPage,
+  assertServedTransactionOptions,
   toJsonRpcCreatedObjects,
   toJsonRpcExecution,
+  toJsonRpcTransactionBlock,
+  type JsonRpcTransactionOptions,
   type V2TransactionResult,
 } from './v2-tx-mapping';
 
@@ -133,21 +136,68 @@ export async function v2CreatedObjects(
   network: NetworkType,
   digest: string,
 ): Promise<Array<{ type: 'created'; objectId: string; objectType: string | undefined }>> {
+  return readTransaction(network, digest, { effects: true, objectTypes: true }, (result) =>
+    toJsonRpcCreatedObjects(result),
+  );
+}
+
+/**
+ * `core.getTransaction(digest, include)` on gRPC first, then GraphQL after
+ * ANY failure (not only a transport one): Sui's fullnodes keep no history, so
+ * gRPC answers "not found" for an older transaction that GraphQL still has.
+ * `map` runs on each answer; a map that throws counts as that endpoint's
+ * failure. Throws the last failure when no endpoint answers.
+ */
+async function readTransaction<T>(
+  network: NetworkType,
+  digest: string,
+  include: Record<string, boolean>,
+  map: (result: V2TransactionResult, endpoint: string) => T,
+): Promise<T> {
   const endpoints = (await loadV2()).endpointsFor(network);
   let lastError: unknown = new Error(`no Sui endpoint to read transaction ${digest} from`);
   for (const endpoint of endpoints) {
     try {
-      return toJsonRpcCreatedObjects(
-        (await endpoint.client.core.getTransaction({
-          digest,
-          include: { effects: true, objectTypes: true },
-        })) as unknown as V2TransactionResult,
-      );
+      const result = (await endpoint.client.core.getTransaction({ digest, include })) as unknown as V2TransactionResult;
+      return map(result, endpoint.name);
     } catch (error) {
       lastError = error;
     }
   }
   throw lastError;
+}
+
+/** At most this many events come back from GraphQL's getTransaction (the SDK's documented limit). */
+const GRAPHQL_TRANSACTION_EVENT_LIMIT = 50;
+
+/**
+ * Transaction `digest` as JSON-RPC's getTransactionBlock returns it, with the
+ * parts `options` asks for (toJsonRpcTransactionBlock), read off JSON-RPC:
+ * gRPC, then GraphQL (readTransaction). `showRawInput` / `showRawEffects`
+ * throw, and so does a GraphQL answer whose events may have been cut at its
+ * limit: a part of the events is not the events.
+ */
+export async function v2GetTransactionBlock(
+  network: NetworkType,
+  digest: string,
+  options: JsonRpcTransactionOptions = {},
+): Promise<Record<string, unknown>> {
+  assertServedTransactionOptions(options);
+  const include = {
+    effects: Boolean(options.showEffects || options.showObjectChanges),
+    objectTypes: Boolean(options.showObjectChanges),
+    events: Boolean(options.showEvents),
+    balanceChanges: Boolean(options.showBalanceChanges),
+    // The sender of every object change, and the commands for showInput.
+    transaction: Boolean(options.showInput || options.showObjectChanges),
+  };
+  return readTransaction(network, digest, include, (result, endpoint) => {
+    const tx = result.$kind === 'Transaction' ? result.Transaction : result.FailedTransaction;
+    if (endpoint === 'graphql' && options.showEvents && (tx.events?.length ?? 0) >= GRAPHQL_TRANSACTION_EVENT_LIMIT) {
+      throw new Error(`transaction ${digest}: GraphQL returns at most ${GRAPHQL_TRANSACTION_EVENT_LIMIT} events`);
+    }
+    return toJsonRpcTransactionBlock(result, options);
+  });
 }
 
 export function v2Reads(network: NetworkType): V2Reads {
