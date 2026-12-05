@@ -87,6 +87,7 @@ function memberRow(joinedAt: number, payoutPosition?: number) {
         dataType: 'moveObject',
         fields: {
           value: {
+            type: '0x9f916ce4a0a4970e1d466a79ec2a916ec930feac10218e2b94c282a3906d7926::njangi_members::Member',
             fields: {
               joined_at: String(joinedAt),
               payout_position:
