@@ -14,6 +14,7 @@
 //     `nextCursor`) and balances (`totalBalance`) for the payment-coin builders.
 
 import { isJsonRpcWithdrawnError, isRetriableSuiRpcError } from '@/services/sui-rpc-failover';
+import { toRpcTypeString } from './move-json-rpc';
 import type { TxEffectsLike, TxEventLike, TxExecutionLike } from './tx-transport';
 
 // --- 2.x shapes (structural; see @mysten/sui 2.x client/types.d.mts) ---
@@ -84,6 +85,13 @@ export interface V2Transaction {
   events?: V2Event[];
   /** Every changed object's Move type, by object id (`include: { objectTypes: true }`). */
   objectTypes?: Record<string, string>;
+  /** Checkpoint time in ms; null until checkpointed. */
+  timestampMs?: number | null;
+  checkpoint?: string | null;
+  /** `include: { balanceChanges: true }`. */
+  balanceChanges?: Array<{ coinType: string; address: string; amount: string }>;
+  /** `include: { transaction: true }`: the sender and the commands are read here. */
+  transaction?: { sender?: string | null; commands?: unknown[] } | null;
 }
 
 export type V2TransactionResult =
@@ -248,6 +256,158 @@ export function toJsonRpcCreatedObjects(
   return tx.effects.changedObjects
     .filter((o) => o.idOperation === 'Created')
     .map((o) => ({ type: 'created' as const, objectId: o.objectId, objectType: types[o.objectId] }));
+}
+
+/**
+ * JSON-RPC `objectChanges` from a 2.x transaction's effects and object types
+ * (`include: { effects: true, objectTypes: true }`): `created`, `mutated`,
+ * `deleted` and `wrapped` Move objects with their types, and `published`
+ * packages. Throws without the effects or the types, rather than report "no
+ * changes".
+ */
+export function toJsonRpcObjectChanges(tx: V2Transaction, sender: string | null): Array<Record<string, unknown>> {
+  if (!tx.effects || !Array.isArray(tx.effects.changedObjects) || !tx.objectTypes) {
+    throw new Error(`transaction ${tx.digest} came back without its effects or object types`);
+  }
+  const types = tx.objectTypes;
+  const changes: Array<Record<string, unknown>> = [];
+  for (const o of tx.effects.changedObjects) {
+    const rawType = types[o.objectId];
+    const objectType = typeof rawType === 'string' ? toRpcTypeString(rawType) : undefined;
+    if (o.idOperation === 'Created' && o.outputState === 'PackageWrite') {
+      changes.push({ type: 'published', packageId: o.objectId, version: o.outputVersion, digest: o.outputDigest });
+    } else if (o.idOperation === 'Created') {
+      changes.push({
+        type: 'created',
+        sender,
+        owner: ownerToJsonRpc(o.outputOwner),
+        objectType,
+        objectId: o.objectId,
+        version: o.outputVersion,
+        digest: o.outputDigest,
+      });
+    } else if (o.idOperation === 'Deleted') {
+      changes.push({ type: 'deleted', sender, objectType, objectId: o.objectId, version: o.inputVersion });
+    } else if (o.outputState === 'ObjectWrite') {
+      changes.push({
+        type: 'mutated',
+        sender,
+        owner: ownerToJsonRpc(o.outputOwner),
+        objectType,
+        objectId: o.objectId,
+        version: o.outputVersion,
+        previousVersion: o.inputVersion,
+        digest: o.outputDigest,
+      });
+    } else if (o.outputState === 'DoesNotExist') {
+      changes.push({ type: 'wrapped', sender, objectType, objectId: o.objectId, version: o.inputVersion });
+    }
+  }
+  return changes;
+}
+
+/** JSON-RPC `balanceChanges`: an address owner, the coin type in JSON-RPC's short form, a signed amount. */
+export function toJsonRpcBalanceChanges(
+  changes: ReadonlyArray<{ coinType: string; address: string; amount: string }>,
+): Array<Record<string, unknown>> {
+  return changes.map((change) => ({
+    owner: { AddressOwner: change.address },
+    coinType: toRpcTypeString(change.coinType),
+    amount: String(change.amount),
+  }));
+}
+
+/**
+ * JSON-RPC's `transaction` for `showInput`: the sender and the commands, in
+ * JSON-RPC's `transactions` list. A MoveCall keeps its package, module,
+ * function and type arguments; any other command is `{ <Kind>: null }`, so the
+ * list keeps its order and length.
+ *
+ * The INPUTS are not served (no `inputs` key): a pure input's value can only
+ * be read with its Move type, which the transaction does not carry, and an
+ * input list without its pure values would put the wrong value at every
+ * index. Readers of inputs find none and fall back, as when the read failed.
+ */
+export function toJsonRpcTransactionCommands(
+  sender: string | null,
+  commands: ReadonlyArray<unknown>,
+): Record<string, unknown> {
+  const transactions = commands.map((command) => {
+    const kind = (command as { $kind?: unknown })?.$kind;
+    if (kind === 'MoveCall') {
+      const call = (command as { MoveCall?: Record<string, unknown> }).MoveCall ?? {};
+      return {
+        MoveCall: {
+          package: call.package,
+          module: call.module,
+          function: call.function,
+          type_arguments: Array.isArray(call.typeArguments) ? call.typeArguments : [],
+        },
+      };
+    }
+    return { [typeof kind === 'string' && kind !== '' ? kind : 'Unknown']: null };
+  });
+  return { data: { sender, transaction: { kind: 'ProgrammableTransaction', transactions } } };
+}
+
+/** The options of JSON-RPC getTransactionBlock / queryTransactionBlocks. */
+export interface JsonRpcTransactionOptions {
+  showInput?: boolean;
+  showRawInput?: boolean;
+  showEffects?: boolean;
+  showRawEffects?: boolean;
+  showEvents?: boolean;
+  showObjectChanges?: boolean;
+  showBalanceChanges?: boolean;
+}
+
+/** Throws for an option no read off JSON-RPC serves, rather than leave it out of the answer silently. */
+export function assertServedTransactionOptions(options: JsonRpcTransactionOptions | null | undefined): void {
+  for (const unserved of ['showRawInput', 'showRawEffects'] as const) {
+    if (options?.[unserved]) throw new Error(`${unserved} is not served off JSON-RPC`);
+  }
+}
+
+/**
+ * A 2.x getTransaction result as JSON-RPC's SuiTransactionBlockResponse, with
+ * the parts `options` asks for: effects, events, objectChanges,
+ * balanceChanges and the transaction's commands (see
+ * toJsonRpcTransactionCommands). The 2.x read must have included what they
+ * need; a part asked for and missing throws.
+ */
+export function toJsonRpcTransactionBlock(
+  result: V2TransactionResult,
+  options: JsonRpcTransactionOptions,
+): Record<string, unknown> {
+  assertServedTransactionOptions(options);
+  const tx = result.$kind === 'Transaction' ? result.Transaction : result.FailedTransaction;
+  const missing = (part: string) => new Error(`transaction ${tx.digest} came back without its ${part}`);
+  const sender = typeof tx.transaction?.sender === 'string' ? tx.transaction.sender : null;
+  const response: Record<string, unknown> = {
+    digest: tx.digest,
+    timestampMs: typeof tx.timestampMs === 'number' ? String(tx.timestampMs) : undefined,
+    checkpoint: tx.checkpoint ?? undefined,
+  };
+  if (options.showEffects) {
+    if (!tx.effects) throw missing('effects');
+    response.effects = toJsonRpcEffects(tx.effects);
+  }
+  if (options.showEvents) {
+    if (!Array.isArray(tx.events)) throw missing('events');
+    response.events = toJsonRpcEvents(tx.digest, tx.events);
+  }
+  if (options.showObjectChanges) {
+    response.objectChanges = toJsonRpcObjectChanges(tx, sender);
+  }
+  if (options.showBalanceChanges) {
+    if (!Array.isArray(tx.balanceChanges)) throw missing('balance changes');
+    response.balanceChanges = toJsonRpcBalanceChanges(tx.balanceChanges);
+  }
+  if (options.showInput) {
+    if (!tx.transaction || !Array.isArray(tx.transaction.commands)) throw missing('transaction data');
+    response.transaction = toJsonRpcTransactionCommands(sender, tx.transaction.commands);
+  }
+  return response;
 }
 
 // --- reads used by the payment-coin builders ---

@@ -16,10 +16,15 @@
 // gRPC, then GraphQL) and, when more than their refs is asked for, read the
 // way multiGetObjects reads them.
 //
+// Transactions already executed are read off JSON-RPC too: getTransactionBlock
+// through the 2.x reads (gRPC, then GraphQL), queryTransactionBlocks through
+// Sui GraphQL `transactions` (sui-graphql-transactions.ts), both in JSON-RPC's
+// shapes. `showInput` gives the sender and the commands, never the inputs.
+//
 // Hand it only to code that reads. Transactions are built, signed and
 // confirmed by the signing client (signing-sui-client.ts), unchanged.
-// Methods not listed here (getTransactionBlock, queryTransactionBlocks, …)
-// are the pooled client's own, still JSON-RPC.
+// Methods not listed here (getProtocolConfig, getLatestSuiSystemState, …) are
+// the pooled client's own, still JSON-RPC.
 // The pooled client itself (sui-rpc-failover.ts getPooledSuiClient) carries
 // these read methods too when it carries a 2.x read source
 // (installReadingSuiClientMethods), so its direct callers read the same way,
@@ -30,6 +35,7 @@ import type { EventId, PaginatedEvents, SuiClient, SuiEventFilter, SuiObjectData
 import { getCurrentNetwork, type NetworkType } from '@/services/network-config';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { V2_READS_KEY, type V2Reads } from './tx-transport';
+import { queryTransactionBlocksViaGraphql } from './sui-graphql-transactions';
 import { attachedV2ReadSource } from './v2-read-source';
 import type { V2OwnedObjectRef } from './v2-sui-client';
 import {
@@ -242,6 +248,25 @@ export function readingSuiClientMethods(net: NetworkType): Record<PropertyKey, u
     return (confirmed ?? indexed) as Awaited<ReturnType<SuiClient['waitForTransaction']>>;
   };
 
+  // An executed transaction, off JSON-RPC (v2GetTransactionBlock): the parts
+  // the options ask for; showRawInput/showRawEffects and a read that fails throw.
+  const getTransactionBlock: Method<'getTransactionBlock'> = async ({ digest, options }) =>
+    (await (await loadV2()).v2GetTransactionBlock(net, digest, options ?? {})) as unknown as Awaited<
+      ReturnType<SuiClient['getTransactionBlock']>
+    >;
+  // A page of an address's transactions from Sui GraphQL, at most 50 as in
+  // JSON-RPC, following the returned cursor. Only `{ FromAddress }` is served;
+  // any other filter, and a page that cannot be read, throws: never an empty
+  // page, which a scan would show as "no circles".
+  const queryTransactionBlocks: Method<'queryTransactionBlocks'> = async ({ filter, cursor, limit, order, options }) =>
+    (await queryTransactionBlocksViaGraphql(net, {
+      filter,
+      cursor: cursor ?? null,
+      limit: limit ?? null,
+      order: order ?? null,
+      options: options ?? null,
+    })) as unknown as Awaited<ReturnType<SuiClient['queryTransactionBlocks']>>;
+
   return {
     getObject,
     multiGetObjects,
@@ -252,6 +277,8 @@ export function readingSuiClientMethods(net: NetworkType): Record<PropertyKey, u
     getCoins,
     getBalance,
     waitForTransaction,
+    getTransactionBlock,
+    queryTransactionBlocks,
     // v11-circle-tx.ts reads the asset policy through these when present.
     [V2_READS_KEY]: reads,
   };

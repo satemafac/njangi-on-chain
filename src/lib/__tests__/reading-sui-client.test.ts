@@ -35,7 +35,7 @@ function pooledClient(withSource: boolean) {
   const client = {
     getObject: jest.fn(async () => ({ data: { objectId: 'json-rpc' } })),
     getDynamicFields: jest.fn(),
-    getTransactionBlock: jest.fn(async () => ({ digest: 'from-json-rpc' })),
+    getProtocolConfig: jest.fn(async () => ({ protocolVersion: 'from-json-rpc' })),
   };
   return withSource ? attachV2ReadSource(client, { network: 'testnet' } as V2ReadSource) : client;
 }
@@ -77,8 +77,8 @@ describe('getReadingSuiClient', () => {
   it('leaves every other method to the pooled client', async () => {
     const pooled = pooledClient(true);
     (getPooledSuiClient as jest.Mock).mockReturnValue(pooled);
-    await expect(getReadingSuiClient('testnet').getTransactionBlock({ digest: 'D' })).resolves.toEqual({ digest: 'from-json-rpc' });
-    expect(pooled.getTransactionBlock).toHaveBeenCalledWith({ digest: 'D' });
+    await expect(getReadingSuiClient('testnet').getProtocolConfig({ version: 'V' })).resolves.toEqual({ protocolVersion: 'from-json-rpc' });
+    expect(pooled.getProtocolConfig).toHaveBeenCalledWith({ version: 'V' });
   });
 
   it('is the pooled client itself when that client has no 2.x source', () => {
