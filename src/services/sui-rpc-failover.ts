@@ -11,11 +11,13 @@ import {
   getNetworkConfig,
   type NetworkType,
 } from './network-config';
-import { attachV2ReadSource, lazyV2ReadSource } from '@/lib/v2-read-source';
-import { installReadingSuiClientMethods } from '@/lib/reading-sui-client';
+import { attachV2ReadSource, attachedV2ReadSource, lazyV2ReadSource } from '@/lib/v2-read-source';
+import { installReadingSuiClientMethods, withReadingSuiClientMethods } from '@/lib/reading-sui-client';
 
 const directClientPool = new Map<string, SuiClient>();
 const failoverClientPool = new Map<string, SuiClient>();
+// withSuiRpcFailover's per-endpoint clients with their reads off JSON-RPC, by network and URL.
+const failoverReadingClientPool = new Map<string, SuiClient>();
 const RETRIABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 const KNOWN_NETWORKS: NetworkType[] = ['testnet', 'mainnet'];
 const RATE_LIMIT_COOLDOWN_MS = 30_000;
@@ -473,6 +475,7 @@ function networkOfPooledClient(args: SharedSuiClientArgs): NetworkType | null {
 export function clearSuiRpcClientPool(): void {
   directClientPool.clear();
   failoverClientPool.clear();
+  failoverReadingClientPool.clear();
   rpcCooldowns.clear();
 }
 
@@ -595,6 +598,29 @@ export function logSuiReadError(context: string, error: unknown): boolean {
   return false;
 }
 
+/**
+ * The client withSuiRpcFailover hands its callback for `rpcUrl`. When the
+ * network's pooled client carries a 2.x read source, its read methods
+ * (getObject, multiGetObjects, getOwnedObjects, getDynamicFields,
+ * getDynamicFieldObject, queryEvents, getCoins, getBalance,
+ * waitForTransaction) are answered off JSON-RPC exactly as the pooled
+ * client's are: Sui retired JSON-RPC, so on this endpoint's own transport
+ * every one of them failed. Any other method is the endpoint's own, still
+ * JSON-RPC. Without a source (a test's stub) the endpoint's client is handed
+ * over as before.
+ */
+function failoverClientFor(network: NetworkType, rpcUrl: string): SuiClient {
+  const direct = getSuiClientForRpcUrl(rpcUrl);
+  if (!attachedV2ReadSource(getPooledSuiClient({ network }))) return direct;
+  const key = `${network}|${normalizeRpcUrl(rpcUrl)}`;
+  let client = failoverReadingClientPool.get(key);
+  if (!client) {
+    client = withReadingSuiClientMethods(direct, network);
+    failoverReadingClientPool.set(key, client);
+  }
+  return client;
+}
+
 export async function withSuiRpcFailover<T>(
   network: NetworkType,
   operationName: string,
@@ -618,7 +644,7 @@ export async function withSuiRpcFailover<T>(
         );
       }
 
-      return await operation(getSuiClientForRpcUrl(rpcUrl), context);
+      return await operation(failoverClientFor(network, rpcUrl), context);
     } catch (error) {
       lastError = error;
       const hasNextCandidate = index < rpcUrls.length - 1;
