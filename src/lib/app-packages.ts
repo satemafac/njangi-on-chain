@@ -15,7 +15,7 @@ import { getCurrentNetwork, getNetworkConfig, type NetworkType } from '@/service
 export const KNOWN_PACKAGE_IDS: Record<'testnet' | 'mainnet', string[]> = {
   testnet: [
     '0x9f916ce4a0a4970e1d466a79ec2a916ec930feac10218e2b94c282a3906d7926',
-    '0x8d44cd03809c95bd8b46c3f26cc9f7a62085d0f8b1bb22082b6ff768be0cb78f',
+    '0x8d44cd03f3326198b6edf29364c0b5d308c28af3ad0d4d4a71023364aa0dd8e1',
     '0xd0f586ee515a0289be671399c3a4550f96cd556592e10686b820cdba6a56ecdc',
     '0xafdc1beeda48394d47ecfacf2f03592af72dd59f54887099551ca8c369c460cd',
   ],
