@@ -33,7 +33,11 @@ import {
 // entitlement-preflight.ts and the matching note in BillingUpsellModal).
 import { hasFeaturePreflight } from '../components/milestones/entitlement-preflight';
 import { useTranslation } from '../hooks/useTranslation';
-import { resolveCreatedCircleId } from '@/lib/circle-creation-discovery';
+import {
+  circleCreatedEventPackageIds,
+  newestCircleCreatedBy,
+  resolveCreatedCircleId,
+} from '@/lib/circle-creation-discovery';
 import BillingUpsellModal from '../components/BillingUpsellModal';
 import {
   preflightSanctionsCheck,
@@ -149,19 +153,6 @@ const formatCurrency = (amount: number, currencyCode: string): string => {
     return `${currency.symbol}${amount.toFixed(2)}`;
   }
 };
-
-// Add interface for CircleCreated event
-interface CircleCreatedEvent {
-  circle_id: string;
-  admin: string;
-  name: string;
-  contribution_amount: string;
-  currency_type: string;                  // Currency code (e.g., "USD", "XAF", "NGN")
-  contribution_amount_local: string;      // Amount in local currency
-  security_deposit_local: string;         // Amount in local currency
-  max_members: string;
-  cycle_length: string;
-}
 
 type CycleType = 'rotational' | 'smart-goal';
 type RotationStyle = 'fixed' | 'auction-based';
@@ -1169,9 +1160,11 @@ export default function CreateCircle() {
         }
       }
 
-      // Query for CircleCreated events using batch query
+      // Query for CircleCreated events using batch query. The event's type
+      // keeps the id of the package version that defined it (the lineage's
+      // original id), so the latest published id alone finds none.
       const adminEvents = await batchQueryEvents(
-        [getPackageId()],
+        circleCreatedEventPackageIds(getCurrentNetwork(), getPackageId()),
         'CircleCreated',
         client,
         {
@@ -1184,15 +1177,11 @@ export default function CreateCircle() {
       console.log('Fetched circle events:', adminEvents.length);
 
       // Find the most recent circle created by this user
-      const foundEvent = adminEvents.find(event => {
-        const parsedEvent = event.parsedJson as CircleCreatedEvent;
-        return parsedEvent?.admin === account.userAddr && parsedEvent?.circle_id;
-      });
+      const foundCircleId = newestCircleCreatedBy(adminEvents, account.userAddr);
 
-      if (foundEvent) {
-        const parsedEvent = foundEvent.parsedJson as CircleCreatedEvent;
-        console.log('Found circle ID:', parsedEvent.circle_id);
-        return parsedEvent.circle_id;
+      if (foundCircleId) {
+        console.log('Found circle ID:', foundCircleId);
+        return foundCircleId;
       }
 
       throw new Error('No circle found for this user');

@@ -17,6 +17,7 @@ import {
   toDryRunError,
   toJsonRpcBalance,
   toJsonRpcCoinPage,
+  toJsonRpcCreatedObjects,
   toJsonRpcExecution,
   type V2TransactionResult,
 } from './v2-tx-mapping';
@@ -115,6 +116,35 @@ async function firstAnswer<T>(network: NetworkType, read: (client: V2Client) => 
     } catch (error) {
       lastError = error;
       if (index === endpoints.length - 1 || !isTxTransportError(error)) throw error;
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * The objects transaction `digest` created, each with its Move type, in the
+ * shape of JSON-RPC's `objectChanges` entries (toJsonRpcCreatedObjects). Read
+ * off JSON-RPC: gRPC first (it has a transaction as soon as it executes), then
+ * GraphQL after ANY failure, not only a transport one: Sui's fullnodes keep no
+ * history, so gRPC answers "not found" for an older transaction that GraphQL
+ * still has. Throws the last failure when neither can read it.
+ */
+export async function v2CreatedObjects(
+  network: NetworkType,
+  digest: string,
+): Promise<Array<{ type: 'created'; objectId: string; objectType: string | undefined }>> {
+  const endpoints = (await loadV2()).endpointsFor(network);
+  let lastError: unknown = new Error(`no Sui endpoint to read transaction ${digest} from`);
+  for (const endpoint of endpoints) {
+    try {
+      return toJsonRpcCreatedObjects(
+        (await endpoint.client.core.getTransaction({
+          digest,
+          include: { effects: true, objectTypes: true },
+        })) as unknown as V2TransactionResult,
+      );
+    } catch (error) {
+      lastError = error;
     }
   }
   throw lastError;

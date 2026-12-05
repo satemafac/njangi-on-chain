@@ -82,6 +82,8 @@ export interface V2Transaction {
   status: V2ExecutionStatus;
   effects?: V2Effects;
   events?: V2Event[];
+  /** Every changed object's Move type, by object id (`include: { objectTypes: true }`). */
+  objectTypes?: Record<string, string>;
 }
 
 export type V2TransactionResult =
@@ -225,6 +227,27 @@ export function toJsonRpcExecution(result: V2TransactionResult): TxExecutionLike
         transactionDigest: tx.digest,
       };
   return { digest: tx.digest, effects, events: tx.events ? toJsonRpcEvents(tx.digest, tx.events) : null };
+}
+
+/**
+ * The objects a transaction created, as JSON-RPC's `objectChanges` lists
+ * them: `{ type: 'created', objectId, objectType }`. Needs the effects and
+ * the object types (`include: { effects: true, objectTypes: true }`); throws
+ * without them rather than report "created nothing". A failed transaction
+ * created nothing.
+ */
+export function toJsonRpcCreatedObjects(
+  result: V2TransactionResult,
+): Array<{ type: 'created'; objectId: string; objectType: string | undefined }> {
+  const tx = result.$kind === 'Transaction' ? result.Transaction : result.FailedTransaction;
+  if (!tx.status.success) return [];
+  if (!tx.effects || !Array.isArray(tx.effects.changedObjects) || !tx.objectTypes) {
+    throw new Error(`transaction ${tx.digest} came back without its effects or object types`);
+  }
+  const types = tx.objectTypes;
+  return tx.effects.changedObjects
+    .filter((o) => o.idOperation === 'Created')
+    .map((o) => ({ type: 'created' as const, objectId: o.objectId, objectType: types[o.objectId] }));
 }
 
 // --- reads used by the payment-coin builders ---
