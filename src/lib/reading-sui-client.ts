@@ -22,7 +22,9 @@
 // are the pooled client's own, still JSON-RPC.
 // The pooled client itself (sui-rpc-failover.ts getPooledSuiClient) carries
 // these read methods too when it carries a 2.x read source
-// (installReadingSuiClientMethods), so its direct callers read the same way.
+// (installReadingSuiClientMethods), so its direct callers read the same way,
+// and so does the client withSuiRpcFailover hands its callback
+// (withReadingSuiClientMethods).
 
 import type { EventId, PaginatedEvents, SuiClient, SuiEventFilter, SuiObjectDataOptions } from '@mysten/sui/client';
 import { getCurrentNetwork, type NetworkType } from '@/services/network-config';
@@ -286,16 +288,27 @@ export function getReadingSuiClient(network?: NetworkType): SuiClient {
   const existing = readingClients.get(pooled);
   if (existing) return existing;
 
-  const overrides = readingSuiClientMethods(net);
-  const client = new Proxy(pooled, {
+  const client = withReadingSuiClientMethods(pooled, net);
+  readingClients.set(pooled, client);
+  return client;
+}
+
+/**
+ * `base` seen through the read methods of readingSuiClientMethods(network):
+ * those are answered off JSON-RPC, and every other property is `base`'s own
+ * (its methods bound to it). `base` itself is not changed. getReadingSuiClient
+ * serves the pooled client this way, and withSuiRpcFailover the per-endpoint
+ * client it hands its callback.
+ */
+export function withReadingSuiClientMethods(base: SuiClient, network: NetworkType): SuiClient {
+  const overrides = readingSuiClientMethods(network);
+  return new Proxy(base, {
     get(target, prop) {
       if (Object.prototype.hasOwnProperty.call(overrides, prop)) return overrides[prop];
       const value = Reflect.get(target, prop, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  readingClients.set(pooled, client);
-  return client;
 }
 
 /** Drops the cached clients (tests). */
