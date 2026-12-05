@@ -247,15 +247,26 @@ export class CircleService {
  * @param circleId The ID of the circle to look up
  * @param userAddress Optional user address to optimize the search
  * @returns Promise<string> The package ID used to create the circle
+ * @throws SuiReadError ('unexpected-type') when the circle is not one of this
+ *   app's: the circle is read pinned to circleMoveTypes() (appPackageIds), as
+ *   readCirclePackageId does, so a look-alike `njangi_circles::Circle` from
+ *   another package is a failed read, never reported as the circle's package.
  */
 export async function getCirclePackageId(circleId: string, userAddress?: string): Promise<string> {
+  // This app's circle types, computed outside both catches below: a list that
+  // cannot be computed is a failed read, never a fallback or partial list.
+  const expectedCircleTypes = circleMoveTypes();
   try {
     // First, try to get the circle object directly to extract package ID from
     // its type. An object's type is immutable, so this is cached aggressively —
     // and since this path usually succeeds, repeat calls skip the event scans
     // below entirely. (getCirclePackageId runs on every page mount.)
     try {
-      const circleObject = await readObject(circleId, { showType: true }, { ttlMs: IMMUTABLE_READ_TTL_MS });
+      const circleObject = await readObject(
+        circleId,
+        { showType: true },
+        { ttlMs: IMMUTABLE_READ_TTL_MS, expectType: expectedCircleTypes },
+      );
 
       if (circleObject.data?.type) {
         const packageId = extractPackageIdFromMoveType(circleObject.data.type);
@@ -266,6 +277,11 @@ export async function getCirclePackageId(circleId: string, userAddress?: string)
         }
       }
     } catch (error) {
+      // Not one of this app's circles (or no Move type in the answer): a failed
+      // read, so it is refused rather than passed to the event scans and the
+      // configured package below. Follow-up: an unavailable or unreadable read
+      // still takes that pre-existing fallback.
+      if (isSuiReadError(error) && error.reason === 'unexpected-type') throw error;
       console.warn(`Error getting circle object ${circleId}:`, error);
     }
     
@@ -321,6 +337,8 @@ export async function getCirclePackageId(circleId: string, userAddress?: string)
     return getPackageId();
     
   } catch (error) {
+    // The refusal above stays a refusal: never the configured package.
+    if (isSuiReadError(error) && error.reason === 'unexpected-type') throw error;
     console.error('Error in getCirclePackageId:', error);
     return getPackageId(); // Return default as fallback
   }
