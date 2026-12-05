@@ -35,8 +35,7 @@ import { hasFeaturePreflight } from '../components/milestones/entitlement-prefli
 import { useTranslation } from '../hooks/useTranslation';
 import {
   circleCreatedEventPackageIds,
-  newestCircleCreatedBy,
-  resolveCreatedCircleId,
+  resolveNewCircleId,
 } from '@/lib/circle-creation-discovery';
 import BillingUpsellModal from '../components/BillingUpsellModal';
 import {
@@ -504,6 +503,9 @@ export default function CreateCircle() {
   // The creation transaction names the circle exactly; the event scan below
   // only guesses at it. Keep the digest so we can ask the cheap question first.
   const [createdCircleDigest, setCreatedCircleDigest] = useState<string | null>(null);
+  // The on-chain name and submit time of that creation: without a digest they
+  // are the only way to tell its event from the admin's earlier circles.
+  const [createdCircleRequest, setCreatedCircleRequest] = useState<{ name: string; submittedAtMs: number } | null>(null);
   const [showSmartGoalUpsell, setShowSmartGoalUpsell] = useState(false);
   const [checkingSmartGoalAccess, setCheckingSmartGoalAccess] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -1061,6 +1063,7 @@ export default function CreateCircle() {
       };
       
       const zkLoginClient = ZkLoginClient.getInstance();
+      const submittedAtMs = Date.now();
       const result = await zkLoginClient.createCircle(
         account,
         serializedData,
@@ -1073,6 +1076,7 @@ export default function CreateCircle() {
         console.log('Circle creation transaction successful:', result.digest);
         setCreatedCircleDigest(result.digest);
       }
+      setCreatedCircleRequest({ name: serializedData.name, submittedAtMs });
 
       trackFunnel('circle_created');
       // Move to the invite screen on success
@@ -1143,41 +1147,37 @@ export default function CreateCircle() {
       // Use connection pool and batch query for better performance
       const client = getSuiClientFromPool(getCurrentRpcUrl());
 
-      // Preferred path: read the circle straight out of the transaction that
-      // created it. One request, no event history, and it names THE circle
-      // just created rather than the most recent one this admin happens to
-      // own. The event scan below stays as a fallback for a session that lost
-      // the digest (e.g. the form was restored after re-authentication).
-      if (createdCircleDigest) {
-        try {
-          const fromDigest = await resolveCreatedCircleId(client, createdCircleDigest);
-          if (fromDigest) {
-            console.log('Resolved circle ID from creation transaction:', fromDigest);
-            return fromDigest;
-          }
-        } catch (digestError) {
-          console.warn('Could not resolve circle from creation digest, falling back to events:', digestError);
-        }
-      }
-
-      // Query for CircleCreated events using batch query. The event's type
-      // keeps the id of the package version that defined it (the lineage's
-      // original id), so the latest published id alone finds none.
-      const adminEvents = await batchQueryEvents(
-        circleCreatedEventPackageIds(getCurrentNetwork(), getPackageId()),
-        'CircleCreated',
+      // Read the circle straight out of the transaction that created it,
+      // retried for about 30 s: right after execution a node may not serve it
+      // yet. Then the CircleCreated event THIS creation emitted, matched by
+      // its digest (or, without one, by name and submit time). Never "the
+      // newest circle by this admin": until the new one is indexed that is
+      // the admin's previous circle, and the invite link pointed at it
+      // (production, 2026-12-05). When neither names it, say so.
+      const foundCircleId = await resolveNewCircleId({
         client,
-        {
-          maxConcurrent: 5,
-          limit: 100,
-          order: 'descending'
-        }
-      );
-
-      console.log('Fetched circle events:', adminEvents.length);
-
-      // Find the most recent circle created by this user
-      const foundCircleId = newestCircleCreatedBy(adminEvents, account.userAddr);
+        hints: {
+          digest: createdCircleDigest,
+          admin: account.userAddr,
+          name: createdCircleRequest?.name ?? null,
+          submittedAtMs: createdCircleRequest?.submittedAtMs ?? null,
+        },
+        // The event's type keeps the id of the package version that defined
+        // it (the lineage's original id), so the latest published id alone
+        // finds none. A package that cannot be read fails the scan.
+        listCircleCreatedEvents: () =>
+          batchQueryEvents(
+            circleCreatedEventPackageIds(getCurrentNetwork(), getPackageId()),
+            'CircleCreated',
+            client,
+            {
+              maxConcurrent: 5,
+              limit: 100,
+              order: 'descending',
+              throwOnFailure: true,
+            },
+          ),
+      });
 
       if (foundCircleId) {
         console.log('Found circle ID:', foundCircleId);
