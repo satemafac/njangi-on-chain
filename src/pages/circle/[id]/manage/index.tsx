@@ -1412,27 +1412,26 @@ export default function ManageCircle() {
       // setLoading(true); // Removed
       debugLog('Fetching pending join requests', { circleId: id });
       
-      const response = await fetch(`/api/join-requests/pending/${id}`);
-      
-      if (!response.ok) {
-        debugLog('API error response', { status: response.status, statusText: response.statusText });
+      // The dashboard's join-request prompt reads the queue with this same
+      // reader (pending-join-requests.ts): only a 2xx carrying a request
+      // list is an answer, and a failed read is never an empty queue.
+      const { readPendingJoinRequests } = await import('@/lib/pending-join-requests');
+      const reading = await readPendingJoinRequests(String(id));
+
+      if (!reading.ok) {
+        debugLog('Pending requests unreadable', { failure: reading.failure, status: reading.status });
         setPendingRequests([]);
-        setPendingRequestsError(joinRequestAccessMessage(response.status));
+        setPendingRequestsError(
+          reading.status === null
+            ? JOIN_REQUESTS_LOAD_FAILED
+            : joinRequestAccessMessage(reading.status),
+        );
         return;
       }
-      
-      const data = await response.json();
-      debugLog('Pending requests loaded', { count: data?.data?.length || 0 });
-      
-      if (data.success && Array.isArray(data.data)) {
-        console.log(`[ManagePage] Received ${data.data.length} pending requests`);
-        setPendingRequests(data.data);
-        setPendingRequestsError(null);
-      } else {
-        console.error('[ManagePage] Invalid response format:', data);
-        setPendingRequests([]);
-        setPendingRequestsError(JOIN_REQUESTS_LOAD_FAILED);
-      }
+
+      console.log(`[ManagePage] Received ${reading.requests.length} pending requests`);
+      setPendingRequests(reading.requests as Parameters<typeof setPendingRequests>[0]);
+      setPendingRequestsError(null);
     } catch (error) {
       console.error('[ManagePage] Failed to fetch pending requests:', error);
       setPendingRequests([]);
