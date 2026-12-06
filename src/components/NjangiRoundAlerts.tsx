@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Coins, Hourglass } from 'lucide-react';
+import { ArrowRight, Coins, Hourglass, UserPlus } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   findCurrentCycleEscrow,
@@ -17,6 +17,10 @@ import { readChainClockMs } from '@/lib/chain-clock';
 import { claimWindowClosed } from '@/lib/cycle-escrow-collect';
 import { formatEscrowAmount, resolveEscrowCoin } from '@/lib/escrow-coin';
 import { adminNextRoundAlert } from '@/lib/round-alerts';
+import {
+  joinRequestPromptText,
+  type CircleJoinRequestPrompt,
+} from '@/lib/pending-join-requests';
 
 export interface CircleForAlerts {
   id: string;
@@ -28,6 +32,12 @@ interface NjangiRoundAlertsProps {
   circles: CircleForAlerts[];
   userAddress: string | null;
   network: NetworkType;
+  /**
+   * The organizer's "N people asked to join: review" prompts, one per circle
+   * whose pending join-request queue was read and holds requests. A queue
+   * that could not be read has no entry here: it is never shown as zero.
+   */
+  joinRequestPrompts?: CircleJoinRequestPrompt[];
 }
 
 interface MemberAlert {
@@ -54,7 +64,7 @@ type ActionableAlert = MemberAlert | AdminOpenRoundAlert;
  * the circle's contribute page where the CycleEscrowPanel handles the
  * actual signing flow.
  */
-export function NjangiRoundAlerts({ circles, userAddress, network }: NjangiRoundAlertsProps) {
+export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [] }: NjangiRoundAlertsProps) {
   const { t } = useTranslation();
   const [alerts, setAlerts] = useState<ActionableAlert[]>([]);
   const [loading, setLoading] = useState(false);
@@ -205,7 +215,10 @@ export function NjangiRoundAlerts({ circles, userAddress, network }: NjangiRound
 
   if (!userAddress || circles.length === 0) return null;
   // Only claim "nothing due" when every circle was actually readable.
-  if (!loading && alerts.length === 0 && unreadable === 0) return null;
+  // An organizer with people asking to join still has a step to take.
+  if (!loading && alerts.length === 0 && unreadable === 0 && joinRequestPrompts.length === 0) {
+    return null;
+  }
 
   return (
     <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 sm:p-5">
@@ -280,6 +293,25 @@ export function NjangiRoundAlerts({ circles, userAddress, network }: NjangiRound
                     ? t('alerts.adminOpenRound.body', { circle: a.circleName, round: a.roundNo })
                     : t('alerts.adminOpenRound.bodyNextRound', { circle: a.circleName })}
                 </p>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 text-slate-700" />
+          </Link>
+        ))}
+
+        {joinRequestPrompts.map((p) => (
+          <Link
+            key={`join-${p.circleId}`}
+            href={p.href}
+            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-slate-300"
+          >
+            <div className="flex items-start gap-3">
+              <UserPlus className="mt-0.5 h-5 w-5 text-slate-700" />
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {joinRequestPromptText(p.count)}
+                </p>
+                <p className="mt-1 text-sm text-slate-700">{p.circleName}</p>
               </div>
             </div>
             <ArrowRight className="h-4 w-4 text-slate-700" />

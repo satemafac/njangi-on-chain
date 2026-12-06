@@ -15,6 +15,14 @@ import RampPicker from '@/components/RampPicker';
 import ReceiveFundsModal from '@/components/ReceiveFundsModal';
 import CashOutGuide from '@/components/CashOutGuide';
 import NjangiRoundAlerts from '@/components/NjangiRoundAlerts';
+import NextLink from 'next/link';
+import {
+  joinRequestPromptFor,
+  joinRequestPromptsFor,
+  joinRequestPromptText,
+  readPendingJoinRequests,
+  type PendingJoinRequestsReading,
+} from '@/lib/pending-join-requests';
 import GoalPoolsSection from '@/components/goals/GoalPoolsSection';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import {
@@ -5908,11 +5916,54 @@ export default function Dashboard() {
     router.push(`/circle/${circle.id}`);
   }, [router]);
 
+  // Pending join requests for the circles this user organizes, read with the
+  // manage page's reader (pending-join-requests.ts). A queue that could not be
+  // read stays a failed reading and shows no prompt, never "0 requests";
+  // circles the user only belongs to are never read.
+  const [joinRequestReadings, setJoinRequestReadings] = useState<Record<string, PendingJoinRequestsReading>>({});
+  const organizerCircleIdsKey = Array.from(
+    new Set(circles.filter((circle) => circle.isAdmin).map((circle) => circle.id)),
+  )
+    .sort()
+    .join(',');
+
+  useEffect(() => {
+    const circleIds = organizerCircleIdsKey ? organizerCircleIdsKey.split(',') : [];
+    if (circleIds.length === 0) {
+      setJoinRequestReadings((current) => (Object.keys(current).length === 0 ? current : {}));
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        circleIds.map(async (circleId) => ({
+          circleId,
+          reading: await readPendingJoinRequests(circleId),
+        })),
+      );
+      if (cancelled) return;
+      const next: Record<string, PendingJoinRequestsReading> = {};
+      for (const { circleId, reading } of entries) {
+        next[circleId] = reading;
+      }
+      setJoinRequestReadings(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [organizerCircleIdsKey]);
+
   const getCircleMobileSummary = useCallback((circle: Circle) => {
     if (circle.isActive) {
       return circle.nextPayoutTime
         ? `Next payout ${formatDate(circle.nextPayoutTime)}`
         : 'Circle is active and ready for contributions.';
+    }
+
+    // People asked to join: say so, rather than only "waiting for members".
+    const joinPrompt = joinRequestPromptFor(circle.id, circle.isAdmin, joinRequestReadings[circle.id]);
+    if (joinPrompt) {
+      return `${joinRequestPromptText(joinPrompt.count)} them in Manage.`;
     }
 
     if (circle.currentMembers < circle.maxMembers) {
@@ -5921,7 +5972,7 @@ export default function Dashboard() {
     }
 
     return 'Circle is inactive right now. Open details to manage or review it.';
-  }, []);
+  }, [joinRequestReadings]);
 
   const handleCircleJump = useCallback((circleId: string, viewKey: CircleViewKey) => {
     if (!circleId) {
@@ -6112,6 +6163,8 @@ export default function Dashboard() {
   };
 
   const renderCircleCard = (circle: Circle) => {
+    const joinPrompt = joinRequestPromptFor(circle.id, circle.isAdmin, joinRequestReadings[circle.id]);
+
     return (
     <article
       key={circle.id}
@@ -6146,6 +6199,14 @@ export default function Dashboard() {
             <p className="mt-2 text-sm text-slate-500">
               {circle.currentMembers} of {circle.maxMembers} members
             </p>
+            {joinPrompt ? (
+              <NextLink
+                href={joinPrompt.href}
+                className="mt-2 inline-flex items-center text-sm font-medium text-emerald-700 underline-offset-2 hover:underline"
+              >
+                {joinRequestPromptText(joinPrompt.count)}
+              </NextLink>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -6636,6 +6697,7 @@ export default function Dashboard() {
               }))}
               userAddress={userAddress}
               network={network as NetworkType}
+              joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
             />
           ) : null}
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr),380px]">
