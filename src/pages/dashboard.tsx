@@ -40,6 +40,9 @@ import { isSwapsEnabled } from '@/config/feature-flags';
 import { getCircleConfigFieldsByObjectId, getCircleConfigObjectId } from '@/lib/circle-config';
 import { recordedCircleAmounts } from '@/lib/circle-amount-display';
 import type { CircleCoinTerms } from '@/lib/circle-coin-terms';
+import { nextPayoutView } from '@/lib/next-payout';
+import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
+import { useCurrentRounds } from '@/hooks/useCurrentRounds';
 import {
   circleAmountView,
   readCircleCoinTerms,
@@ -5331,17 +5334,6 @@ export default function Dashboard() {
     return `${day}${suffix} day`;
   };
 
-  // Format timestamp to readable date
-  const formatDate = (timestamp: number, useLocalTime = false) => {
-    if (!timestamp) return 'Not set';
-    return new Date(timestamp).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      timeZone: useLocalTime ? undefined : 'UTC' // Use local timezone when requested
-    });
-  };
-
   // Format currency value based on currency type
   const formatCurrency = (amount: number, currencyType: string = 'USD') => {
     // Map currency codes to their formatting options
@@ -5969,11 +5961,28 @@ export default function Dashboard() {
     };
   }, [memberDepositCircleIdsKey, userAddress, network]);
 
+  // "Next payout" from chain state (next-payout.ts), never the circle's
+  // next_payout_time, which the round model leaves weeks in the past. The
+  // rounds are read after the cards paint, all at once (useCurrentRounds),
+  // and only for active circles not paused between laps.
+  const currentRounds = useCurrentRounds(
+    circles.filter((circle) => circle.isActive && !circle.isPausedAfterCycle).map((circle) => circle.id),
+    network,
+  );
+  const nextPayoutFor = useCallback(
+    (circle: Circle) =>
+      nextPayoutView({
+        isActive: circle.isActive,
+        pausedAfterCycle: circle.isPausedAfterCycle ?? null,
+        started: circleStartedFromFields({ is_active: circle.isActive, current_cycle: circle.currentCycle }),
+        round: currentRounds[circle.id] ?? 'loading',
+      }),
+    [currentRounds],
+  );
+
   const getCircleMobileSummary = useCallback((circle: Circle) => {
     if (circle.isActive) {
-      return circle.nextPayoutTime
-        ? `Next payout ${formatDate(circle.nextPayoutTime)}`
-        : 'Circle is active and ready for contributions.';
+      return nextPayoutFor(circle).headline;
     }
 
     // People asked to join: say so, rather than only "waiting for members".
@@ -6000,7 +6009,7 @@ export default function Dashboard() {
     }
 
     return 'Circle is inactive right now. Open details to manage or review it.';
-  }, [joinRequestReadings, memberDepositReadings, coinTermsById]);
+  }, [joinRequestReadings, memberDepositReadings, coinTermsById, nextPayoutFor]);
 
   const handleCircleJump = useCallback((circleId: string, viewKey: CircleViewKey) => {
     if (!circleId) {
@@ -6308,7 +6317,7 @@ export default function Dashboard() {
                 Next payout
               </p>
               <p className="mt-2 text-sm font-medium text-slate-900">
-                {circle.isActive ? formatDate(circle.nextPayoutTime) : 'Activate circle to start'}
+                {nextPayoutFor(circle).headline}
               </p>
             </div>
           </div>
@@ -8115,10 +8124,11 @@ export default function Dashboard() {
                       Next payout
                     </p>
                     <p className="mt-2 text-sm font-semibold text-slate-950">
-                      {selectedMobileCircle.isActive
-                        ? formatDate(selectedMobileCircle.nextPayoutTime)
-                        : 'Activate circle to start'}
+                      {nextPayoutFor(selectedMobileCircle).headline}
                     </p>
+                    {nextPayoutFor(selectedMobileCircle).detail ? (
+                      <p className="mt-1 text-sm text-slate-500">{nextPayoutFor(selectedMobileCircle).detail}</p>
+                    ) : null}
                   </div>
 
                   <div className="mt-5 grid gap-3">

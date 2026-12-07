@@ -84,6 +84,9 @@ import { getReadingSuiClient } from '@/lib/reading-sui-client';
 import { allDepositsHeldForRounds, depositsHeldButFlagsCleared } from '@/lib/deposit-status';
 import { logSuiReadError } from '@/services/sui-rpc-failover';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
+import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
+import { nextPayoutView } from '@/lib/next-payout';
+import { useCurrentRounds } from '@/hooks/useCurrentRounds';
 
 // Define a proper Circle type to fix linter errors
 interface Circle {
@@ -100,7 +103,6 @@ interface Circle {
   maxMembers: number;
   currentMembers: number;
   currentCycle: number; // Add currentCycle property
-  nextPayoutTime: number;
   isActive: boolean;
   autoSwapEnabled: boolean;
   paused: boolean; // Added paused state flag
@@ -1331,7 +1333,6 @@ export default function ManageCircle() {
         maxMembers: configValues.maxMembers,
         currentMembers: actualMemberCount, // Use calculated count
         currentCycle: Number(fields.current_cycle || 0), // Add current cycle
-        nextPayoutTime: Number(fields.next_payout_time || 0),
         isActive: isActive,
         autoSwapEnabled: finalAutoSwapValue,
         paused: isPaused, // Set the paused state
@@ -2285,169 +2286,23 @@ export default function ManageCircle() {
     return `${totalSeconds}s`;
   };
 
-  // Format date more cleanly for next payout (to match dashboard)
-  const formatNextPayoutDate = (timestamp: number) => {
-    if (!timestamp) return 'Not set';
-    
-    const date = new Date(timestamp);
-    
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'UTC'
-    });
-  };
-
-  // Calculate potential next payout date for non-activated circles
-  const calculatePotentialNextPayoutDate = (cycleLength: number, cycleDay: number): number => {
-    try {
-      const MS_PER_DAY = 86400000;
-      // Remove MS_PER_WEEK and MS_PER_BI_WEEK from here
-
-      const currentTime = Date.now();
-      const currentDate = new Date(currentTime);
-      const year = currentDate.getFullYear();
-      const month = currentDate.getMonth(); // JS months 0-11
-      const day = currentDate.getDate();
-      const dayMs = currentTime % MS_PER_DAY;
-      const currentWeekdayJS = currentDate.getDay(); // JS Sunday=0, Monday=1, ... Saturday=6
-      
-      // Convert JS weekday to our 0-indexed (Monday=0, Sunday=6)
-      const currentWeekday = (currentWeekdayJS === 0) ? 6 : currentWeekdayJS - 1;
-
-      console.log('Calculating potential payout date:', {
-        currentDate: currentDate.toISOString(),
-        year, month: month + 1, day,
-        cycleLength, cycleDay,
-        currentWeekdayJS, // Log JS weekday for debugging
-        currentWeekday // Log our Monday=0 index
-      });
-
-      // Validate inputs - ensure they are within reasonable bounds
-      // Clamp cycleDay to valid range based on cycle type
-      let targetDay: number;
-      if (cycleLength === 0 || cycleLength === 3) {
-        targetDay = Math.min(Math.max(0, cycleDay), 6); // 0-6 for weekly/bi-weekly
-      } else {
-        targetDay = Math.min(Math.max(1, cycleDay), 28); // 1-28 for monthly/quarterly
-      }
-      
-      let nextPayoutTime: number;
-      // Define weekdays array here so it's accessible in switch cases
-      const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-      switch (cycleLength) {
-        case 0: // Weekly
-          {
-            const MS_PER_WEEK = 604800000; // Define inside case
-            let daysUntil = 0;
-            if (targetDay > currentWeekday) { 
-              daysUntil = targetDay - currentWeekday;
-            } else if (targetDay < currentWeekday || (targetDay === currentWeekday && dayMs > 0)) { 
-              daysUntil = 7 - currentWeekday + targetDay;
-            } 
-            
-            let nextOccurrenceStartTs = (currentTime - dayMs) + (daysUntil * MS_PER_DAY);
-            
-            // If it's today but time has passed, advance by 7 days
-            if (daysUntil === 0 && dayMs > 0) {
-              console.log('Weekly: Target day is today but passed, adding 7 days');
-              nextOccurrenceStartTs += MS_PER_WEEK; 
-            }
-
-            const nextPayoutDate = new Date(nextOccurrenceStartTs);
-            nextPayoutDate.setUTCHours(0, 0, 0, 0); // Set to Midnight UTC
-            nextPayoutTime = nextPayoutDate.getTime();
-          }
-          break;
-          
-        case 3: // Bi-Weekly (Revised Logic)
-          {
-            const MS_PER_BI_WEEK = 1209600000; // Define inside case
-            let daysUntilNextTarget = 0;
-            if (targetDay > currentWeekday) { // Target is later this week
-              daysUntilNextTarget = targetDay - currentWeekday;
-            } else { // Target is today or earlier this week
-              daysUntilNextTarget = 7 - currentWeekday + targetDay; // Days until target occurs next week
-            }
-            
-            // Timestamp for the very next occurrence of the target day (start of day UTC)
-            let nextOccurrenceTs = (currentTime - dayMs) + (daysUntilNextTarget * MS_PER_DAY);
-            const nextOccurrenceDate = new Date(nextOccurrenceTs);
-            nextOccurrenceDate.setUTCHours(0, 0, 0, 0);
-            nextOccurrenceTs = nextOccurrenceDate.getTime(); // Get timestamp for midnight UTC
-
-            // Timestamp for 14 days after that next occurrence
-            const occurrencePlus14DaysTs = nextOccurrenceTs + MS_PER_BI_WEEK;
-
-            // The *potential* next payout is the later of these two dates.
-            // This ensures the estimate is always at least 14 days after the *next* time the target day comes around.
-            // However, for a simple estimate before activation, perhaps just the next occurrence + 14 days is sufficient?
-            // Let's try the simplest approach first: schedule it 14 days after the *next* occurrence.
-            // This avoids needing complex logic about the *last* payout before activation.
-            
-            // Calculate date 14 days after the *next* time the target day occurs.
-            nextPayoutTime = occurrencePlus14DaysTs; 
-            
-            console.log(`Bi-Weekly: Next ${weekdays[targetDay]} is ${new Date(nextOccurrenceTs).toISOString()}. Potential payout estimate: ${new Date(nextPayoutTime).toISOString()}`);
-          }
-          break;
-          
-        case 1: // Monthly
-        case 2: // Quarterly
-          {
-            // No need for MS_PER_WEEK or MS_PER_BI_WEEK here
-            let targetMonth = month;
-            let targetYear = year;
-            const monthsToAdd = (cycleLength === 1) ? 1 : 3; 
-            
-            if (day > targetDay || (day === targetDay && dayMs > 0)) {
-              targetMonth += monthsToAdd;
-              if (targetMonth > 11) { 
-                targetYear += Math.floor(targetMonth / 12);
-                targetMonth = targetMonth % 12;
-              }
-            }
-            
-            let lastDayOfMonth;
-            try {
-              const nextMonthDate = new Date(Date.UTC(targetYear, targetMonth + 1, 1));
-              nextMonthDate.setUTCDate(0);
-              lastDayOfMonth = nextMonthDate.getUTCDate();
-            } catch { // Remove variable declaration
-              lastDayOfMonth = 28; // Fallback
-            }
-            const actualTargetDay = Math.min(targetDay, lastDayOfMonth);
-            
-            console.log(`${cycleLength === 1 ? 'Monthly' : 'Quarterly'} cycle - target date:`, {
-              targetYear, targetMonth: targetMonth + 1, actualTargetDay
-            });
-            
-            try {
-              const payoutDate = new Date(Date.UTC(targetYear, targetMonth, actualTargetDay));
-              if (isNaN(payoutDate.getTime())) throw new Error('Invalid date');
-              nextPayoutTime = payoutDate.getTime();
-            } catch { // Remove variable declaration
-              nextPayoutTime = currentTime + (monthsToAdd * 30 * MS_PER_DAY);
-            }
-          }
-          break;
-          
-        default:
-          console.error('Invalid cycle length:', cycleLength);
-          nextPayoutTime = currentTime + (7 * MS_PER_DAY); // Fallback to 1 week
-      }
-
-      console.log('Calculated next potential payout timestamp:', nextPayoutTime, new Date(nextPayoutTime).toISOString());
-      return nextPayoutTime;
-    } catch (error) {
-      console.error('Error in calculatePotentialNextPayoutDate:', error);
-      return Date.now() + (7 * MS_PER_DAY);
-    }
-  };
+  // "Next payout" from the chain state read (next-payout.ts): the current
+  // round, read after the circle, for an active circle that is not paused
+  // between laps. Never the circle object's next_payout_time, which the round
+  // model leaves behind, and never an estimate made on this device.
+  const currentRounds = useCurrentRounds(
+    circle && circle.isActive && !circle.paused ? [circle.id] : [],
+    getCurrentNetwork() as NetworkType,
+    circle,
+  );
+  const nextPayout = circle
+    ? nextPayoutView({
+        isActive: circle.isActive,
+        pausedAfterCycle: circle.paused,
+        started: circleStartedFromFields({ is_active: circle.isActive, current_cycle: circle.currentCycle }),
+        round: currentRounds[circle.id] ?? 'loading',
+      })
+    : null;
 
   const shortenAddress = (address: string) => {
     if (!address) return '';
@@ -5130,14 +4985,10 @@ export default function ManageCircle() {
                     </div>
                     <div className={mutedPanelClass}>
                       <p className={sectionEyebrowClass}>Next payout</p>
-                      <p className="mt-3 text-lg font-semibold text-slate-950">
-                        {circle.isActive
-                          ? formatNextPayoutDate(circle.nextPayoutTime)
-                          : formatNextPayoutDate(calculatePotentialNextPayoutDate(circle.cycleLength, circle.cycleDay))}
-                      </p>
-                      <p className="mt-2 text-sm text-slate-500">
-                        {circle.isActive ? 'Scheduled cycle payout' : 'Estimated if activated now'}
-                      </p>
+                      <p className="mt-3 text-lg font-semibold text-slate-950">{nextPayout?.headline}</p>
+                      {nextPayout?.detail ? (
+                        <p className="mt-2 text-sm text-slate-500">{nextPayout.detail}</p>
+                      ) : null}
                     </div>
                   </div>
                 </>
@@ -5234,11 +5085,7 @@ export default function ManageCircle() {
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                             Next payout
                           </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {circle.isActive
-                              ? formatNextPayoutDate(circle.nextPayoutTime)
-                              : formatNextPayoutDate(calculatePotentialNextPayoutDate(circle.cycleLength, circle.cycleDay))}
-                          </p>
+                          <p className="mt-2 text-sm font-semibold text-slate-950">{nextPayout?.headline}</p>
                         </div>
                         <div className="rounded-[18px] border border-stone-200 bg-white px-3 py-3">
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
@@ -5316,9 +5163,7 @@ export default function ManageCircle() {
 
                           <div className="min-w-[160px] rounded-[18px] border border-stone-200 bg-white px-4 py-3">
                             <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">Next payout</p>
-                            <p className="mt-2 text-sm font-semibold text-slate-950">
-                              {formatNextPayoutDate(circle.nextPayoutTime)}
-                            </p>
+                            <p className="mt-2 text-sm font-semibold text-slate-950">{nextPayout?.headline}</p>
                           </div>
                         </div>
                       </div>
@@ -5351,17 +5196,11 @@ export default function ManageCircle() {
                     </div>
 
                     <div className={panelCardClass}>
-                      <p className={sectionEyebrowClass}>
-                        {circle.isActive ? 'Next Payout' : 'Potential Next Payout'}
-                      </p>
-                      <p className="mt-3 text-base font-semibold text-slate-950 sm:text-lg">
-                        {circle.isActive
-                          ? formatNextPayoutDate(circle.nextPayoutTime)
-                          : formatNextPayoutDate(calculatePotentialNextPayoutDate(circle.cycleLength, circle.cycleDay))}
-                      </p>
-                      {!circle.isActive && (
-                        <p className="mt-2 text-xs text-slate-500">Estimated if the circle is activated now.</p>
-                      )}
+                      <p className={sectionEyebrowClass}>Next payout</p>
+                      <p className="mt-3 text-base font-semibold text-slate-950 sm:text-lg">{nextPayout?.headline}</p>
+                      {nextPayout?.detail ? (
+                        <p className="mt-2 text-xs text-slate-500">{nextPayout.detail}</p>
+                      ) : null}
                     </div>
 
                     <div className={`${panelCardClass} md:col-span-2`}>
@@ -7140,14 +6979,8 @@ export default function ManageCircle() {
                     </div>
 
                     <div className="rounded-[20px] border border-stone-200 bg-white p-4 sm:col-span-2">
-                      <p className={sectionEyebrowClass}>
-                        {circle.isActive ? 'Next payout' : 'Potential next payout'}
-                      </p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {circle.isActive
-                          ? formatNextPayoutDate(circle.nextPayoutTime)
-                          : formatNextPayoutDate(calculatePotentialNextPayoutDate(circle.cycleLength, circle.cycleDay))}
-                      </p>
+                      <p className={sectionEyebrowClass}>Next payout</p>
+                      <p className="mt-2 text-sm font-semibold text-slate-950">{nextPayout?.headline}</p>
                     </div>
 
                     <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4 sm:col-span-2">
