@@ -55,6 +55,7 @@ import BillingUpsellModal, {
 } from '@/components/BillingUpsellModal';
 import { humanizeErrorMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
 import { JOIN_REQUESTS_LOAD_FAILED, joinRequestAccessMessage } from '@/lib/join-request-access-copy';
+import { JOIN_REQUEST_TIME_UNKNOWN, formatJoinRequestTime } from '@/lib/join-request-time';
 import {
   ZkLoginClient,
   ZkLoginError,
@@ -6736,7 +6737,7 @@ export default function ManageCircle() {
                                 </p>
                               </div>
                               <span className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-slate-600">
-                                {formatDate(request.created_at || new Date())}
+                                {formatJoinRequestTime(request.created_at) ?? JOIN_REQUEST_TIME_UNKNOWN}
                               </span>
                             </div>
 
@@ -6796,7 +6797,7 @@ export default function ManageCircle() {
                                       </div>
                                     </td>
                                     <td className="hidden whitespace-nowrap px-3 py-3 text-xs text-slate-500 sm:table-cell">
-                                      {formatDate(request.created_at || new Date())}
+                                      {formatJoinRequestTime(request.created_at) ?? JOIN_REQUEST_TIME_UNKNOWN}
                                     </td>
                                     <td className="relative whitespace-nowrap py-3 pl-3 pr-4 text-right text-xs font-medium sm:pr-6">
                                       <div className="flex justify-end space-x-2">
