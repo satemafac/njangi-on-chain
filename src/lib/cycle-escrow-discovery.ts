@@ -595,10 +595,30 @@ async function findCycleEscrowFromEvents(
 // ---------------------------------------------------------------------------
 
 /**
- * Has the circle ever started? `activate_circle` sets `current_cycle` to 1
- * (or, for a migrated circle, past it) and nothing resets it, so a circle
- * that is not active with `current_cycle` 0 has never started. `unknown`
- * when the circle could not be read: never a guess either way.
+ * Has the circle ever started, from its object's fields as read?
+ * `activate_circle` sets `current_cycle` to 1 (or, for a migrated circle,
+ * past it) and nothing resets it, so a circle that is not active with
+ * `current_cycle` 0 has never started. `unknown` when either field is
+ * missing or malformed: never a guess either way.
+ */
+export function circleStartedFromFields(
+  fields: Record<string, unknown> | null | undefined,
+): 'never-started' | 'started' | 'unknown' {
+  const rawCycle = fields?.current_cycle;
+  const cycle =
+    typeof rawCycle === 'string' && /^\d+$/.test(rawCycle)
+      ? BigInt(rawCycle)
+      : typeof rawCycle === 'number' && Number.isSafeInteger(rawCycle) && rawCycle >= 0
+        ? BigInt(rawCycle)
+        : null;
+  const active = fields?.is_active;
+  if (cycle === null || typeof active !== 'boolean') return 'unknown';
+  return !active && cycle === 0n ? 'never-started' : 'started';
+}
+
+/**
+ * Has the circle ever started? (circleStartedFromFields.) `unknown` when the
+ * circle could not be read: never a guess either way.
  */
 export async function readCircleStarted(
   client: Pick<SuiClient, 'getObject'>,
@@ -610,16 +630,7 @@ export async function readCircleStarted(
     const fields = content && content.dataType === 'moveObject'
       ? (content.fields as Record<string, unknown>)
       : null;
-    const rawCycle = fields?.current_cycle;
-    const cycle =
-      typeof rawCycle === 'string' && /^\d+$/.test(rawCycle)
-        ? BigInt(rawCycle)
-        : typeof rawCycle === 'number' && Number.isSafeInteger(rawCycle) && rawCycle >= 0
-          ? BigInt(rawCycle)
-          : null;
-    const active = fields?.is_active;
-    if (cycle === null || typeof active !== 'boolean') return 'unknown';
-    return !active && cycle === 0n ? 'never-started' : 'started';
+    return circleStartedFromFields(fields);
   } catch {
     return 'unknown';
   }
