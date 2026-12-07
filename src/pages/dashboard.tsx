@@ -38,6 +38,17 @@ import { cetusService } from '@/lib/cetus-service';
 import { ZkLoginClient } from '@/services/zkLoginClient';
 import { isSwapsEnabled } from '@/config/feature-flags';
 import { getCircleConfigFieldsByObjectId, getCircleConfigObjectId } from '@/lib/circle-config';
+import { recordedCircleAmounts } from '@/lib/circle-amount-display';
+import type { CircleCoinTerms } from '@/lib/circle-coin-terms';
+import {
+  circleAmountView,
+  readCircleCoinTerms,
+  readStoredCircleAmounts,
+  storeCircleAmounts,
+  type StoredCircleAmounts,
+} from '@/lib/circle-card-amounts';
+import { getReadingSuiClient } from '@/lib/reading-sui-client';
+import type { NetworkType as CoinTermsNetworkType } from '@/config/public-env';
 import { clearWalletBalanceCache, refreshWalletBalances } from '@/lib/wallet';
 import {
   afterBalanceRead,
@@ -528,6 +539,12 @@ interface Circle {
   createdAt?: number; // Add creation timestamp for better sorting
   transactionDigest?: string; // Add transaction digest for reference
   packageId?: string; // Package ID used to create this circle (for cross-version compatibility)
+  /**
+   * The circle's own recorded amounts and currency as read (CircleConfig,
+   * then its creation record), for the cards' amounts (circle-card-amounts.ts).
+   * Absent on a circle cached before they were stored: read as not recorded.
+   */
+  recordedAmounts?: StoredCircleAmounts;
 }
 
 // Type definitions for SUI event payloads
@@ -1166,7 +1183,7 @@ const CACHE_CONFIG = {
   CIRCLES_TTL: 10 * 60 * 1000, // 10 minutes for circles data (synchronized for consistency)
   EVENTS_TTL: 15 * 60 * 1000, // 15 minutes for events data (reduced for fresher data)
   API_RESPONSE_TTL: 10 * 60 * 1000, // 10 minutes for individual API responses (synchronized)
-  VERSION: '1.0.3' // Increment when data structure changes - updated for lifecycle/package-lineage fixes
+  VERSION: '1.0.4' // Increment when data structure changes - updated for the circles' recorded amounts
 };
 
 // Enhanced cache keys with network fingerprinting to prevent cross-network contamination
@@ -2471,6 +2488,8 @@ export default function Dashboard() {
     console.log('Dynamic fields for circle:', dynamicFields);
 
     const configObjectId = getCircleConfigObjectId(dynamicFields);
+    // The CircleConfig as read, for the recorded amounts below.
+    let readConfigFields: Record<string, unknown> | null = null;
     if (configObjectId && client) {
       console.log('Found CircleConfig field:', configObjectId);
 
@@ -2481,6 +2500,7 @@ export default function Dashboard() {
       if (!configFields) {
         throw new Error(`CircleConfig ${configObjectId} could not be read`);
       }
+      readConfigFields = configFields;
 
       console.log('CircleConfig fields:', configFields);
 
@@ -2532,7 +2552,24 @@ export default function Dashboard() {
     }
 
     console.log('Final config values for circle:', circleId, configValues);
-    
+
+    // The circle's own recorded amounts and currency as read, for the cards:
+    // its CircleConfig (the circle object's fields when it has none), then
+    // its creation record. Missing or malformed stays unknown: never 0 or
+    // USD (circle-amount-display.ts).
+    const recordedAmounts = storeCircleAmounts(
+      recordedCircleAmounts({
+        config: readConfigFields ?? fields,
+        creationEvent: circleCreationData ?? null,
+        transactionInput: circleCreationData
+          ? {
+              contribution_amount_local: circleCreationData.contribution_amount_local,
+              security_deposit_local: circleCreationData.security_deposit_local,
+            }
+          : null,
+      }),
+    );
+
     // Ensure circleId is a string before returning
     const finalCircleId = typeof circleId === 'string' ? circleId : 'invalid-id';
 
@@ -2562,6 +2599,7 @@ export default function Dashboard() {
       contributionAmount: configValues.contributionAmount,
       contributionAmountUsd: configValues.contributionAmountUsd,
       currencyType: circleCreationData?.currency_type || 'USD', // Add currency type with fallback
+      recordedAmounts,
       securityDeposit: configValues.securityDeposit,
       securityDepositUsd: configValues.securityDepositUsd,
       cycleLength: configValues.cycleLength,
@@ -5353,143 +5391,42 @@ export default function Dashboard() {
     }
   };
 
-  // Currency display component
-  const CurrencyDisplay = ({ 
-    usd, 
-    sui, 
-    currencyType = 'USD', 
-    className = "",
-    respectVisibility = true // New prop to control if this should respect balance visibility
-  }: { 
-    usd?: number; 
-    sui?: number; 
-    currencyType?: string;
-    className?: string;
-    respectVisibility?: boolean; // Optional prop
-  }) => {
-    const isPriceUnavailable = suiPrice === null;
-    
-    console.log('CurrencyDisplay inputs:', { usd, sui, currencyType, suiPrice, isPriceUnavailable });
-    
-    // Debug logging
-    if (usd === 0 || sui === 0) {
-      console.log('Zero values detected in CurrencyDisplay:', { usd, sui, currencyType });
-    }
-    
-    // Check for invalid inputs and provide defaults
-    if ((usd === undefined || isNaN(usd)) && (sui === undefined || isNaN(sui))) {
-      console.log('CurrencyDisplay: both usd and sui values are invalid, defaulting to 0');
-      usd = 0;
-      sui = 0;
-    }
-    
-    // Use the provided values directly instead of converting between them
-    // The local currency amount (usd parameter) and SUI amount (sui parameter) 
-    // are already stored correctly from the circle creation
-    let displayLocalAmount: number | null = null;
-    let displaySuiAmount: number | null = null;
-    
-    if (usd !== undefined && !isNaN(usd)) {
-      displayLocalAmount = usd; // This is actually the local currency amount
-      console.log('CurrencyDisplay: using provided local currency amount:', { 
-        local: displayLocalAmount, 
-        currencyType
-      });
-    }
-    
-    if (sui !== undefined && !isNaN(sui)) {
-      displaySuiAmount = sui; // This is the actual SUI amount stored in the contract
-      console.log('CurrencyDisplay: using provided SUI amount:', { 
-        sui: displaySuiAmount
-      });
-    }
-    
-    // Default values if neither is provided or values are invalid
-    if (displayLocalAmount === null || displayLocalAmount === undefined) {
-      displayLocalAmount = 0;
-    }
-    if (displaySuiAmount === null || displaySuiAmount === undefined) {
-      displaySuiAmount = 0;
-    }
-    
-    console.log('CurrencyDisplay: final display values:', { 
-      local: displayLocalAmount, 
-      sui: displaySuiAmount,
-      currencyType 
-    });
-    
-    // Special case for zero values - check if this is intentional or missing data
-    if (displayLocalAmount === 0 && displaySuiAmount === 0) {
-      // Just display as "N/A" or the zero amount in the correct currency
-      return (
-        <span className={`${className}`}>
-          {isPriceUnavailable ? "Data unavailable" : `${formatCurrency(0, currencyType)} (0 SUI)`}
-        </span>
-      );
-    }
-    
-    // Format SUI with appropriate precision if available
-    const formattedSui = displaySuiAmount !== null ? (
-      displaySuiAmount >= 1000 
-        ? displaySuiAmount.toLocaleString(undefined, { maximumFractionDigits: 0 }) 
-        : displaySuiAmount >= 100 
-          ? displaySuiAmount.toFixed(1) 
-          : displaySuiAmount.toFixed(3) // Show more precision for small amounts
-    ) : '—';
-
-    // Check if balance should be hidden
-    if (respectVisibility && !balanceVisible) {
-      return (
-        <span className={`${className} flex items-center`}>
-          {formatBalanceDisplay('', false)}
-          <span className="text-gray-500 ml-1">({formatBalanceDisplay('', false)} SUI)</span>
-        </span>
-      );
-    }
-    
-    return (
-      <Tooltip.Provider>
-        <Tooltip.Root>
-          <Tooltip.Trigger asChild>
-            <span className={`cursor-help ${className} flex items-center`}>
-              {displayLocalAmount !== null ? formatCurrency(displayLocalAmount, currencyType) : `${formatCurrency(0, currencyType)}`}
-              <span className="text-gray-500 ml-1">({formattedSui} SUI)</span>
-              {isPriceLoading && <RefreshCw size={14} className="animate-spin ml-1 text-blue-500" />}
-              {isPriceUnavailable && !isPriceLoading && <AlertCircle size={14} className="ml-1 text-amber-500" />}
-            </span>
-          </Tooltip.Trigger>
-          <Tooltip.Portal>
-            <Tooltip.Content
-              className="bg-gray-900 text-white px-3 py-2 rounded text-sm"
-              sideOffset={5}
-            >
-              <div className="space-y-1">
-                <p>Current SUI Conversion Rate:</p>
-                {suiPrice !== null ? (
-                  <p>1 SUI = {formatCurrency(suiPrice, 'USD')}</p>
-                ) : (
-                  <p className="text-amber-400">SUI price unavailable</p>
-                )}
-                <p className="text-xs text-gray-400">
-                  {isPriceLoading
-                    ? "Loading latest price data..."
-                    : isPriceUnavailable
-                      ? "Unable to fetch price data"
-                      : "Using latest price from CoinGecko"}
-                </p>
-                <p className="text-xs text-blue-300">
-                  Currency: {currencyType}
-                </p>
-                <p className="text-xs text-gray-400">
-                  Note: SUI amount was calculated at circle creation time
-                </p>
-              </div>
-              <Tooltip.Arrow className="fill-gray-900" />
-            </Tooltip.Content>
-          </Tooltip.Portal>
-        </Tooltip.Root>
-      </Tooltip.Provider>
+  // A circle's contribution or deposit on its cards, in its own coin, as the
+  // circle page shows it (circle-card-amounts.ts): the coin amount, with the
+  // circle's recorded dollar amount only when the two agree. Nothing is
+  // converted at today's SUI price, labelled SUI when it is not, or shown as
+  // 0 when it was not read. `masked` keeps the desktop card's hide-balances
+  // setting; `offerRetry` offers to read the coin terms again.
+  const renderCircleAmount = (
+    circle: Circle,
+    which: 'contribution' | 'deposit',
+    options: { masked?: boolean; offerRetry?: boolean } = {},
+  ) => {
+    if (options.masked && !balanceVisible) return formatBalanceDisplay('', false);
+    const view = circleAmountView(
+      coinTermsById[circle.id],
+      which,
+      readStoredCircleAmounts(circle.recordedAmounts),
+      formatCurrency,
     );
+    if (view.kind === 'loading') return 'Loading…';
+    if (view.kind === 'unreadable') {
+      return (
+        <>
+          <span className="text-slate-500">Couldn&apos;t read the coin terms</span>
+          {options.offerRetry ? (
+            <button
+              type="button"
+              onClick={() => readCoinTermsFor(circle.id)}
+              className="ml-2 font-medium text-slate-700 underline underline-offset-2"
+            >
+              Try again
+            </button>
+          ) : null}
+        </>
+      );
+    }
+    return view.text;
   };
 
   const handleJoinCircle = (e: React.FormEvent) => {
@@ -5953,6 +5890,35 @@ export default function Dashboard() {
     };
   }, [organizerCircleIdsKey]);
 
+  // Each circle's pinned coin and amounts (v11), read once per circle, so the
+  // cards show its amounts in its own coin, as the circle page does
+  // (circle-card-amounts.ts). A failed read is `unknown` and offers to read
+  // again; it is never shown as unpinned or 0.
+  const [coinTermsById, setCoinTermsById] = useState<Record<string, CircleCoinTerms>>({});
+  const coinTermsRequested = useRef<Set<string>>(new Set());
+  const allCircleIdsKey = Array.from(new Set(circles.map((circle) => circle.id)))
+    .sort()
+    .join(',');
+
+  const readCoinTermsFor = useCallback((circleId: string) => {
+    coinTermsRequested.current.add(circleId);
+    setCoinTermsById((current) => ({ ...current, [circleId]: { status: 'loading' } }));
+    void readCircleCoinTerms(
+      getReadingSuiClient(),
+      circleId,
+      getCurrentNetwork() as CoinTermsNetworkType,
+    ).then((terms) => {
+      setCoinTermsById((current) => ({ ...current, [circleId]: terms }));
+    });
+  }, []);
+
+  useEffect(() => {
+    const circleIds = allCircleIdsKey ? allCircleIdsKey.split(',') : [];
+    for (const circleId of circleIds) {
+      if (!coinTermsRequested.current.has(circleId)) readCoinTermsFor(circleId);
+    }
+  }, [allCircleIdsKey, readCoinTermsFor]);
+
   const getCircleMobileSummary = useCallback((circle: Circle) => {
     if (circle.isActive) {
       return circle.nextPayoutTime
@@ -6242,11 +6208,7 @@ export default function Dashboard() {
                 Contribution
               </p>
               <p className="mt-2 text-sm font-medium text-slate-900">
-                <CurrencyDisplay
-                  usd={circle.contributionAmountUsd}
-                  sui={circle.contributionAmount}
-                  currencyType={circle.currencyType}
-                />
+                {renderCircleAmount(circle, 'contribution', { masked: true, offerRetry: true })}
               </p>
             </div>
             <div>
@@ -6262,11 +6224,7 @@ export default function Dashboard() {
                 Security deposit
               </p>
               <p className="mt-2 text-sm font-medium text-slate-900">
-                <CurrencyDisplay
-                  usd={circle.securityDepositUsd}
-                  sui={circle.securityDeposit}
-                  currencyType={circle.currencyType}
-                />
+                {renderCircleAmount(circle, 'deposit', { masked: true, offerRetry: true })}
               </p>
             </div>
             <div>
@@ -6334,10 +6292,20 @@ export default function Dashboard() {
 
   const renderMobileCircleRow = (circle: Circle, viewKey: CircleViewKey) => {
     const refKey = `${viewKey}:${circle.id}`;
-    const contributionLabel = formatCurrency(
-      circle.contributionAmountUsd,
-      circle.currencyType || 'USD',
+    // The row is a button, so it says when the amount is loading or could
+    // not be read; the circle's detail sheet offers to read it again.
+    const contributionView = circleAmountView(
+      coinTermsById[circle.id],
+      'contribution',
+      readStoredCircleAmounts(circle.recordedAmounts),
+      formatCurrency,
     );
+    const contributionLabel =
+      contributionView.kind === 'text'
+        ? `${contributionView.text} contribution`
+        : contributionView.kind === 'loading'
+          ? 'Contribution loading…'
+          : "Contribution couldn't be read";
     const primaryActionLabel = getCirclePrimaryActionLabel(circle);
 
     return (
@@ -6388,7 +6356,7 @@ export default function Dashboard() {
             </h4>
 
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
-              <span>{contributionLabel} contribution</span>
+              <span>{contributionLabel}</span>
               <span>{circle.currentMembers}/{circle.maxMembers} members</span>
             </div>
 
@@ -8033,10 +8001,7 @@ export default function Dashboard() {
                         Contribution
                       </p>
                       <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {formatCurrency(
-                          selectedMobileCircle.contributionAmountUsd,
-                          selectedMobileCircle.currencyType || 'USD',
-                        )}
+                        {renderCircleAmount(selectedMobileCircle, 'contribution', { offerRetry: true })}
                       </p>
                     </div>
 
@@ -8054,10 +8019,7 @@ export default function Dashboard() {
                         Security deposit
                       </p>
                       <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {formatCurrency(
-                          selectedMobileCircle.securityDepositUsd,
-                          selectedMobileCircle.currencyType || 'USD',
-                        )}
+                        {renderCircleAmount(selectedMobileCircle, 'deposit', { offerRetry: true })}
                       </p>
                     </div>
 
