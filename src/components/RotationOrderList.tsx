@@ -5,6 +5,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, User, Info, Shuffle } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { shuffleDistinct } from '@/lib/rotation-shuffle';
+import { rotationMemberLabel } from '@/lib/rotation-member-label';
 
 interface Member {
   address: string;
@@ -19,6 +20,7 @@ interface SortableMemberProps {
   id: string;
   index: number;
   shortenAddress: (address: string) => string;
+  memberNames?: Record<string, string>;
   isAdmin: boolean;
 }
 
@@ -27,6 +29,12 @@ interface RotationOrderListProps {
   adminAddress: string;
   currentUserAddress: string;
   shortenAddress: (address: string) => string;
+  /**
+   * Names members gave in their join requests, keyed by lowercase address
+   * (the page's memberNameMap, as the approvals list shows them). A member
+   * missing from it is shown by address alone.
+   */
+  memberNames?: Record<string, string>;
   onSaveOrder: (newOrder: string[]) => void;
   onCancelEdit: () => void;
 }
@@ -37,8 +45,10 @@ const SortableMember: React.FC<SortableMemberProps> = ({
   id,
   index, 
   shortenAddress,
+  memberNames,
   isAdmin,
 }) => {
+  const label = rotationMemberLabel(member.address, memberNames, shortenAddress);
   const {
     attributes,
     listeners,
@@ -65,19 +75,22 @@ const SortableMember: React.FC<SortableMemberProps> = ({
       >
         <GripVertical size={20} className="text-gray-400" />
       </div>
-      <div className="flex items-center flex-1">
-        <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
+      <div className="flex items-center flex-1 min-w-0">
+        <div className="h-8 w-8 shrink-0 bg-blue-100 rounded-full flex items-center justify-center mr-3">
           <User size={16} className="text-blue-600" />
         </div>
-        <div>
-          <div className="font-medium text-gray-900">
-            {shortenAddress(member.address)}
+        <div className="min-w-0">
+          <div className="font-medium text-gray-900 break-words">
+            {label.primary}
             {isAdmin && (
               <span className="text-xs bg-purple-100 text-purple-700 rounded-full px-2 py-0.5 ml-2">
                 Admin
               </span>
             )}
           </div>
+          {label.secondary && (
+            <div className="font-mono text-xs text-gray-500">{label.secondary}</div>
+          )}
           <div className="text-xs text-gray-500">
             Position {index + 1}
           </div>
@@ -97,6 +110,7 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
   adminAddress,
   currentUserAddress,
   shortenAddress,
+  memberNames,
   onSaveOrder,
   onCancelEdit,
 }) => {
@@ -197,6 +211,7 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
                 member={member}
                 index={index}
                 shortenAddress={shortenAddress}
+                memberNames={memberNames}
                 isAdmin={member.address === adminAddress}
               />
             ))}

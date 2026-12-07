@@ -6345,6 +6345,7 @@ export default function ManageCircle() {
                         adminAddress={circle.admin}
                         currentUserAddress={userAddress || ''}
                         shortenAddress={shortenAddress}
+                        memberNames={memberNameMap}
                         onSaveOrder={saveRotationOrder}
                         onCancelEdit={() => setIsEditingRotation(false)}
                       />
