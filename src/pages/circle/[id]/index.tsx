@@ -66,6 +66,8 @@ import { memberEventTimes, membershipFromEventTimes, readEveryEvent } from '@/li
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { recoveryCoinTypeErrorMessage, resolveRecoveryCoinType } from '@/lib/recovery-coin-type';
 import { readCircleCompletion, type CircleCompletionRecord } from '@/lib/v11-circle-tx';
+import { circleStatusBadge, recoveryStateCardLabel, type CircleStatusTone } from '@/lib/circle-status-badge';
+import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
 import { logSuiReadError } from '@/services/sui-rpc-failover';
 import { ZkLoginClient, ZkLoginError } from '../../../services/zkLoginClient';
 import { getCurrentCoinTypes, getCurrentNetwork, getCurrentRpcUrl } from '../../../services/network-config';
@@ -90,10 +92,22 @@ interface Circle {
   nextPayoutTime: number;
   /** Null when neither the circle's is_active field nor its activation events could be read. */
   isActive: boolean | null;
+  /** From the same object read as isActive (circleStartedFromFields): never-started, started, or unknown. */
+  started: 'never-started' | 'started' | 'unknown';
   custody?: {
     walletId: string;
   };
 }
+
+/** The header badge's colours, by the tone circleStatusBadge gives. */
+const STATUS_TONE_CLASS: Record<CircleStatusTone, string> = {
+  active: 'border-[#cfe2d5] bg-[#eef7f0] text-[#24553a]',
+  waiting: 'border-[#e5dac9] bg-[#fcf7ef] text-[#8a5a21]',
+  warning: 'border-[#e5dac9] bg-[#fcf7ef] text-[#8a5a21]',
+  stopped: 'border-[#f0d0cc] bg-[#fdf1ef] text-[#9b2c1f]',
+  neutral: 'border-[#dde5ef] bg-white text-[#51627b]',
+  unknown: 'border-[#dde5ef] bg-white text-[#51627b]',
+};
 
 // Fix linter errors by using more specific types
 type SuiFieldValue = string | number | boolean | null | undefined | SuiFieldValue[] | Record<string, unknown>;
@@ -732,6 +746,7 @@ export default function CircleDetails() {
           currentMembers: actualMemberCount,
         nextPayoutTime: Number(fields.next_payout_time || 0),
           isActive: isActive,
+        started: circleStartedFromFields(fields),
         custody: custodyWalletId ? { walletId: custodyWalletId } : undefined,
         });
 
@@ -1320,6 +1335,18 @@ export default function CircleDetails() {
       || recoveryStatus?.rawState === 2
       || recoveryStatus?.rawState === 3,
   );
+  // One status for the header, from the circle state read above: its own
+  // is_active and current_cycle, and the CircleConfig's recovery_state
+  // (circle-status-badge.ts). Two badges used to say "Awaiting activation"
+  // and "Active" at once.
+  const headerStatus = circle
+    ? circleStatusBadge({
+        isActive: circle.isActive,
+        started: circle.started,
+        recoveryRawState: recoveryStatus?.rawState,
+        closedByOrganizer: completionRecord !== null,
+      })
+    : null;
   const estimatedNextPayout = circle
     ? calculatePotentialNextPayoutDate(circle.cycleLength, circle.cycleDay)
     : 0;
@@ -1597,30 +1624,17 @@ export default function CircleDetails() {
             Back to dashboard
           </button>
 
-          {!loading && circle && (
-            <>
-              <span
-                className={`${pillBaseClass} ${
-                  circle.isActive === null
-                    ? 'border-[#dde5ef] bg-white text-[#51627b]'
-                    : circle.isActive
-                    ? 'border-[#cfe2d5] bg-[#eef7f0] text-[#24553a]'
-                    : 'border-[#e5dac9] bg-[#fcf7ef] text-[#8a5a21]'
-                }`}
-              >
-                {circle.isActive ? (
-                  <CheckCircle2 className="h-4 w-4" />
-                ) : (
-                  <CircleDot className="h-4 w-4" />
-                )}
-                {circle.isActive === null
-                  ? 'Activation status unknown'
-                  : circle.isActive
-                    ? 'Active circle'
-                    : 'Awaiting activation'}
-              </span>
-              <RecoveryStateBadge rawState={recoveryStatus?.rawState} stateLabel={recoveryStatus?.stateLabel} />
-            </>
+          {!loading && circle && headerStatus && (
+            <span className={`${pillBaseClass} ${STATUS_TONE_CLASS[headerStatus.tone]}`}>
+              {headerStatus.tone === 'active' ? (
+                <CheckCircle2 className="h-4 w-4" />
+              ) : headerStatus.tone === 'stopped' ? (
+                <AlertTriangle className="h-4 w-4" />
+              ) : (
+                <CircleDot className="h-4 w-4" />
+              )}
+              {headerStatus.label}
+            </span>
           )}
         </div>
 
@@ -1900,7 +1914,7 @@ export default function CircleDetails() {
                       <div className="mt-4">
                         <RecoveryStateBadge
                           rawState={recoveryStatus?.rawState}
-                          stateLabel={recoveryStatus?.stateLabel || (loadingRecoveryStatus ? 'Loading' : 'Active')}
+                          stateLabel={recoveryStateCardLabel(recoveryStatus?.rawState, loadingRecoveryStatus)}
                         />
                       </div>
 
