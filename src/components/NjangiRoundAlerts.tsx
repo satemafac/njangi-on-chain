@@ -21,6 +21,7 @@ import {
   joinRequestPromptText,
   type CircleJoinRequestPrompt,
 } from '@/lib/pending-join-requests';
+import type { CircleMemberDepositPrompt } from '@/lib/member-deposit-prompt';
 
 export interface CircleForAlerts {
   id: string;
@@ -38,6 +39,13 @@ interface NjangiRoundAlertsProps {
    * that could not be read has no entry here: it is never shown as zero.
    */
   joinRequestPrompts?: CircleJoinRequestPrompt[];
+  /**
+   * The member's "Pay your <amount> security deposit" prompts, one per
+   * circle whose deposit was read as unpaid and whose pinned deposit amount
+   * and coin were read. A deposit state or an amount that could not be read
+   * has no entry here: it is never shown as unpaid or as zero.
+   */
+  depositPrompts?: CircleMemberDepositPrompt[];
 }
 
 interface MemberAlert {
@@ -64,7 +72,7 @@ type ActionableAlert = MemberAlert | AdminOpenRoundAlert;
  * the circle's contribute page where the CycleEscrowPanel handles the
  * actual signing flow.
  */
-export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [] }: NjangiRoundAlertsProps) {
+export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [] }: NjangiRoundAlertsProps) {
   const { t } = useTranslation();
   const [alerts, setAlerts] = useState<ActionableAlert[]>([]);
   const [loading, setLoading] = useState(false);
@@ -215,8 +223,15 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
 
   if (!userAddress || circles.length === 0) return null;
   // Only claim "nothing due" when every circle was actually readable.
-  // An organizer with people asking to join still has a step to take.
-  if (!loading && alerts.length === 0 && unreadable === 0 && joinRequestPrompts.length === 0) {
+  // An organizer with people asking to join, or a member with a deposit to
+  // pay, still has a step to take.
+  if (
+    !loading &&
+    alerts.length === 0 &&
+    unreadable === 0 &&
+    joinRequestPrompts.length === 0 &&
+    depositPrompts.length === 0
+  ) {
     return null;
   }
 
@@ -270,6 +285,23 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
                 <p className="mt-1 text-sm text-slate-700">
                   {t('alerts.yourShareDue.body', { circle: a.circleName, amount: a.amount })}
                 </p>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 text-amber-700" />
+          </Link>
+        ))}
+
+        {depositPrompts.map((p) => (
+          <Link
+            key={`deposit-${p.circleId}`}
+            href={p.href}
+            className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white p-3 shadow-sm transition hover:border-amber-300"
+          >
+            <div className="flex items-start gap-3">
+              <Hourglass className="mt-0.5 h-5 w-5 text-amber-600" />
+              <div>
+                <p className="text-sm font-semibold text-amber-900">{p.label}</p>
+                <p className="mt-1 text-sm text-slate-700">{p.circleName}</p>
               </div>
             </div>
             <ArrowRight className="h-4 w-4 text-amber-700" />

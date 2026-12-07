@@ -113,6 +113,12 @@ import {
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { isResolvedSuiObjectId } from '@/lib/sui-object-id';
 import { normalizeSuiObjectId } from '@mysten/sui/utils';
+import {
+  memberDepositPromptFor,
+  memberDepositPromptsFor,
+  readMemberDeposit,
+  type MemberDepositReading,
+} from '@/lib/member-deposit-prompt';
 
 // Global type declaration for network config
 declare global {
@@ -5919,6 +5925,50 @@ export default function Dashboard() {
     }
   }, [allCircleIdsKey, readCoinTermsFor]);
 
+  // The signed-in member's own security deposit, for the circles they joined
+  // but do not organize and that are not active, read from the circle's
+  // members table (member-deposit-prompt.ts). The reader answers only for a
+  // circle that has never started (not active, current_cycle 0, from the same
+  // circle read): one that started, stopped or finished reads 'started' and
+  // shows no prompt. The amount and coin are the circle's pinned terms
+  // (coinTermsById above), the ones the contribute page charges. Anything
+  // that could not be read shows no prompt, never "unpaid" or a zero amount.
+  const [memberDepositReadings, setMemberDepositReadings] = useState<Record<string, MemberDepositReading>>({});
+  const memberDepositCircleIdsKey = Array.from(
+    new Set(circles.filter((circle) => !circle.isAdmin && !circle.isActive).map((circle) => circle.id)),
+  )
+    .sort()
+    .join(',');
+
+  useEffect(() => {
+    // A reading belongs to one member on one network: drop it before the
+    // next one is read rather than show it to anyone else.
+    setMemberDepositReadings((current) => (Object.keys(current).length === 0 ? current : {}));
+    const circleIds = memberDepositCircleIdsKey ? memberDepositCircleIdsKey.split(',') : [];
+    if (!userAddress || circleIds.length === 0) {
+      return;
+    }
+    const memberAddress = userAddress;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        circleIds.map(async (circleId) => ({
+          circleId,
+          reading: await readMemberDeposit(circleId, memberAddress),
+        })),
+      );
+      if (cancelled) return;
+      const next: Record<string, MemberDepositReading> = {};
+      for (const { circleId, reading } of entries) {
+        next[circleId] = reading;
+      }
+      setMemberDepositReadings(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [memberDepositCircleIdsKey, userAddress, network]);
+
   const getCircleMobileSummary = useCallback((circle: Circle) => {
     if (circle.isActive) {
       return circle.nextPayoutTime
@@ -5932,13 +5982,25 @@ export default function Dashboard() {
       return `${joinRequestPromptText(joinPrompt.count)} them in Manage.`;
     }
 
+    // An approved member whose deposit is confirmed unpaid: name that step
+    // and its amount, rather than only "inactive".
+    const depositPrompt = memberDepositPromptFor(
+      circle.id,
+      circle.isAdmin,
+      memberDepositReadings[circle.id],
+      coinTermsById[circle.id],
+    );
+    if (depositPrompt) {
+      return `${depositPrompt.label}.`;
+    }
+
     if (circle.currentMembers < circle.maxMembers) {
       const membersNeeded = circle.maxMembers - circle.currentMembers;
       return `Waiting for ${membersNeeded} more member${membersNeeded === 1 ? '' : 's'} before the circle fills.`;
     }
 
     return 'Circle is inactive right now. Open details to manage or review it.';
-  }, [joinRequestReadings]);
+  }, [joinRequestReadings, memberDepositReadings, coinTermsById]);
 
   const handleCircleJump = useCallback((circleId: string, viewKey: CircleViewKey) => {
     if (!circleId) {
@@ -6130,6 +6192,12 @@ export default function Dashboard() {
 
   const renderCircleCard = (circle: Circle) => {
     const joinPrompt = joinRequestPromptFor(circle.id, circle.isAdmin, joinRequestReadings[circle.id]);
+    const depositPrompt = memberDepositPromptFor(
+      circle.id,
+      circle.isAdmin,
+      memberDepositReadings[circle.id],
+      coinTermsById[circle.id],
+    );
 
     return (
     <article
@@ -6165,6 +6233,14 @@ export default function Dashboard() {
             <p className="mt-2 text-sm text-slate-500">
               {circle.currentMembers} of {circle.maxMembers} members
             </p>
+            {depositPrompt ? (
+              <NextLink
+                href={depositPrompt.href}
+                className="mt-2 inline-flex items-center text-sm font-medium text-amber-700 underline-offset-2 hover:underline"
+              >
+                {depositPrompt.label}
+              </NextLink>
+            ) : null}
             {joinPrompt ? (
               <NextLink
                 href={joinPrompt.href}
@@ -6666,6 +6742,7 @@ export default function Dashboard() {
               userAddress={userAddress}
               network={network as NetworkType}
               joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
+              depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
             />
           ) : null}
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr),380px]">
