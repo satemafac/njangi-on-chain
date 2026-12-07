@@ -40,6 +40,14 @@ describe('payout-order editor: names (NJA-4813)', () => {
     expect(list).toMatch(/<SortableMember[\s\S]*?memberNames=\{memberNames\}[\s\S]*?\/>/);
   });
 
+  it('still saves the order as addresses, never as the labels shown', () => {
+    const save = /const handleSave = \(\) => \{([\s\S]*?)\n  \};/.exec(list);
+    expect(save).not.toBeNull();
+    expect(save?.[1]).toMatch(/memberList\.map\(member => member\.address\)/);
+    expect(save?.[1]).toMatch(/onSaveOrder\(newOrderAddresses\)/);
+    expect(save?.[1]).not.toMatch(/label|memberNames/);
+  });
+
   it("is fed the manage page's memberNameMap", () => {
     const usage = /<RotationOrderList([\s\S]*?)\/>/.exec(page);
     expect(usage).not.toBeNull();

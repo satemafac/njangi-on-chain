@@ -1,8 +1,8 @@
 // rotation-member-label.ts — How the manage page's payout-order editor
 // (RotationOrderList) names a member (NJA-4813).
 //
-// The editor used to list members by short address only ("0x1f8d…ba897b")
-// while the approvals list on the same page showed the names they gave when
+// The editor used to list members by short address only, while the
+// approvals list on the same page showed the names they gave when
 // they asked to join. Names come from the same place the approvals list
 // reads: the circle's join requests, resolved per member address by
 // member-name-lookup.ts into the page's `memberNameMap`, keyed by lowercase
