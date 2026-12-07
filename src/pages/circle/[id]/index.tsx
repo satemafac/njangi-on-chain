@@ -1344,7 +1344,7 @@ export default function CircleDetails() {
         isActive: circle.isActive,
         started: circle.started,
         recoveryRawState: recoveryStatus?.rawState,
-        closedByOrganizer: completionRecord !== null,
+        closedByOrganizer: completionRecord !== null ? true : completionReadFailed ? null : false,
       })
     : null;
   const estimatedNextPayout = circle

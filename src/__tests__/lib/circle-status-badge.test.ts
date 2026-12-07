@@ -39,6 +39,12 @@ describe('circleStatusBadge', () => {
     ).toEqual({ label: 'Closed', tone: 'neutral' });
   });
 
+  it('a stopped circle whose close record could not be read is "Stopped", without the alarm colour', () => {
+    expect(
+      circleStatusBadge({ isActive: false, started: 'started', recoveryRawState: 3, closedByOrganizer: null }),
+    ).toEqual({ label: 'Stopped', tone: 'neutral' });
+  });
+
   it('a proposed stop on a running circle says so', () => {
     expect(circleStatusBadge({ isActive: true, started: 'started', recoveryRawState: 1 })).toEqual({
       label: 'Stop proposed',
@@ -73,9 +79,9 @@ describe('circleStatusBadge', () => {
     expect(circleStatusBadge({ isActive: false, started: 'never-started' }).label).toBe('Awaiting activation');
   });
 
-  it('the live states read on 2026-12-07 each get one status', () => {
-    // Fields as read from testnet (gRPC/GraphQL): Mom Test 1205, a
-    // never-started circle and a stopped, refunded one.
+  it('the field shapes testnet serves each get one status', () => {
+    // Field shapes as testnet serves them (gRPC/GraphQL): an active circle,
+    // a never-started circle and a stopped, refunded one.
     const read = (fields: Record<string, unknown>, recoveryRawState: number) =>
       circleStatusBadge({
         isActive: typeof fields.is_active === 'boolean' ? fields.is_active : null,

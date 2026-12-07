@@ -41,9 +41,11 @@ export interface CircleStatusInput {
   /**
    * The circle carries a planned-close record (v11-circle-tx.ts
    * readCircleCompletion): a stop by the organizer at the end, not an
-   * emergency. Only consulted for a stopped circle.
+   * emergency. Null when that record could not be read: the circle is
+   * stopped either way, but which kind of stop is unknown. Only consulted
+   * for a stopped circle.
    */
-  closedByOrganizer?: boolean;
+  closedByOrganizer?: boolean | null;
 }
 
 /** The one header badge for a circle, from one read of its state. */
@@ -51,9 +53,10 @@ export function circleStatusBadge(input: CircleStatusInput): CircleStatusBadge {
   const { isActive, started, recoveryRawState, closedByOrganizer } = input;
 
   if (recoveryRawState === 2 || recoveryRawState === 3) {
-    return closedByOrganizer
-      ? { label: 'Closed', tone: 'neutral' }
-      : { label: 'Stopped', tone: 'stopped' };
+    if (closedByOrganizer === true) return { label: 'Closed', tone: 'neutral' };
+    // Unknown kind of stop: say only what is known, without the alarm colour.
+    if (closedByOrganizer === null) return { label: 'Stopped', tone: 'neutral' };
+    return { label: 'Stopped', tone: 'stopped' };
   }
   if (recoveryRawState === 1) {
     return { label: 'Stop proposed', tone: 'warning' };
