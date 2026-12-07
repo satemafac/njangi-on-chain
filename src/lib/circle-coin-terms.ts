@@ -14,6 +14,8 @@ import type { NetworkType } from '@/config/public-env';
 import { formatCoinAmount, resolveSupportedCoin } from '@/lib/supported-coins';
 import { readCircleAssetPolicy, type V11CircleAssetPolicy } from '@/lib/v11-circle-tx';
 
+type PinnedSettlement = V11CircleAssetPolicy['settlement'];
+
 export type CircleCoinTerms =
   | { status: 'loading' }
   /** Pinned terms. `symbol` and the labels are null for a coin the app does not support. */
@@ -23,6 +25,14 @@ export type CircleCoinTerms =
       symbol: string | null;
       contributionLabel: string | null;
       depositLabel: string | null;
+      /**
+       * The pinned amounts in the coin's base units and the pinned decimals,
+       * exactly as read, for exact comparisons (the circle page checks the
+       * circle's recorded dollar amount against them); never from a label.
+       */
+      contributionAmount: PinnedSettlement['contributionAmount'];
+      securityDeposit: PinnedSettlement['securityDeposit'];
+      decimals: PinnedSettlement['decimals'];
     }
   /** No pinned terms: a circle that predates v11 and was never converted. */
   | { status: 'unpinned' }
@@ -42,6 +52,9 @@ export function describeCircleCoinTerms(
     symbol: coin?.symbol ?? null,
     contributionLabel: coin ? formatCoinAmount(terms.contributionAmount, coin) : null,
     depositLabel: coin ? formatCoinAmount(terms.securityDeposit, coin) : null,
+    contributionAmount: terms.contributionAmount,
+    securityDeposit: terms.securityDeposit,
+    decimals: terms.decimals,
   };
 }
 

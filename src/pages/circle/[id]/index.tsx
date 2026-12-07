@@ -35,11 +35,19 @@ import {
 import { getRecoveryProposalUiState } from '@/lib/recovery-ui';
 import { resolveStablecoinMetadata } from '@/lib/stablecoin-metadata';
 import { UNSUPPORTED_COIN_LABEL } from '@/lib/supported-coins';
+import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
+import {
+  formatUsd,
+  pinnedAmountText,
+  recordedCircleAmounts,
+  type RecordedCircleAmounts,
+} from '@/lib/circle-amount-display';
 import GoalPotProgress from '@/components/goals/GoalPotProgress';
 import { goalDisplayFont } from '@/lib/fonts';
 import { useMilestones } from '@/hooks/useMilestones';
 import { readCircleGoalContext, type CircleGoalContext } from '@/lib/milestone-discovery';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
+import type { NetworkType as CoinTermsNetworkType } from '@/config/public-env';
 import { priceService } from '../../../services/price-service';
 import { getSuiClientFromPool, readCirclePackageId } from '../../../services/circle-service';
 import {
@@ -284,7 +292,18 @@ export default function CircleDetails() {
       cancelled = true;
     };
   }, [id, recoveryStatus?.rawState]);
-  const [suiPrice, setSuiPrice] = useState(1.25); // Default price until we fetch real price
+  // The SUI price as read: null until it is read and when the read fails,
+  // shown as "price unavailable", never as a default rate.
+  const [suiPrice, setSuiPrice] = useState<number | null>(null);
+  // The circle's pinned coin and amounts (v11), shown in that coin as the
+  // contribute page shows them; a failed read is `unknown`, never 0.
+  const { terms: coinTerms, reload: reloadCoinTerms } = useCircleCoinTerms(
+    typeof id === 'string' ? id : null,
+    getCurrentNetwork() as CoinTermsNetworkType,
+    () => getReadingSuiClient(),
+  );
+  // The circle's recorded amounts and currency as read (fetchCircleDetails).
+  const [recordedAmounts, setRecordedAmounts] = useState<RecordedCircleAmounts | null>(null);
   const [copiedId, setCopiedId] = useState(false);
   // Track membership verification status (used for access control flow)
   const [, setMembershipVerified] = useState<boolean | null>(null);
@@ -390,15 +409,15 @@ export default function CircleDetails() {
   }, [authLoading, id, router.isReady, userAddress]);
 
   useEffect(() => {
-    // Fetch SUI price
+    // Fetch SUI price. A price that was not read (null, not a positive
+    // number, or a failed read) stays null: labelled unavailable, never a
+    // default rate.
     const fetchPrice = async () => {
       try {
         const price = await priceService.getSUIPrice();
-        if (price !== null) {
-          setSuiPrice(price);
-        }
+        setSuiPrice(typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null);
       } catch {
-        // Keep using the default price
+        setSuiPrice(null);
       }
     };
     fetchPrice();
@@ -564,6 +583,19 @@ export default function CircleDetails() {
       if (!configFields && (creationEventsUnread || (creationTxUnread && fields.cycle_day === undefined))) {
         throw new Error('Details - no CircleConfig, and the creation record could not be read');
       }
+
+      // The circle's recorded amounts (cents) and currency for the amount
+      // cards, kept as read from the same records as above (the CircleConfig
+      // first, then the creation record): one that was not found or does not
+      // parse is null, shown as the coin amount alone, never as 0, "$0.00" or
+      // a currency defaulted to USD.
+      setRecordedAmounts(
+        recordedCircleAmounts({
+          config: asRecord(configFields),
+          creationEvent: circleCreationEventData,
+          transactionInput,
+        }),
+      );
 
       if (configFields) {
         console.log('Details - CircleConfig fields:', configFields);
@@ -974,98 +1006,62 @@ export default function CircleDetails() {
   };
 
   // Format USD value
-  const formatUSD = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
+  const formatUSD = formatUsd;
 
-  // Currency display component
-  const CurrencyDisplay = ({ 
-    usd, 
-    sui, 
-    currencyType = 'USD', 
-    className = "" 
-  }: { 
-    usd?: number; 
-    sui?: number; 
-    currencyType?: string;
-    className?: string;
-  }) => {
-    const isPriceStale = priceService.isPriceStale();
-    
-    console.log('CurrencyDisplay inputs:', { usd, sui, currencyType, suiPrice, isPriceStale });
-    
-    // Check for invalid inputs and provide defaults
-    if ((usd === undefined || isNaN(usd)) && (sui === undefined || isNaN(sui))) {
-      console.log('CurrencyDisplay: both usd and sui values are invalid, defaulting to 0');
-      usd = 0;
-      sui = 0;
+  // A circle's contribution or deposit in its own coin, from its pinned
+  // terms, as the contribute page shows it. A dollar figure is added only
+  // when it is the circle's own recorded amount and agrees with the coin
+  // amount (agreeingUsdCents); otherwise the coin amount alone. Nothing that
+  // was not read is shown as 0, a default price or a conversion.
+  const renderCircleAmount = (which: 'contribution' | 'deposit', className: string) => {
+    if (coinTerms.status === 'loading') {
+      return <p className={className}>Loading…</p>;
     }
-    
-    // Use the provided values directly instead of converting between them
-    // The local currency amount (usd parameter) and SUI amount (sui parameter) 
-    // are already stored correctly from the circle creation
-    let displayLocalAmount: number | null = null;
-    let displaySuiAmount: number | null = null;
-    
-    if (usd !== undefined && !isNaN(usd)) {
-      displayLocalAmount = usd; // This is actually the local currency amount
-      console.log('CurrencyDisplay: using provided local currency amount:', { 
-        local: displayLocalAmount, 
-        currencyType
-      });
-    }
-    
-    if (sui !== undefined && !isNaN(sui)) {
-      displaySuiAmount = sui; // This is the actual SUI amount stored in the contract
-      console.log('CurrencyDisplay: using provided SUI amount:', { 
-        sui: displaySuiAmount
-      });
-    }
-    
-    // Default values if neither is provided or values are invalid
-    if (displayLocalAmount === null || displayLocalAmount === undefined) {
-      displayLocalAmount = 0;
-    }
-    if (displaySuiAmount === null || displaySuiAmount === undefined) {
-      displaySuiAmount = 0;
-    }
-    
-    console.log('CurrencyDisplay: final display values:', { 
-      local: displayLocalAmount, 
-      sui: displaySuiAmount,
-      currencyType 
-    });
-    
-    // Special case for zero values
-    if (displayLocalAmount === 0 && displaySuiAmount === 0) {
+    if (coinTerms.status === 'unknown') {
       return (
-        <span className={`${className}`}>
-          {formatCurrency(0, currencyType)} (0 SUI)
-        </span>
+        <p className={className}>
+          <span className="text-[#667085]">{"Couldn't read the circle's coin terms"}</span>
+          <button
+            type="button"
+            onClick={reloadCoinTerms}
+            className="ml-2 text-sm font-medium text-[#1d4ed8] underline"
+          >
+            Try again
+          </button>
+        </p>
       );
     }
-    
-    // Format SUI with appropriate precision if available
-    const formattedSui = displaySuiAmount !== null ? (
-      displaySuiAmount >= 1000 
-        ? displaySuiAmount.toLocaleString(undefined, { maximumFractionDigits: 0 }) 
-        : displaySuiAmount >= 100 
-          ? displaySuiAmount.toFixed(1) 
-          : displaySuiAmount.toFixed(3) // Show more precision for small amounts
-    ) : '—';
-    
+    const recordedCents =
+      (which === 'contribution' ? recordedAmounts?.contributionCents : recordedAmounts?.depositCents) ?? null;
+    const recordedCurrency = recordedAmounts?.currencyType ?? null;
+    if (coinTerms.status === 'unpinned') {
+      // A circle from before v11 pins no coin: its own recorded amount in its
+      // currency, or unknown when either was not read.
+      return (
+        <p className={className}>
+          {recordedCents !== null && recordedCurrency !== null
+            ? formatCurrency(Number(recordedCents) / 100, recordedCurrency)
+            : 'Unknown'}
+        </p>
+      );
+    }
+    // The coin amount, with the recorded dollar amount only when they agree
+    // (circle-amount-display.ts pinnedAmountText).
+    const shown = pinnedAmountText(coinTerms, which, recordedAmounts);
+    if (shown === null) {
+      return <p className={className}>{UNSUPPORTED_COIN_LABEL}</p>;
+    }
+    if (coinTerms.symbol !== 'SUI') {
+      return <p className={className}>{shown}</p>;
+    }
+    // A SUI circle: the SUI price only as read (a cached read says so),
+    // otherwise labelled unavailable; never a default rate.
+    const isPriceStale = priceService.isPriceStale();
     return (
       <Tooltip.Provider>
         <Tooltip.Root>
           <Tooltip.Trigger asChild>
-            <span className={`inline-flex cursor-help items-center ${className}`}>
-              {displayLocalAmount !== null ? formatCurrency(displayLocalAmount, currencyType) : `${formatCurrency(0, currencyType)}`} 
-              <span className="ml-1 text-sm text-[#667085]">({formattedSui} SUI)</span>
-              {isPriceStale && <span title="Using cached price">⚠️</span>}
-            </span>
+            <p className={`${className} cursor-help`}>{shown}</p>
           </Tooltip.Trigger>
           <Tooltip.Portal>
             <Tooltip.Content
@@ -1073,18 +1069,11 @@ export default function CircleDetails() {
               sideOffset={5}
             >
               <div className="space-y-1">
-                <p>Current SUI Conversion Rate:</p>
-                <p>1 SUI = {formatUSD(suiPrice)}</p>
-                <p className="text-xs text-white/70">
-                  {isPriceStale 
-                    ? "Using cached price - service temporarily unavailable" 
-                    : "Updated price data from CoinGecko"}
-                </p>
-                <p className="text-xs text-[#b9c8dd]">
-                  Currency: {currencyType}
-                </p>
-                <p className="text-xs text-white/70">
-                  Note: SUI amount was calculated at circle creation time
+                <p>Paid in SUI, the coin this circle pins on chain.</p>
+                <p>
+                  {suiPrice === null
+                    ? 'Current SUI price unavailable'
+                    : `Current SUI price: 1 SUI = ${formatUSD(suiPrice)}${isPriceStale ? ' (cached)' : ''}`}
                 </p>
               </div>
               <Tooltip.Arrow className="fill-[#1d2533]" />
@@ -1754,12 +1743,7 @@ export default function CircleDetails() {
                         <Wallet className="h-4 w-4" />
                       </div>
                       <p className={`mt-5 ${detailLabelClass}`}>Contribution amount</p>
-                      <CurrencyDisplay
-                        usd={circle.contributionAmountUsd}
-                        sui={circle.contributionAmount}
-                        currencyType={circle.currencyType}
-                        className="mt-3 text-lg font-semibold text-[#171923]"
-                      />
+                      {renderCircleAmount('contribution', 'mt-3 text-lg font-semibold text-[#171923]')}
                     </div>
 
                     <div className={`${detailCardClass} p-5`}>
@@ -1767,12 +1751,7 @@ export default function CircleDetails() {
                         <Shield className="h-4 w-4" />
                       </div>
                       <p className={`mt-5 ${detailLabelClass}`}>Security deposit</p>
-                      <CurrencyDisplay
-                        usd={circle.securityDepositUsd}
-                        sui={circle.securityDeposit}
-                        currencyType={circle.currencyType}
-                        className="mt-3 text-lg font-semibold text-[#171923]"
-                      />
+                      {renderCircleAmount('deposit', 'mt-3 text-lg font-semibold text-[#171923]')}
                     </div>
 
                     <div className={`${detailCardClass} p-5`}>
