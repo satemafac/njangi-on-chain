@@ -107,7 +107,7 @@ describe('WhatsApp share links open in a new tab (NJA-4815)', () => {
 
 describe('buildWhatsAppShareUrl', () => {
   it('builds a wa.me link carrying the whole message', () => {
-    const message = 'Join my circle "Mom Test 1205" on Njangi On-Chain: https://njangionchain.com/circle/0xc92d/join';
+    const message = 'Join my circle "Test circle" on Njangi On-Chain: https://njangionchain.com/circle/0xabc/join';
     const url = buildWhatsAppShareUrl(message);
     expect(url.startsWith('https://wa.me/?text=')).toBe(true);
     expect(new URL(url).searchParams.get('text')).toBe(message);
