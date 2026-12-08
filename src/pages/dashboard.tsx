@@ -106,6 +106,8 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { isNetworkSwitchEnabled } from '@/config/feature-flags';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLiveCircleLifecycle } from '@/hooks/useLiveCircleLifecycle';
+import { useSentJoinRequests } from '@/hooks/useSentJoinRequests';
+import { sentJoinRequestText } from '@/lib/sent-join-requests';
 import { listedCircleStatus, withFreshLifecycles, type ListedCircleStatusTone } from '@/lib/circle-list-status';
 import {
   getCurrentNetwork,
@@ -1819,6 +1821,9 @@ export default function Dashboard() {
   // reading as totals until a load finishes (circle-list-loading.ts).
   const renderedCircles = useRef<Circle[]>([]);
   const unconfirmedCircleCards = useRef(false);
+  // True while the list on screen is the saved one and no load has run since:
+  // only then can it predate an answer to a join request (sent-join-requests.ts).
+  const circlesShownFromFreshCache = useRef(false);
   const [circleListStopped, setCircleListStopped] = useState(false);
   useEffect(() => {
     renderedCircles.current = circles;
@@ -3522,6 +3527,7 @@ export default function Dashboard() {
     
     // Early return if we have fresh cached data and not forcing refresh
     if (!forceRefresh && isInitialLoadWithCache && !cacheStale) {
+      circlesShownFromFreshCache.current = true;
       console.log('Using fresh cached data, skipping fetch');
       const savedCoverage = savedCircleScanCoverage(userAddress);
       if (savedCoverage) setCircleScanCoverage(savedCoverage);
@@ -3529,6 +3535,10 @@ export default function Dashboard() {
       return;
     }
     
+    // This load reads the list: whatever it shows answers the join requests
+    // sent so far.
+    circlesShownFromFreshCache.current = false;
+
     // If we have cached data but it's stale, show cached data and refresh in background
     if (!forceRefresh && isInitialLoadWithCache && cacheStale) {
       debugLog('Cache is stale, refreshing in background...');
@@ -4684,6 +4694,7 @@ export default function Dashboard() {
     
     // If we have cached data and it's fresh, don't fetch
     if (hasCachedData && !cacheStale) {
+      circlesShownFromFreshCache.current = true;
       console.log('Using fresh cached data, skipping fetch');
       const savedCoverage = savedCircleScanCoverage(userAddress);
       if (savedCoverage) setCircleScanCoverage(savedCoverage);
@@ -4695,6 +4706,25 @@ export default function Dashboard() {
     debugLog('Cache miss or stale, fetching circles...');
     fetchUserCircles(false);
   }, [userAddress, router, rpcUrl, packageId]); // Added network config dependencies
+
+  // Join requests this browser sent whose circle the list doesn't show: the
+  // ones still pending are shown as waiting, and an answered one means a
+  // saved list may predate the approval (NJA-4877).
+  const sentJoinRequests = useSentJoinRequests(
+    userAddress,
+    network,
+    circles.map((circle) => circle.id),
+  );
+
+  // Read the list again, once, when it is the saved one and a request was
+  // answered since. A load that ran already answers it, so it is not repeated.
+  useEffect(() => {
+    if (sentJoinRequests.answered.length === 0 || !circlesShownFromFreshCache.current) return;
+    circlesShownFromFreshCache.current = false;
+    debugLog('A join request was answered after the saved list; reading the list again');
+    setIsBackgroundRefreshing(true);
+    void fetchUserCircles(true);
+  }, [sentJoinRequests.answered]);
 
   useEffect(() => {
     if (!router.isReady || !userAddress) {
@@ -6804,6 +6834,20 @@ export default function Dashboard() {
               joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
               depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
             />
+          ) : null}
+          {sentJoinRequests.waiting.length > 0 ? (
+            <ul className="space-y-2" aria-label="Join requests you sent">
+              {sentJoinRequests.waiting.map((request) => (
+                <li
+                  key={request.circleId}
+                  className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700"
+                >
+                  <NextLink href={`/circle/${request.circleId}/join`} className="hover:underline">
+                    {sentJoinRequestText(request)}
+                  </NextLink>
+                </li>
+              ))}
+            </ul>
           ) : null}
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr),380px]">
             <section className={primarySurfaceClass}>

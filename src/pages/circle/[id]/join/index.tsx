@@ -31,6 +31,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { Seo } from '@/components/Seo';
 import { SITE_URL } from '@/lib/structured-data';
 import { JOIN_REQUEST_CHECK_FAILED, readJoinRequestCheck } from '@/lib/join-request-access-copy';
+import { rememberSentJoinRequest } from '@/lib/sent-join-requests';
 import type { GetServerSideProps } from 'next';
 import {
   buildInviteShareCopy,
@@ -567,6 +568,8 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
       if (check.ok) {
         setHasPendingRequest(check.hasPendingRequest);
         setPendingCheckError(null);
+        // The dashboard watches a pending request until it is answered.
+        if (check.hasPendingRequest) rememberJoinRequest();
       } else {
         console.error('[JoinPage] Failed to check pending request:', response.status, response.statusText);
         setPendingCheckError(check.message);
@@ -577,6 +580,16 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
     } finally {
       setCheckingRequest(false);
     }
+  };
+
+  // Remembers this account's request in this browser, so the dashboard can
+  // tell when it is answered (sent-join-requests.ts).
+  const rememberJoinRequest = () => {
+    if (!id || !userAddress || typeof window === 'undefined') return;
+    rememberSentJoinRequest(window.localStorage, getCurrentNetwork(), userAddress, {
+      circleId: id as string,
+      circleName: circle?.name ?? null,
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -623,6 +636,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
       if (data?.success) {
         // Update UI state
         setHasPendingRequest(true);
+        rememberJoinRequest();
         toast.success('Join request submitted successfully', {id: 'submit-request'});
         
         // Recheck pending request status to confirm
