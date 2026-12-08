@@ -28,6 +28,7 @@ import {
 } from './sui-read';
 import type { CircleCoinTerms } from './circle-coin-terms';
 import { circleStartedFromFields } from './cycle-escrow-discovery';
+import type { ReadAttempts } from './circle-reading-limiter';
 
 /**
  * One read of a member's security deposit in one circle. 'started' when the
@@ -46,6 +47,8 @@ function unreadable(): MemberDepositReading {
   return { status: 'unreadable' };
 }
 
+const readOnce: ReadAttempts = (read) => read();
+
 /**
  * Reads whether `memberAddress` has paid its security deposit in circle
  * `circleId`, for a circle that has never started. The started state comes
@@ -53,44 +56,53 @@ function unreadable(): MemberDepositReading {
  * does not parse is 'unreadable'. Only a members-table entry whose
  * deposit_paid is a boolean is an answer, and only a confirmed absence is
  * 'not-member'. Anything else, a thrown read included, comes back as
- * 'unreadable'; it never throws.
+ * 'unreadable'; it never throws. `attempts` may run the reads again before a
+ * thrown one counts (the dashboard passes the circle-reading limiter's `run`,
+ * NJA-4877); an answer that does not parse is returned at once, never retried.
+ * The default runs them once.
  */
 export async function readMemberDeposit(
   circleId: string,
   memberAddress: string,
+  attempts: ReadAttempts = readOnce,
 ): Promise<MemberDepositReading> {
   try {
-    const circleObject = await readObject(circleId, { showContent: true });
-    if (isGoneObjectResponse(circleObject)) return unreadable();
-    const circleContent = circleObject.data?.content;
-    if (!circleContent || !('fields' in circleContent)) return unreadable();
-    const circleFields = circleContent.fields as {
-      members?: { fields?: { id?: { id?: unknown } } };
-    } & Record<string, unknown>;
-    const started = circleStartedFromFields(circleFields);
-    if (started === 'unknown') return unreadable();
-    if (started === 'started') return { status: 'started' };
-    const membersTableId = circleFields.members?.fields?.id?.id;
-    if (typeof membersTableId !== 'string' || membersTableId === '') return unreadable();
-
-    const memberField = await readDynamicFieldObject(membersTableId, {
-      type: 'address',
-      value: memberAddress,
-    });
-    if (isDynamicFieldMissingResponse(memberField)) return { status: 'not-member' };
-    const memberContent = memberField.data?.content;
-    if (!memberContent || !('fields' in memberContent)) return unreadable();
-    const memberFields = memberContent.fields as {
-      value?: { fields?: { deposit_paid?: unknown } };
-    };
-    const depositPaid = memberFields.value?.fields?.deposit_paid;
-    if (depositPaid === true) return { status: 'paid' };
-    if (depositPaid === false) return { status: 'unpaid' };
-    return unreadable();
+    return await attempts(() => readDepositOnce(circleId, memberAddress));
   } catch (error) {
     console.warn('[member-deposit-prompt] could not read the deposit state', { circleId, error });
     return unreadable();
   }
+}
+
+/** One attempt: the circle, then its members-table entry. A failed read throws. */
+async function readDepositOnce(circleId: string, memberAddress: string): Promise<MemberDepositReading> {
+  const circleObject = await readObject(circleId, { showContent: true });
+  if (isGoneObjectResponse(circleObject)) return unreadable();
+  const circleContent = circleObject.data?.content;
+  if (!circleContent || !('fields' in circleContent)) return unreadable();
+  const circleFields = circleContent.fields as {
+    members?: { fields?: { id?: { id?: unknown } } };
+  } & Record<string, unknown>;
+  const started = circleStartedFromFields(circleFields);
+  if (started === 'unknown') return unreadable();
+  if (started === 'started') return { status: 'started' };
+  const membersTableId = circleFields.members?.fields?.id?.id;
+  if (typeof membersTableId !== 'string' || membersTableId === '') return unreadable();
+
+  const memberField = await readDynamicFieldObject(membersTableId, {
+    type: 'address',
+    value: memberAddress,
+  });
+  if (isDynamicFieldMissingResponse(memberField)) return { status: 'not-member' };
+  const memberContent = memberField.data?.content;
+  if (!memberContent || !('fields' in memberContent)) return unreadable();
+  const memberFields = memberContent.fields as {
+    value?: { fields?: { deposit_paid?: unknown } };
+  };
+  const depositPaid = memberFields.value?.fields?.deposit_paid;
+  if (depositPaid === true) return { status: 'paid' };
+  if (depositPaid === false) return { status: 'unpaid' };
+  return unreadable();
 }
 
 export interface MemberDepositPrompt {

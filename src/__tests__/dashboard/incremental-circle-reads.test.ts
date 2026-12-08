@@ -27,7 +27,7 @@ describe('dashboard per-circle reads', () => {
 
   it("read the member's deposits once per circle, dropping them for another member or network", () => {
     expect(dashboard).toMatch(
-      /const memberDepositReadings = useIdKeyedReadings<MemberDepositReading>\(\s*memberDepositCircleIds,\s*\(circleId\) => readMemberDeposit\(circleId, userAddress \?\? ''\),\s*\{ isFailed: \(reading\) => reading\.status === 'unreadable', resetKey: `\$\{userAddress \?\? ''\}\|\$\{network\}` \},/,
+      /const memberDepositReadings = useIdKeyedReadings<MemberDepositReading>\(\s*memberDepositCircleIds,\s*\(circleId\) => readMemberDeposit\(circleId, userAddress \?\? '', circleReadings\.run\),\s*\{ isFailed: \(reading\) => reading\.status === 'unreadable', resetKey: `\$\{userAddress \?\? ''\}\|\$\{network\}` \},/,
     );
     expect(dashboard).not.toMatch(/setMemberDepositReadings/);
   });

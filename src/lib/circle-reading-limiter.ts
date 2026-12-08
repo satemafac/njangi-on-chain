@@ -21,6 +21,13 @@ import { createReadLimiter, isRateLimitedReadError, isTransientReadError, type R
 import { isSuiReadError } from './sui-read';
 import { isTransientSuiRpcError } from '@/services/sui-rpc-failover';
 
+/**
+ * Runs one attempt of a read and may run it again: the limiter's `run` waits
+ * out a rate limit or a failure in transit before the read counts as failed.
+ * A reader that takes one runs it once by default.
+ */
+export type ReadAttempts = <T>(read: () => Promise<T>) => Promise<T>;
+
 export const CIRCLE_READING_CONCURRENCY = 4;
 export const CIRCLE_READING_WAITS_MS: readonly number[] = [1_000, 3_000, 6_000];
 export const CIRCLE_READING_TRANSIT_WAITS_MS: readonly number[] = [1_000, 3_000];
