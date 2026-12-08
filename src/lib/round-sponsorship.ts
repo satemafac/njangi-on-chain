@@ -2,8 +2,12 @@
 //
 // Every round transaction asks first, and the sponsor's own rules decide
 // (gas-sponsorship.ts, /api/sponsor/prepare): the circle admin's plan, the
-// fair-use caps, the Move-call allowlist. A decline costs the member nothing
-// but their own network fee, exactly as before.
+// fair-use caps, the Move-call allowlist. Which rule applies is read from the
+// transaction's Move calls, not from the action named here
+// (sponsorship-class.ts): on testnet, collecting a payout and sending shares
+// back are covered in every circle; a share, an open or a stand-alone
+// advance needs the admin's Premium. A decline costs the member nothing but
+// their own network fee, exactly as before.
 //
 // The one exception is a share paid in SUI. It is split from the gas coin,
 // which under sponsorship is the sponsor's coin, so it can never be sponsored

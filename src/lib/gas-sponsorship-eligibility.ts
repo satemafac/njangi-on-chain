@@ -9,9 +9,12 @@
 // The benefit model: a circle's MEMBERS transact gas-free when the circle's
 // ADMIN (the on-chain `admin` field, i.e. the person who signed up and pays)
 // holds a Premium entitlement. The contributing member need not be premium —
-// the admin's subscription funds the whole circle's gas.
+// the admin's subscription funds the whole circle's gas. The exception is
+// money coming back to a member on testnet (sponsorship-class.ts): sponsored
+// in every circle, so the admin's plan is not looked up for it.
 
 import { shouldSponsor, type SponsorshipDecision } from './gas-sponsorship';
+import { requiresPremiumAdmin, type SponsorshipClass } from './sponsorship-class';
 import { getEntitlements } from './entitlement-gate';
 import { fetchCircleAdminAddress } from './circle-admin-verification';
 import { getPooledSuiClient } from '../services/sui-rpc-failover';
@@ -78,12 +81,18 @@ export interface EscrowSponsorshipInput {
    * cannot accidentally get sponsored. Defaults to false.
    */
   usesGasCoinForValue?: boolean;
+  /**
+   * The kind's class from judgeSponsorableKind, read from its Move calls.
+   * Missing means the stricter rule: the admin's Premium decides.
+   */
+  sponsorshipClass?: SponsorshipClass;
 }
 
 /**
  * Full go/no-go for sponsoring an escrow-related action. Resolves the circle
  * admin (via the escrow's circle_id when circleId isn't supplied), checks the
- * admin's premium status, then applies the pure policy + fair-use caps.
+ * admin's premium status when the rule needs it, then applies the pure policy
+ * + fair-use caps.
  *
  * Returns the resolved `circleId` alongside the decision so callers attribute
  * metering to the circle actually being billed, rather than to whichever id
@@ -123,13 +132,23 @@ export async function resolveEscrowSponsorship(
     return { sponsor: false, reason: 'admin_lookup_failed', circleId };
   }
 
-  const adminIsPremium = await isAdminPremium(adminAddress);
+  // Money back on testnet does not depend on the admin's plan, so billing is
+  // not asked: a billing outage must not make a member pay to get their own
+  // money back. The admin read above still runs, and must find one: it is
+  // what proves the billed id is a real circle, so usage is attributed to it.
+  const premiumRequired = requiresPremiumAdmin(input.sponsorshipClass, input.network);
+  if (!premiumRequired && !adminAddress) {
+    return { sponsor: false, reason: 'no_circle_admin', circleId };
+  }
+  const adminIsPremium = premiumRequired ? await isAdminPremium(adminAddress) : false;
 
   const decision = await shouldSponsor({
     sub: input.sub,
     adminIsPremium,
     usesGasCoinForValue: input.usesGasCoinForValue ?? false,
     packageId: input.packageId,
+    sponsorshipClass: input.sponsorshipClass,
+    network: input.network,
   });
 
   return { ...decision, circleId };

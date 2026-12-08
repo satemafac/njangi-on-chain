@@ -10,12 +10,21 @@
 // precondition to participate.
 //
 // WHO PAYS
-// Sponsorship is a PREMIUM benefit funded by the circle ADMIN's subscription:
-// if the circle's on-chain admin holds a premium entitlement, that circle's
-// members transact gas-free (within fair-use caps). Free-tier circles fall
-// back to self-paid gas — nothing is ever *blocked*, it just costs the member
-// the small Sui network fee. The fund-flow itself (contribute/claim/withdraw/
-// recover) is NEVER paywalled; sponsorship only removes friction.
+// Two rules, chosen by what the transaction does (sponsorship-class.ts):
+//   - Money coming BACK to a member (collecting a payout, shares refunded,
+//     a security deposit returned): on testnet, sponsored in EVERY circle,
+//     whatever the organizer's plan (founder's decision, 2026-12-08), so a
+//     member funded only with USDC can always get their money out.
+//   - Everything else (deposits, shares, round opens, votes, …) is a
+//     PREMIUM benefit funded by the circle ADMIN's subscription: if the
+//     circle's on-chain admin holds a premium entitlement, that circle's
+//     members transact gas-free.
+// Mainnet keeps the Premium rule for every transaction until counsel
+// advises. Both rules stay inside the fair-use caps below. Anything not
+// sponsored falls back to self-paid gas: nothing is ever *blocked*, it just
+// costs the member the small Sui network fee. The fund-flow itself
+// (contribute/claim/withdraw/recover) is NEVER paywalled; sponsorship only
+// removes friction.
 //
 // SAFETY MODEL
 //   1. Feature flag GAS_SPONSORSHIP_ENABLED must be "true".
@@ -39,6 +48,7 @@
 //     set a monthly gas budget cap, and enable only the intended network.
 
 import { getSharedPgPool, isPostgresConfigured } from './pg-pool';
+import { requiresPremiumAdmin, type SponsorshipClass } from './sponsorship-class';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -190,6 +200,17 @@ export interface SponsorshipAssessmentInput {
   usesGasCoinForValue: boolean;
   /** Active package id; required to pin the move-target allowlist. */
   packageId: string | null | undefined;
+  /**
+   * What the transaction does, read from its Move calls by
+   * judgeSponsorableKind (sponsorship-class.ts), never from a client label.
+   * Missing means the stricter rule: the admin's Premium decides.
+   */
+  sponsorshipClass?: SponsorshipClass;
+  /**
+   * The active network. Money back is sponsored in every circle on testnet
+   * only; missing means the stricter rule.
+   */
+  network?: string | null;
 }
 
 export interface SponsorshipDecision {
@@ -209,7 +230,9 @@ export function assessSponsorship(input: SponsorshipAssessmentInput): Sponsorshi
   if (input.usesGasCoinForValue) {
     return { sponsor: false, reason: 'sui_value_from_gas_coin' };
   }
-  if (!input.adminIsPremium) {
+  // Money back on testnet is sponsored whatever the admin's plan; every
+  // other transaction, and everything on mainnet, needs a Premium admin.
+  if (!input.adminIsPremium && requiresPremiumAdmin(input.sponsorshipClass, input.network)) {
     return { sponsor: false, reason: 'admin_not_premium' };
   }
   if (allowedMoveCallTargets(input.packageId).length === 0) {
