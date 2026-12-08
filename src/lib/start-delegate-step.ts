@@ -105,3 +105,47 @@ export function startDelegateStep(input: StartDelegateStepInput): StartDelegateS
     action: PICK,
   };
 }
+
+// ---------------------------------------------------------------------------
+// When the away settings cannot be read.
+//
+// `startDelegateStep` only judges settings it has. A read that failed, or has
+// not finished, says nothing about whether the circle needs a delegate: it is
+// never "no delegate needed". The manage page holds Start in both cases, says
+// so in plain words, and offers a retry, so an organizer never presses Start
+// on a guess and meets the contract's delegate aborts (68/71).
+
+export const DELEGATE_SETTINGS_UNREAD = {
+  title: 'We couldn’t check your delegate settings',
+  body:
+    'You can’t start the circle until they load, so it never starts without the delegate it needs. ' +
+    'Check your connection and try again.',
+  short: 'We couldn’t check your delegate settings. Check your connection and try again.',
+  checking: 'Checking your delegate settings…',
+  retryLabel: 'Retry',
+} as const;
+
+export type StartDelegateGate =
+  | { kind: 'clear' }
+  | { kind: 'checking' }
+  | { kind: 'unread' }
+  | { kind: 'step'; step: StartDelegateStep };
+
+export interface StartDelegateGateInput extends StartDelegateStepInput {
+  /** A read of the away settings is in flight. */
+  loading: boolean;
+  /** The last read of the away settings failed (any snapshot is stale). */
+  readFailed: boolean;
+}
+
+/** What stands between the organizer and Start, as far as the delegate goes. */
+export function startDelegateGate(input: StartDelegateGateInput): StartDelegateGate {
+  if (input.circleIsActive) return { kind: 'clear' };
+  // A failed read wins over an older snapshot: the delegate may have changed.
+  if (input.readFailed) return { kind: 'unread' };
+  if (input.loading) return { kind: 'checking' };
+  // Every circle has its settings on chain; none read back is a failed read.
+  if (!input.settingsKnown) return { kind: 'unread' };
+  const step = startDelegateStep(input);
+  return step ? { kind: 'step', step } : { kind: 'clear' };
+}

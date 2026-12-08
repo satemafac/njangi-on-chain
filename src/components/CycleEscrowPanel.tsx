@@ -1325,9 +1325,9 @@ export function CycleEscrowPanel({
                 // warning; adding a t() key would oblige EN+FR parity updates
                 // for a string only the admin manage page renders.
                 <p className="mt-2 text-xs text-amber-700">
-                  Activate the circle first. Use the <span className="font-semibold">Activate Circle</span> action
-                  in the Circle Management section below — it lists exactly what is still
-                  outstanding for this circle.
+                  Start the circle first: use <span className="font-semibold">Start circle</span> in
+                  the Circle Management section below. What this circle still needs is
+                  listed above.
                 </p>
               ) : null}
             </>

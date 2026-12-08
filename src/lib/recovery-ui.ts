@@ -101,7 +101,7 @@ export const getRecoveryDelegateCardCopy = ({
       authorityModeLabel: 'Any other member',
       authorityModeHint:
         'With no delegate, any other member can act as soon as your away period runs out. Choose one so someone you trust goes first.',
-      formHint: 'Required before activation: choose a member, not yourself, as your delegate.',
+      formHint: 'Required before you start: choose a member, not yourself, as your delegate.',
       summaryTitle: 'Delegate required.',
       summaryBody: body,
     };
