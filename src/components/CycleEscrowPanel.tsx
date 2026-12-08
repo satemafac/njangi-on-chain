@@ -95,6 +95,7 @@ import {
   type WhatsAppLinkNotice,
 } from '@/lib/whatsapp-link-notice';
 import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
+import { shareTileLabel, whoseTurnLabel } from '@/lib/round-panel-labels';
 
 interface CycleEscrowPanelProps {
   circleId: string;
@@ -527,6 +528,27 @@ export function CycleEscrowPanel({
     () => (recipient ? nameFor(recipient) : '—'),
     [recipient, nameFor],
   );
+
+  // The first two tiles, for the viewer the page knows (round-panel-labels.ts):
+  // the recipient pays nothing into their own round, and "whose turn" names
+  // them as "You", a member by name, or the organizer in plain words.
+  const viewerIsRecipient = !!recipient && !!statusViewer && recipient.toLowerCase() === statusViewer;
+  const whoseTurnText = useMemo(() => {
+    const label = whoseTurnLabel({ recipient, viewer: statusViewer || null, memberNames, adminAddress });
+    switch (label.kind) {
+      case 'unknown':
+        return '—';
+      case 'you':
+        return t('escrow.whoseTurn.you');
+      case 'name':
+        return label.name;
+      case 'organizer':
+        return t('escrow.whoseTurn.organizer');
+      case 'address':
+        return shortenAddress(label.address);
+    }
+  }, [recipient, statusViewer, memberNames, adminAddress, t]);
+  const shareTile = shareTileLabel({ viewerIsRecipient, stage });
 
   const progressLabel = useMemo(() => {
     if (!summary || totalRequired === 0) return '';
@@ -1313,15 +1335,22 @@ export function CycleEscrowPanel({
                 {t('escrow.yourShare')}
               </p>
               <p className="mt-1 text-lg font-semibold text-emerald-900">
-                {friendlyAmount}
+                {shareTile.kind === 'share' ? friendlyAmount : t('escrow.yourShare.nothingToPay')}
               </p>
+              {shareTile.kind === 'nothing-to-pay' && shareTile.note ? (
+                <p className="mt-1 text-xs font-medium text-emerald-700">
+                  {shareTile.note === 'pot-ready-to-collect'
+                    ? t('escrow.yourShare.recipientNote.full')
+                    : t('escrow.yourShare.recipientNote.open')}
+                </p>
+              ) : null}
             </div>
             <div className="rounded-lg bg-slate-50 p-3">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-600">
                 {t('escrow.whoseTurn')}
               </p>
               <p className="mt-1 text-lg font-semibold text-slate-900">
-                {recipientLabel}
+                {whoseTurnText}
               </p>
               {/* "Your payout is waiting" only while it can still be collected. */}
               {isUserRecipient &&

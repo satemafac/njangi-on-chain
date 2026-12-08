@@ -94,7 +94,8 @@ const COPY: Record<RoundMemberStatus, RoundMemberStatusCopy> = {
     roundState: 'Between rounds',
   },
   recipient: {
-    label: 'Recipient',
+    // Not "Recipient": beside the round's amount it read as a share owed.
+    label: 'Your turn: nothing to pay',
     detail: 'No payment required this round. The payout is yours.',
     roundState: 'Round open',
   },
