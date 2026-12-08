@@ -109,3 +109,25 @@ describe('W15 item 5: the USDC payment card says it plainly', () => {
     expect(PAGE).not.toContain('convertedUserUsdcBalanceDisplay');
   });
 });
+
+describe('W15 item 7: money figures read whole at 375 px', () => {
+  it('USDC amounts carry the coin name, not a dollar sign as well', () => {
+    expect(PAGE).toContain('return `${(cents / 100).toFixed(2)} USDC`;');
+    expect(PAGE).not.toContain('return `${formatUSD(cents / 100)} USDC`;');
+  });
+
+  it('local amounts keep their currency\'s digits ("$0.10", not "$0.1")', () => {
+    expect(PAGE).not.toMatch(/minimumFractionDigits: 0,/);
+  });
+
+  it('a SUI split that could not be read shows "-", never 0.00', () => {
+    expect(PAGE).not.toMatch(/suiSecurityDepositBalance\.toFixed\(6\) : '0\.00'/);
+    expect(PAGE).not.toMatch(/suiContributionBalance\.toFixed\(6\) : '0\.00'/);
+    expect(PAGE).toContain("{suiSecurityDepositBalance !== null ? `${suiSecurityDepositBalance.toFixed(6)} SUI` : '-'}");
+    expect(PAGE).toContain("{suiContributionBalance !== null ? `${suiContributionBalance.toFixed(6)} SUI` : '-'}");
+  });
+
+  it('the phone payment tile says whether its amount is the deposit or the share', () => {
+    expect(PAGE).toMatch(/`\$\{!userDepositPaid \? 'Deposit' : 'Share'\}: \$\{/);
+  });
+});

@@ -97,9 +97,11 @@ const formatUSD = (amount: number): string => {
 
 type PaymentCurrency = 'USDC' | 'SUI';
 
+// "0.10 USDC", not "$0.10 USDC": the coin's name carries the unit. Cents are
+// whole numbers, so two decimals are exact.
 const formatUsdCentsAsUsdc = (usdCents: number): string => {
   const cents = Number.isFinite(usdCents) ? usdCents : 0;
-  return `${formatUSD(cents / 100)} USDC`;
+  return `${(cents / 100).toFixed(2)} USDC`;
 };
 
 // Format currency value based on currency type - MOVED TO MODULE SCOPE
@@ -128,10 +130,11 @@ const formatCurrency = (amount: number, currencyType: string = 'USD') => {
   const format = currencyFormats[currencyType] || currencyFormats['USD'];
   
   try {
+    // The currency's own minimum digits: "$0.10" and "$0.00", not "$0.1"
+    // and "$0"; FCFA keeps none.
     return new Intl.NumberFormat(format.locale, {
       style: 'currency',
       currency: format.code,
-      minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(amount);
   } catch {
@@ -3127,11 +3130,14 @@ export default function ContributeToCircle() {
 
   // No lap ("Cycle N") tile: current_cycle counts laps, not rounds, and the
   // round panel at the top already shows the circle-wide round number.
+  // Says which amount it is, so "Nothing due" never sits over a bare figure.
   const mobilePaymentAmountLabel = !circle || depositStatusUnreadable
     ? 'Unavailable'
-    : selectedPaymentCurrency === 'SUI'
-      ? `${(!userDepositPaid ? getSecurityDepositInSui() : getValidContributionAmount()).toFixed(4)} SUI`
-      : formatUsdCentsAsUsdc(!userDepositPaid ? circle.securityDepositUsd || 0 : circle.contributionAmountUsd || 0);
+    : `${!userDepositPaid ? 'Deposit' : 'Share'}: ${
+        selectedPaymentCurrency === 'SUI'
+          ? `${(!userDepositPaid ? getSecurityDepositInSui() : getValidContributionAmount()).toFixed(4)} SUI`
+          : formatUsdCentsAsUsdc(!userDepositPaid ? circle.securityDepositUsd || 0 : circle.contributionAmountUsd || 0)
+      }`;
 
   // Update the renderContributionOptions function to show a message when user is the current recipient
   // Rendered at page level, NOT inside renderContributionOptions(): that
@@ -4385,12 +4391,12 @@ export default function ContributeToCircle() {
                               <div className="mt-4 space-y-2">
                                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
                                   <div className="h-3 w-3 rounded-sm bg-amber-300"></div>
-                                  <span>{suiSecurityDepositBalance !== null ? suiSecurityDepositBalance.toFixed(6) : '0.00'} SUI</span>
+                                  <span>{suiSecurityDepositBalance !== null ? `${suiSecurityDepositBalance.toFixed(6)} SUI` : '-'}</span>
                                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Security Deposits</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
                                   <div className="h-3 w-3 rounded-sm bg-emerald-300"></div>
-                                  <span>{suiContributionBalance !== null ? suiContributionBalance.toFixed(6) : '0.00'} SUI</span>
+                                  <span>{suiContributionBalance !== null ? `${suiContributionBalance.toFixed(6)} SUI` : '-'}</span>
                                   <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Available for Contributions</span>
                                 </div>
                               </div>
