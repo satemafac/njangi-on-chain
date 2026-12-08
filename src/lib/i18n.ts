@@ -51,6 +51,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.alertsTitle.nextSteps': 'Your next steps',
     'escrow.header.withCircle': '{circle} · round {round}',
     'escrow.header.noCircle': 'Round {round}',
+    'escrow.header.noCircle.noNumber': 'This round',
     'escrow.headerBlurb':
       'Everyone pays the same share into the pot. When the pot is full, the next member on the rotation list takes the payout.',
     'escrow.refresh': 'Refresh status',
@@ -73,19 +74,29 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'A pot for this round is already open on the blockchain. Refreshing so you can see it.',
     'escrow.refunded':
       'Round {round} was cancelled and every contribution went back to the member who paid it. The circle admin can open this round again.',
+    'escrow.refunded.noNumber':
+      "This round was cancelled and every contribution went back to the member who paid it. The circle admin can open this round again.",
     'escrow.reopenRound': 'Open this round again',
     'escrow.refundedExpired':
       "Round {round}'s payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The circle admin can open this round again.",
+    'escrow.refundedExpired.noNumber':
+      "This round's payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The circle admin can open this round again.",
     'escrow.claimExpired':
       "The window to collect round {round}'s payout closed on {date}, so it can no longer be collected. Sending the contributions back gives each member back the share they paid in.",
+    'escrow.claimExpired.noNumber':
+      "The window to collect this round's payout closed on {date}, so it can no longer be collected. Sending the contributions back gives each member back the share they paid in.",
     'escrow.action.sendBack': 'Send the contributions back',
     'escrow.action.sendingBack': 'Sending back…',
     'escrow.sendBack.membershipUnknown':
       "We couldn't check whether you're a member of this round, so sending the contributions back isn't offered here yet. Refresh to try again.",
     'escrow.stalled':
       "Round {round} is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the circle admin can open the round again. Shares can still be paid in until someone does.",
+    'escrow.stalled.noNumber':
+      "This round is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the circle admin can open the round again. Shares can still be paid in until someone does.",
     'escrow.stalled.stopped':
       "Round {round}'s circle was stopped by its members, so the round can be cancelled right away: every share goes back to the member who paid it.",
+    'escrow.stalled.stopped.noNumber':
+      "This circle was stopped by its members, so this round can be cancelled right away: every share goes back to the member who paid it.",
     'escrow.stalled.unpaid': 'Still to pay: {members}',
     'escrow.action.cancelRound': 'Cancel the round and send the shares back',
     'escrow.action.cancellingRound': 'Cancelling…',
@@ -135,12 +146,20 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.member.circleAdmin': 'Circle admin',
     'escrow.completed.openNextRound':
       '✓ Round {round} complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.',
+    'escrow.completed.openNextRound.noNumber':
+      "✓ This round is complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.",
     'escrow.completed.resumeCycle':
       '✓ Round {round} complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to resume the cycle to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
+    'escrow.completed.resumeCycle.noNumber':
+      "✓ This round is complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to resume the cycle to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.",
     'escrow.completed.advanceRotation':
       '✓ Round {round} complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The circle admin needs to advance the rotation before the next round can open.',
+    'escrow.completed.advanceRotation.noNumber':
+      "✓ This round is complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The circle admin needs to advance the rotation before the next round can open.",
     'escrow.completed.unknown':
       "✓ Round {round} complete. {recipient} has collected the payout. We couldn't confirm this circle's next step, so none is shown yet.",
+    'escrow.completed.unknown.noNumber':
+      "✓ This round is complete. {recipient} has collected the payout. We couldn't confirm this circle's next step, so none is shown yet.",
     'escrow.lastTx': 'Last transaction: {digest}',
     // Toasts
     'toast.roundOpened': 'This round is now open — members can pay their share.',
@@ -604,6 +623,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.alertsTitle.nextSteps': 'Vos prochaines étapes',
     'escrow.header.withCircle': '{circle} · tour {round}',
     'escrow.header.noCircle': 'Tour {round}',
+    'escrow.header.noCircle.noNumber': 'Ce tour',
     'escrow.headerBlurb':
       "Chaque membre verse la même part dans la cagnotte. Quand la cagnotte est complète, c'est au tour du prochain membre de recevoir le versement.",
     'escrow.refresh': 'Actualiser',
@@ -626,19 +646,29 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'Une cagnotte est déjà ouverte pour ce tour sur la blockchain. Actualisation pour vous la montrer.',
     'escrow.refunded':
       "Le tour {round} a été annulé et chaque versement est revenu au membre qui l'avait fait. L'administrateur du cercle peut rouvrir ce tour.",
+    'escrow.refunded.noNumber':
+      "Ce tour a été annulé et chaque versement est revenu au membre qui l'avait fait. L'administrateur du cercle peut rouvrir ce tour.",
     'escrow.reopenRound': 'Rouvrir ce tour',
     'escrow.refundedExpired':
       "Le versement du tour {round} n'a pas été récupéré dans le délai de 30 jours : chaque contribution est revenue au membre qui l'avait versée. L'administrateur du cercle peut rouvrir ce tour.",
+    'escrow.refundedExpired.noNumber':
+      "Le versement de ce tour n'a pas été récupéré dans le délai de 30 jours : chaque contribution est revenue au membre qui l'avait versée. L'administrateur du cercle peut rouvrir ce tour.",
     'escrow.claimExpired':
       "Le délai pour récupérer le versement du tour {round} a pris fin le {date} : il ne peut plus être récupéré. Renvoyer les contributions rend à chaque membre la part qu'il a versée.",
+    'escrow.claimExpired.noNumber':
+      "Le délai pour récupérer le versement de ce tour a pris fin le {date} : il ne peut plus être récupéré. Renvoyer les contributions rend à chaque membre la part qu'il a versée.",
     'escrow.action.sendBack': 'Renvoyer les contributions',
     'escrow.action.sendingBack': 'Renvoi en cours…',
     'escrow.sendBack.membershipUnknown':
       "Nous n'avons pas pu vérifier si vous faites partie de ce tour : le renvoi des contributions n'est donc pas encore proposé ici. Actualisez pour réessayer.",
     'escrow.stalled':
       "Le tour {round} a dépassé sa date d'échéance et le délai de grâce de 7 jours qui la suit, et la cagnotte n'est toujours pas complète. Depuis le {date}, tout membre peut annuler le tour : chaque part revient au membre qui l'a versée, et l'administrateur du cercle peut rouvrir ce tour. Les parts peuvent encore être versées tant que personne ne l'a annulé.",
+    'escrow.stalled.noNumber':
+      "Ce tour a dépassé sa date d'échéance et le délai de grâce de 7 jours qui la suit, et la cagnotte n'est toujours pas complète. Depuis le {date}, tout membre peut annuler le tour : chaque part revient au membre qui l'a versée, et l'administrateur du cercle peut rouvrir ce tour. Les parts peuvent encore être versées tant que personne ne l'a annulé.",
     'escrow.stalled.stopped':
       "Le cercle du tour {round} a été arrêté par ses membres : le tour peut donc être annulé dès maintenant, et chaque part revient au membre qui l'a versée.",
+    'escrow.stalled.stopped.noNumber':
+      "Ce cercle a été arrêté par ses membres : ce tour peut donc être annulé dès maintenant, et chaque part revient au membre qui l'a versée.",
     'escrow.stalled.unpaid': 'Reste à verser : {members}',
     'escrow.action.cancelRound': 'Annuler le tour et renvoyer les parts',
     'escrow.action.cancellingRound': 'Annulation en cours…',
@@ -687,12 +717,20 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.member.circleAdmin': "L'administrateur du cercle",
     'escrow.completed.openNextRound':
       '✓ Tour {round} terminé. {recipient} a récupéré le versement. L\'administrateur peut ouvrir le prochain tour quand tout le monde est prêt.',
+    'escrow.completed.openNextRound.noNumber':
+      "✓ Ce tour est terminé. {recipient} a récupéré le versement. L'administrateur peut ouvrir le prochain tour quand tout le monde est prêt.",
     'escrow.completed.resumeCycle':
       "✓ Tour {round} terminé. {recipient} a récupéré le versement, et c'était le dernier membre de cette rotation, donc tous ses membres ont maintenant été payés une fois. Ensuite, l'administrateur doit reprendre le cycle pour démarrer une nouvelle rotation, puis en ouvrir le premier tour. Les dépôts de garantie déjà versés restent en place : personne n'a à en verser un autre.",
+    'escrow.completed.resumeCycle.noNumber':
+      "✓ Ce tour est terminé. {recipient} a récupéré le versement, et c'était le dernier membre de cette rotation, donc tous ses membres ont maintenant été payés une fois. Ensuite, l'administrateur doit reprendre le cycle pour démarrer une nouvelle rotation, puis en ouvrir le premier tour. Les dépôts de garantie déjà versés restent en place : personne n'a à en verser un autre.",
     'escrow.completed.advanceRotation':
       "✓ Tour {round} terminé. {recipient} a récupéré le versement, mais le cercle n'est pas encore passé au membre suivant. L'administrateur doit faire avancer la rotation avant que le prochain tour puisse être ouvert.",
+    'escrow.completed.advanceRotation.noNumber':
+      "✓ Ce tour est terminé. {recipient} a récupéré le versement, mais le cercle n'est pas encore passé au membre suivant. L'administrateur doit faire avancer la rotation avant que le prochain tour puisse être ouvert.",
     'escrow.completed.unknown':
       "✓ Tour {round} terminé. {recipient} a récupéré le versement. Nous n'avons pas pu confirmer la prochaine étape pour ce cercle, donc aucune n'est affichée pour le moment.",
+    'escrow.completed.unknown.noNumber':
+      "✓ Ce tour est terminé. {recipient} a récupéré le versement. Nous n'avons pas pu confirmer la prochaine étape pour ce cercle, donc aucune n'est affichée pour le moment.",
     'escrow.lastTx': 'Dernière transaction : {digest}',
     // Toasts
     'toast.roundOpened':

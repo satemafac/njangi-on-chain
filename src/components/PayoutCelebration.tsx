@@ -33,9 +33,10 @@ export interface PayoutCelebrationProps {
   amount: string;
   /**
    * The circle-wide round number (round-number.ts), as the panel header
-   * shows it; '—' when it could not be worked out.
+   * shows it; null when it could not be worked out, and then the card shows
+   * no round rather than a dash.
    */
-  roundNo: number | string;
+  roundNo: number | null;
   circleName?: string;
   circleId: string;
   /** Transaction digest of the claim; used so the moment shows once per payout. */
@@ -74,7 +75,7 @@ export function PayoutCelebration({
   }, [open]);
 
   const onCopyCard = useCallback(async () => {
-    const text = buildShareText({ amount, roundNo, circleName });
+    const text = buildShareText({ amount, roundNo: roundNo ?? '', circleName });
     const outcome = await copyToClipboard(text);
     if (outcome === 'failed') {
       toast(manualCopyMessage('Share text', text), { duration: 8000 });
@@ -162,10 +163,12 @@ export function PayoutCelebration({
                   <dt className="text-[11px] uppercase tracking-[0.14em] text-[#8b8578]">Your payout</dt>
                   <dd className="mt-1 text-lg font-semibold text-[#171923]">{amount}</dd>
                 </div>
-                <div>
-                  <dt className="text-[11px] uppercase tracking-[0.14em] text-[#8b8578]">Round</dt>
-                  <dd className="mt-1 text-lg font-semibold text-[#171923]">{roundNo}</dd>
-                </div>
+                {roundNo !== null ? (
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-[0.14em] text-[#8b8578]">Round</dt>
+                    <dd className="mt-1 text-lg font-semibold text-[#171923]">{roundNo}</dd>
+                  </div>
+                ) : null}
                 {circleName ? (
                   <div className="col-span-2">
                     <dt className="text-[11px] uppercase tracking-[0.14em] text-[#8b8578]">Circle</dt>

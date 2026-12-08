@@ -83,3 +83,27 @@ export function progressRingCount(
   // "10 of 12" needs a smaller size to stay inside the ring.
   return { paid, required, compact: paid >= 10 || required >= 10 };
 }
+
+/**
+ * The round panel's sentences that name the round ("Round {round} was
+ * cancelled …"). Each has a `.noNumber` twin that says "this round" instead,
+ * used when the circle-wide round number cannot be worked out
+ * (round-number.ts returns null): the panel never prints "round —".
+ */
+export const ROUND_NUMBERED_KEYS = [
+  'escrow.header.noCircle',
+  'escrow.claimExpired',
+  'escrow.refunded',
+  'escrow.refundedExpired',
+  'escrow.stalled',
+  'escrow.stalled.stopped',
+  'escrow.completed.openNextRound',
+  'escrow.completed.resumeCycle',
+  'escrow.completed.advanceRotation',
+  'escrow.completed.unknown',
+] as const;
+
+/** `key` when the round's number is known, else its "this round" twin. */
+export function roundCopyKey(key: string, roundNo: number | null): string {
+  return roundNo === null ? `${key}.noNumber` : key;
+}

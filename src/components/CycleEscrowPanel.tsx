@@ -95,7 +95,12 @@ import {
   type WhatsAppLinkNotice,
 } from '@/lib/whatsapp-link-notice';
 import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
-import { progressRingCount, shareTileLabel, whoseTurnLabel } from '@/lib/round-panel-labels';
+import {
+  progressRingCount,
+  roundCopyKey,
+  shareTileLabel,
+  whoseTurnLabel,
+} from '@/lib/round-panel-labels';
 
 interface CycleEscrowPanelProps {
   circleId: string;
@@ -252,7 +257,7 @@ export function CycleEscrowPanel({
   const [celebration, setCelebration] = useState<{
     digest: string;
     amount: string;
-    roundNo: number | string;
+    roundNo: number | null;
   } | null>(null);
   // Gated round + no attestation on the caller's wallet: explain the
   // verification requirement instead of a dead-end error toast.
@@ -393,14 +398,16 @@ export function CycleEscrowPanel({
   // The circle-wide round number (round-number.ts). The snapshot's cycle_no
   // counts laps, so every round of a lap used to share one number. Its
   // member list arrives with the live state; until then, and if it cannot
-  // be placed, no number is shown rather than a wrong one.
-  const roundLabel: number | string = useMemo(
+  // be placed, no number is shown rather than a wrong one: the header and
+  // every sentence that names the round say "this round" instead
+  // (roundCopyKey), never "round —".
+  const roundLabel: number | null = useMemo(
     () =>
       roundNumber({
         cycleNo: liveState?.cycleNo ?? summary?.cycleNo,
         recipient,
         members: liveState?.members,
-      }) ?? '—',
+      }),
     [liveState?.cycleNo, summary?.cycleNo, recipient, liveState?.members],
   );
 
@@ -1231,11 +1238,13 @@ export function CycleEscrowPanel({
           </p>
           <h3 className="mt-1 text-lg font-semibold text-slate-900">
             {circleName
-              ? t('escrow.header.withCircle', {
-                  circle: circleName,
-                  round: roundLabel,
-                })
-              : t('escrow.header.noCircle', { round: roundLabel })}
+              ? roundLabel !== null
+                ? t('escrow.header.withCircle', {
+                    circle: circleName,
+                    round: roundLabel,
+                  })
+                : circleName
+              : t(roundCopyKey('escrow.header.noCircle', roundLabel), { round: roundLabel ?? '' })}
           </h3>
           <p className="mt-1 text-sm text-slate-600">{t('escrow.headerBlurb')}</p>
         </div>
@@ -1565,8 +1574,8 @@ export function CycleEscrowPanel({
               <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="sm:max-w-md">
                   <p className="text-sm font-medium text-amber-700">
-                    {t('escrow.claimExpired', {
-                      round: roundLabel,
+                    {t(roundCopyKey('escrow.claimExpired', roundLabel), {
+                      round: roundLabel ?? '',
                       date: claimClosedOn,
                     })}
                   </p>
@@ -1597,8 +1606,8 @@ export function CycleEscrowPanel({
             {stage === 'refunded' ? (
               <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm font-medium text-amber-700 sm:max-w-md">
-                  {t(liveState?.finalized ? 'escrow.refundedExpired' : 'escrow.refunded', {
-                    round: roundLabel,
+                  {t(roundCopyKey(liveState?.finalized ? 'escrow.refundedExpired' : 'escrow.refunded', roundLabel), {
+                    round: roundLabel ?? '',
                   })}
                 </p>
                 {showAdminRoundControls ? (
@@ -1634,8 +1643,8 @@ export function CycleEscrowPanel({
               <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="sm:max-w-md">
                   <p className="text-sm font-medium text-emerald-700">
-                    {t(completedRoundCopyKey(nextRound.action), {
-                      round: roundLabel,
+                    {t(roundCopyKey(completedRoundCopyKey(nextRound.action), roundLabel), {
+                      round: roundLabel ?? '',
                       recipient: recipientLabel,
                     })}
                   </p>
@@ -1699,8 +1708,8 @@ export function CycleEscrowPanel({
             <div className="mt-4 flex w-full flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="sm:max-w-md">
                 <p className="text-sm font-medium text-amber-800">
-                  {t(circleStopped === true ? 'escrow.stalled.stopped' : 'escrow.stalled', {
-                    round: roundLabel,
+                  {t(roundCopyKey(circleStopped === true ? 'escrow.stalled.stopped' : 'escrow.stalled', roundLabel), {
+                    round: roundLabel ?? '',
                     date: cancelAvailableOn,
                   })}
                 </p>
