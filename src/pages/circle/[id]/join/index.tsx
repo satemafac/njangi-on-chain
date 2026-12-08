@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArrowLeft, AlertCircle, LogIn } from 'lucide-react';
@@ -40,6 +40,7 @@ import {
 } from '@/lib/invite-preview';
 import { getCurrentNetwork } from '@/services/network-config';
 import { circleCoinFromConfig, formatUsdcFromCents, type CircleCoin } from '@/lib/circle-coin-display';
+import { CIRCLE_READ_RETRY_WAITS_MS, isRetryableCircleReadFailure } from '@/lib/circle-read-retry';
 
 // Define Circle type
 interface Circle {
@@ -177,15 +178,6 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
   }, []);
 
   useEffect(() => {
-    // Fetch circle details when ID is available and router is ready
-    if (router.isReady && id) {
-      fetchCircleDetails();
-    }
-    // `fetchCircleDetails` is a stable component closure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, userAddress, router.isReady]);
-
-  useEffect(() => {
     // A previous circle's or account's answer says nothing about this one.
     setHasPendingRequest(false);
     setPendingCheckError(null);
@@ -224,8 +216,19 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, userAddress, isAuthenticated, router.isReady]);
 
-  const fetchCircleDetails = async () => {
+  // Which load is current: a load superseded while it waits to retry (a new
+  // id or account, "Try again") stops instead of overwriting the newer one.
+  const circleLoad = useRef(0);
+
+  // The circle is loaded by the effect above (one load per id, account and
+  // sign-in state) and by "Try again". A read that no source answered, was
+  // rate limited or failed in transit is tried again after 1 s, 3 s and 6 s
+  // (circle-read-retry.ts) while the page stays on its loading state; only
+  // then does it say it couldn't load the circle.
+  const fetchCircleDetails = async (retry?: { attempt: number; load: number }) => {
     if (!id) return;
+    const attempt = retry?.attempt ?? 0;
+    const load = retry?.load ?? (circleLoad.current += 1);
     console.log('Join - Fetching circle details for:', id);
     
     setLoading(true);
@@ -530,6 +533,15 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
       });
         
     } catch (error) {
+      if (load !== circleLoad.current) return;
+      const wait = CIRCLE_READ_RETRY_WAITS_MS[attempt];
+      if (wait !== undefined && isRetryableCircleReadFailure(error)) {
+        console.warn(`Join - the circle read failed; trying again in ${wait} ms:`, error);
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        if (load !== circleLoad.current) return;
+        await fetchCircleDetails({ attempt: attempt + 1, load });
+        return;
+      }
       // A failed read is not a missing circle and not a set of default terms:
       // the page says it couldn't load and offers a retry.
       setCircle(null);
@@ -546,7 +558,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
       console.error('Join - Error fetching circle details:', error);
       toast.error('Could not load circle information');
     } finally {
-      setLoading(false);
+      if (load === circleLoad.current) setLoading(false);
     }
   };
 
