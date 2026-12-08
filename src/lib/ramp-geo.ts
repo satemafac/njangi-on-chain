@@ -195,6 +195,16 @@ export function readServerProviderAvailability(
   };
 }
 
+/**
+ * Whether any ramp provider is switched on at all (NJA-4877). With every one
+ * off, as in production while funding is exchange transfer only, "Buy
+ * crypto" has nowhere to go: the dashboard offers "Add funds" (the
+ * exchange-transfer sheet) instead.
+ */
+export function anyRampProviderEnabled(flags: RampProviderFlags = readClientProviderFlags()): boolean {
+  return flags.coinbase || flags.moonpay || flags.transak;
+}
+
 /** Geo-ordered providers with disabled providers filtered out. */
 export function orderedEnabledProviders(
   country: string | null | undefined,
