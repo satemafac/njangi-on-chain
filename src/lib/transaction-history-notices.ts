@@ -28,3 +28,25 @@ export const HISTORY_EMPTY_TITLE = "You haven't made any transactions yet";
 
 /** The read failed: say so, never "no transactions". */
 export const HISTORY_LOAD_FAILED = "We couldn't load your transactions just now. Please try again.";
+
+/**
+ * Under the list when the account has older transactions than it shows
+ * (NJA-4877): the list must never pass for complete. `canShowOlder` is
+ * whether the "Show older" button is there to read them.
+ */
+export function historyOlderNotice(shownCount: number, canShowOlder: boolean): string {
+  const shown =
+    shownCount === 1 ? 'your most recent transaction' : `your ${shownCount} most recent transactions`;
+  return canShowOlder
+    ? `Showing ${shown}. You have older ones too.`
+    : `Showing ${shown}. Older ones aren't listed here.`;
+}
+
+/** The button that adds the next page of older transactions. */
+export const HISTORY_SHOW_OLDER = 'Show older transactions';
+
+/** On that button while the older page loads. */
+export const HISTORY_LOADING_OLDER = 'Loading older transactions…';
+
+/** The older page failed: the list above stays, and the button stays to try again. */
+export const HISTORY_OLDER_LOAD_FAILED = "We couldn't load your older transactions just now. Please try again.";
