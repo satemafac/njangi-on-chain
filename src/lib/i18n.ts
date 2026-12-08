@@ -413,8 +413,10 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'contribute.workspaceEyebrow': 'Contribution Workspace',
     'contribute.headingWithCircle': 'Contribute to {circle}',
     'contribute.heading': 'Contribute to Circle',
+    // Under the contribute page's heading, for every member: true for the
+    // recipient too, who pays no share in their own round.
     'contribute.blurb':
-      'Review wallet readiness, circle requirements, and the current cycle state before submitting your payment.',
+      "Pay your security deposit and your shares here, see who has paid this round, and collect the pot when it's your turn.",
     // Dashboard chrome
     'dashboard.eyebrow': 'Njangi On-Chain Dashboard',
     'dashboard.welcome': 'Welcome back{name}.',
@@ -986,7 +988,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'contribute.headingWithCircle': 'Verser à {circle}',
     'contribute.heading': 'Verser au cercle',
     'contribute.blurb':
-      "Vérifiez l'état du portefeuille, les exigences du cercle et l'état du tour en cours avant de soumettre votre paiement.",
+      "Versez ici votre dépôt de garantie et vos parts, voyez qui a payé ce tour, et récupérez la cagnotte quand c'est votre tour.",
     // Habillage du tableau de bord
     'dashboard.eyebrow': 'Tableau de bord Njangi On-Chain',
     'dashboard.welcome': 'Bon retour{name}.',
