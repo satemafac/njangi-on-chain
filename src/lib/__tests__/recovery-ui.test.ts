@@ -187,7 +187,7 @@ describe('getRecoveryDelegateCardCopy', () => {
 
     expect(copy.requirement).toBe('required');
     expect(copy.summaryTitle).toBe('Delegate required.');
-    expect(copy.formHint).toMatch(/required before activation/i);
+    expect(copy.formHint).toMatch(/before you start/i);
   });
 
   it('flags a configured but ineligible delegate separately from a missing one', () => {

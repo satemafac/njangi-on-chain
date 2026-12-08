@@ -407,13 +407,13 @@ const parseMoveError = (error: string): { code: number; message: string } => {
         if (moduleName === 'njangi_circles' && functionName === 'activate_circle') {
             switch (code) {
                 case 7: return { code, message: 'Only the circle admin can perform this action.' };
-                case 21: return { code, message: 'Circle activation failed: Some members have not paid their security deposits yet.' };
-                case 22: return { code, message: 'Circle activation failed: The circle needs to have at least 3 members before activation.' }; // Updated based on Move code
-                case 54: return { code, message: 'Circle activation failed: The circle is already active.' }; // ECircleNotActive
-                case 55: return { code, message: 'Circle activation failed: The circle is already active.' }; // ECircleIsActive
-                case 71: return { code, message: 'Circle activation failed: your delegate must be a member of the circle other than you before it starts.' };
-                case 79: return { code, message: 'Circle activation failed: Every member must confirm where this circle currently stands before it can start.' };
-                default: return { code, message: `Activation Error ${code}: Operation failed.` };
+                case 21: return { code, message: 'The circle could not start: some members have not paid their security deposit yet.' };
+                case 22: return { code, message: 'The circle could not start: it needs at least 3 members.' }; // Updated based on Move code
+                case 54: return { code, message: 'This circle has already started.' }; // ECircleNotActive
+                case 55: return { code, message: 'This circle has already started.' }; // ECircleIsActive
+                case 71: return { code, message: 'The circle could not start: your delegate must be a member of the circle other than you.' };
+                case 79: return { code, message: 'The circle could not start: every member must confirm where this circle currently stands first.' };
+                default: return { code, message: `The circle could not start (error ${code}).` };
             }
         }
         
@@ -1741,7 +1741,7 @@ export default function ManageCircle() {
       return {
         label: member.depositPaid ? 'Waiting for cycle' : 'Deposit pending',
         tone: member.depositPaid ? 'stone' : 'amber',
-        detail: member.depositPaid ? 'Contribution tracking starts after activation.' : 'Member must settle the deposit first.',
+        detail: member.depositPaid ? 'Payments are tracked once the circle starts.' : 'Member must settle the deposit first.',
         isRecipient: false,
       };
     }
@@ -3116,19 +3116,20 @@ export default function ManageCircle() {
     // Show confirmation modal first
     setConfirmationModal({
       isOpen: true,
-      title: 'Activate Circle',
+      title: 'Start circle',
       message: (
         <div>
-          <p>Are you sure you want to activate this circle?</p>
-          <p className="mt-2">Once activated:</p>
+          <p>Start this circle now?</p>
+          <p className="mt-2">Once it starts:</p>
           <ul className="mt-1 list-disc pl-5 text-sm">
-            <li>Members will be locked to the current rotation order</li>
-            <li>Contribution schedule will begin based on your settings</li>
-            <li>Members will need to make their contributions on time</li>
+            <li>The circle runs, and its first round opens next.</li>
+            <li>New members can join only between laps, after everyone has been paid once.</li>
+            <li>The payout order can change only between laps too.</li>
+            <li>Members need to pay their share on time each round.</li>
           </ul>
         </div>
       ),
-      confirmText: 'Activate',
+      confirmText: 'Start circle',
       cancelText: 'Cancel',
       confirmButtonVariant: 'primary',
       onConfirm: async () => {
@@ -3137,7 +3138,7 @@ export default function ManageCircle() {
         
         try {
           // Show loading toast
-          toast.loading('Activating circle...', { id: toastId });
+          toast.loading('Starting the circle…', { id: toastId });
           
           if (!account) {
             toast.error('User account not available. Please log in again.', { id: toastId });
@@ -3165,10 +3166,7 @@ export default function ManageCircle() {
             console.log('Parsed error detail:', errorDetail);
             
             // Show a specific error message to the user
-            let displayMessage = errorDetail.message;
-            if (errorDetail.code === 22) {
-              displayMessage += " Please ensure all members have paid their security deposits.";
-            }
+            const displayMessage = errorDetail.message;
             
             // **Log 3: Final message for toast**
             console.log('Final display message:', displayMessage);
@@ -3198,7 +3196,7 @@ export default function ManageCircle() {
           setAutoOpenFirstRound(true);
 
           // Show success message with the transaction digest
-          toast.success(`Circle activated! Opening the first round now…`, { id: toastId + '-success' });
+          toast.success(`Circle started! Opening the first round now…`, { id: toastId + '-success' });
 
           // runSignedTx returned only once the node had indexed the
           // activation, so this read sees the circle active and cannot undo
@@ -3216,7 +3214,7 @@ export default function ManageCircle() {
           const errorDetail = parseMoveError(rawCaughtError);
           console.log('Parsed caught error detail:', errorDetail);
           
-          toast.error(errorDetail.message || 'An unexpected error occurred while activating the circle', { 
+          toast.error(errorDetail.message || 'Something went wrong while starting the circle. Try again.', { 
             id: toastId + '-error', 
             duration: 8000 
           });
@@ -4648,11 +4646,11 @@ export default function ManageCircle() {
     }
     
     if (circle.isActive) {
-      return "Circle is already active.";
+      return "This circle has already started.";
     }
     
     if (circle.currentMembers < 3) {
-      return `Need at least 3 members to activate (currently have ${circle.currentMembers}).`;
+      return `You need at least 3 members to start (you have ${circle.currentMembers} now).`;
     }
 
     if (recoveryStatus.autoReleaseEnabled) {
@@ -4692,7 +4690,7 @@ export default function ManageCircle() {
       
       return (
         <div>
-          <p>All members must pay their security deposit before activation.</p>
+          <p>Every member must pay their security deposit before you start.</p>
           <p className="mt-2 font-medium">Members missing security deposit:</p>
           <ul className="mt-1 list-disc pl-5 text-xs">
             {unpaidMembers.map(member => (
@@ -4709,7 +4707,7 @@ export default function ManageCircle() {
       
       return (
         <div>
-          <p>You must set the rotation order for all members before activating.</p>
+          <p>Set the rotation order for every member before you start.</p>
           {unpositionedMembers.length > 0 && (
             <>
               <p className="mt-2 font-medium">Members without position:</p>
@@ -4762,7 +4760,7 @@ export default function ManageCircle() {
       );
     }
 
-    return "All requirements met! Circle can be activated.";
+    return "Everything is ready. You can start the circle.";
   };
 
   // Add a function to resume the cycle
@@ -5032,7 +5030,7 @@ export default function ManageCircle() {
                             Actions
                           </p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {circle.isActive ? 'Payout flow' : 'Activation setup'}
+                            {circle.isActive ? 'Payout flow' : 'Before you start'}
                           </p>
                           <p className="mt-1 text-xs text-slate-500">Open admin controls</p>
                         </button>
@@ -6257,7 +6255,7 @@ export default function ManageCircle() {
                                 >
                                   <p>Rotation order cannot be modified while the circle is active.</p>
                                   <p className="mt-1 text-gray-300">
-                                    The order can only be edited before activation or when the circle is paused between cycles.
+                                    The order can only be changed before the circle starts, or between laps while it is paused.
                                   </p>
                                   <Tooltip.Arrow className="fill-gray-800" />
                                 </Tooltip.Content>
@@ -6292,7 +6290,7 @@ export default function ManageCircle() {
                         </svg>
                         Warning: Rotation order is not properly set
                       </p>
-                      <p className="text-xs mt-1">You must set the rotation order for all members before activating the circle. Click &quot;Edit Rotation Order&quot; to fix this issue.</p>
+                      <p className="text-xs mt-1">Set the rotation order for every member before you start the circle. Click &quot;Edit Rotation Order&quot; to fix this.</p>
                     </div>
                   )}
                   
@@ -6304,7 +6302,7 @@ export default function ManageCircle() {
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
                               <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
                             </svg>
-                            Setting rotation order is required before circle activation
+                            Set the rotation order before you start the circle
                           </p>
                           <p className="text-xs mt-1">The rotation order determines who receives payouts in which order.</p>
                         </div>
@@ -6830,12 +6828,12 @@ export default function ManageCircle() {
                     </div>
                     {!circle.isActive ? (
                       <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                        <p className="font-semibold">Circle is not active yet.</p>
+                        <p className="font-semibold">This circle hasn&apos;t started yet.</p>
                         <div className="mt-1 text-amber-800/90">
                           {getActivationRequirementMessage()}
                         </div>
                         <p className="mt-2 text-xs text-amber-800/70">
-                          Use <span className="font-semibold">Activate Circle</span> in
+                          Use <span className="font-semibold">Start circle</span> in
                           the Circle Management section below once the conditions above
                           are met.
                         </p>
@@ -6898,7 +6896,7 @@ export default function ManageCircle() {
                     <p className={sectionEyebrowClass}>Operations</p>
                     <h3 className={`${sectionTitleClass} mt-2`}>Circle Management</h3>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
-                      Core admin actions for activation, verification, payouts, and lifecycle control.
+                      Core admin actions for starting the circle, verification, payouts, and lifecycle control.
                     </p>
                   </div>
                   {!circle.isActive && delegateStartGate.kind === 'unread' ? (
@@ -6950,7 +6948,7 @@ export default function ManageCircle() {
                               disabled={!canActivate}
                             >
                               <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-                              Activate Circle
+                              Start circle
                             </button>
                           </div>
                         </Tooltip.Trigger>
