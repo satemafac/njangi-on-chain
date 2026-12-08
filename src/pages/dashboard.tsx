@@ -38,9 +38,21 @@ import {
   HISTORY_DESCRIPTION,
   HISTORY_EMPTY_TITLE,
   HISTORY_LOAD_FAILED,
+  HISTORY_LOADING_OLDER,
+  HISTORY_OLDER_LOAD_FAILED,
   HISTORY_RECEIVED_NOT_SHOWN,
+  HISTORY_SHOW_OLDER,
+  historyOlderNotice,
   historyTransactionFilter,
 } from '@/lib/transaction-history-notices';
+import { transactionHistoryLabel } from '@/lib/transaction-history-labels';
+import {
+  NO_OLDER_HISTORY,
+  appendOlderHistory,
+  olderHistoryAfter,
+  type OlderHistory,
+} from '@/lib/transaction-history-paging';
+import { TRANSACTION_PAGE_LIMIT } from '@/lib/sui-graphql-transactions';
 import {
   savedScanCoverage,
   scanRecentTransactions,
@@ -754,7 +766,10 @@ interface TransactionHistoryItem {
   explorerUrl: string;
 }
 
-const HISTORY_FETCH_LIMIT = 60;
+// One page of an address's transactions: the reads hold at most 50
+// (sui-graphql-transactions.ts). Older ones come a page at a time from
+// "Show older transactions" (NJA-4877).
+const HISTORY_FETCH_LIMIT = TRANSACTION_PAGE_LIMIT;
 
 // SUI and the network's USDC by exact type (src/lib/supported-coins.ts).
 // Every other coin is shown by name with no amount: it used to get 6 decimals
@@ -950,115 +965,138 @@ const buildHistoryAmounts = (
   return { sentAmounts, receivedAmounts };
 };
 
+// The words live in transaction-history-labels.ts, where they are tested.
 const getTransactionHistoryLabel = (
   tx: any,
   direction: HistoryDirection,
-): string => {
-  const moveCalls = extractMoveCalls(tx);
-  const functions = moveCalls.map(
-    (call) => `${call.module}::${call.functionName}`,
-  );
-  const eventTypes: string[] = (tx.events || []).map(
-    (event: any): string => String(event.type || ''),
-  );
+): string =>
+  transactionHistoryLabel({
+    functions: extractMoveCalls(tx).map((call) => `${call.module}::${call.functionName}`),
+    eventTypes: (tx.events || []).map((event: any): string => String(event.type || '')),
+    direction,
+  });
 
-  if (
-    functions.some(
-      (value) =>
-        value.endsWith('::member_deposit_security_deposit') ||
-        value.endsWith('::post_security_deposit'),
-    )
-  ) {
-    return 'Security Deposit';
+type HistoryNetwork = 'mainnet' | 'testnet';
+
+interface HistoryPageRead {
+  data: any[];
+  failed: boolean;
+  /** Older transactions exist than the ones in `data` (NJA-4877). */
+  hasNextPage: boolean;
+  nextCursor: string | null;
+}
+
+// One page of the address's transactions, newest first, tried on each RPC
+// candidate in turn. `cursor` reads on past a page the history already shows.
+const queryHistoryWithFallback = async (
+  filter: { FromAddress: string },
+  operationName: string,
+  network: HistoryNetwork,
+  cursor: string | null,
+): Promise<HistoryPageRead> => {
+  const rpcCandidates = Array.from(new Set([
+    getCurrentRpcUrl(),
+    ...getRpcCandidateUrls(network),
+  ].filter(Boolean)));
+  let lastErrorMessage = 'Unknown error';
+
+  for (const rpcUrl of rpcCandidates) {
+    try {
+      const client = getSuiClientFromPool(rpcUrl);
+      const response = await retryApiCall(
+        () => client.queryTransactionBlocks({
+          filter,
+          options: {
+            showInput: true,
+            showEvents: true,
+            showEffects: true,
+            showObjectChanges: false,
+            showBalanceChanges: true
+          },
+          cursor,
+          limit: HISTORY_FETCH_LIMIT,
+          order: 'descending'
+        }),
+        2,
+        1000,
+        operationName,
+        5,
+        rpcUrl,
+        false,
+      );
+
+      return {
+        data: response?.data ?? [],
+        failed: false,
+        hasNextPage: response?.hasNextPage === true,
+        nextCursor: typeof response?.nextCursor === 'string' ? response.nextCursor : null,
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      lastErrorMessage = errorMessage;
+
+      if (
+        error instanceof TypeError ||
+        errorMessage.includes('Failed to fetch') ||
+        errorMessage.includes('Network request failed')
+      ) {
+        blacklistEndpoint(rpcUrl, `${operationName} failed: ${errorMessage}`);
+      }
+
+      console.warn(`${operationName} failed on ${rpcUrl}: ${errorMessage}`);
+    }
   }
 
-  if (
-    functions.some(
-      (value) =>
-        value.endsWith('::contribute') ||
-        value.endsWith('::contribute_stablecoin') ||
-        value.endsWith('::contribute_to_circle') ||
-        value.endsWith('::contribute_round') ||
-        value.endsWith('::contribute_round_with_attestation'),
-    )
-  ) {
-    return 'Contribution';
+  console.warn(`${operationName} failed on all RPC endpoints: ${lastErrorMessage}`);
+  return { data: [], failed: true, hasNextPage: false, nextCursor: null };
+};
+
+// The history entries of one page: newest first, each transaction once.
+const toTransactionHistoryItems = (
+  transactions: any[],
+  userAddress: string,
+  network: HistoryNetwork,
+): TransactionHistoryItem[] => {
+  const activeNetworkConfig = getCurrentNetworkConfig();
+  const mergedTransactions = new Map<string, any>();
+  for (const tx of transactions) {
+    if (!mergedTransactions.has(tx.digest)) {
+      mergedTransactions.set(tx.digest, tx);
+    }
   }
 
-  if (
-    eventTypes.some((value) => value.includes('SecurityDepositReturned')) ||
-    functions.some(
-      (value) =>
-        value.endsWith('::refund_asset') ||
-        value.endsWith('::claim_own_refund'),
-    )
-  ) {
-    return 'Deposit Return';
-  }
+  return Array.from(mergedTransactions.values())
+    .sort((a, b) => Number(b.timestampMs || 0) - Number(a.timestampMs || 0))
+    .slice(0, HISTORY_FETCH_LIMIT)
+    .map((tx: any): TransactionHistoryItem => {
+      const timestamp = tx.timestampMs ? new Date(Number(tx.timestampMs)) : new Date();
+      const { sentAmounts, receivedAmounts } = buildHistoryAmounts(
+        tx,
+        userAddress,
+        activeNetworkConfig,
+      );
 
-  if (
-    functions.some(
-      (value) =>
-        value.endsWith('::trigger_payout') ||
-        value.endsWith('::claim_payout'),
-    )
-  ) {
-    return 'Payout';
-  }
+      const direction: HistoryDirection =
+        sentAmounts.length > 0 && receivedAmounts.length > 0
+          ? 'mixed'
+          : receivedAmounts.length > 0
+            ? 'received'
+            : sentAmounts.length > 0
+              ? 'sent'
+              : 'neutral';
 
-  if (
-    functions.some(
-      (value) =>
-        value.endsWith('::create_circle') ||
-        value.endsWith('::create_circle_with_asset'),
-    )
-  ) {
-    return 'Create Circle';
-  }
-
-  if (
-    functions.some(
-      (value) =>
-        value.endsWith('::join_circle') ||
-        value.endsWith('::admin_approve_member') ||
-        value.endsWith('::admin_approve_members'),
-    )
-  ) {
-    return 'Join Circle';
-  }
-
-  if (functions.some((value) => value.endsWith('::delete_circle'))) {
-    return 'Delete Circle';
-  }
-
-  if (functions.some((value) => value.endsWith('::activate_circle'))) {
-    return 'Activate Circle';
-  }
-
-  if (
-    functions.some(
-      (value) =>
-        value.includes('swap') ||
-        value.endsWith('::deposit') ||
-        value.endsWith('::swap_b2a'),
-    )
-  ) {
-    return 'Swap';
-  }
-
-  if (functions.length > 0) {
-    return 'Contract Interaction';
-  }
-
-  if (direction === 'received') {
-    return 'Receive';
-  }
-
-  if (direction === 'sent') {
-    return 'Send';
-  }
-
-  return 'Transaction';
+      return {
+        digest: tx.digest,
+        timestamp,
+        type: getTransactionHistoryLabel(tx, direction),
+        direction,
+        sentAmounts,
+        receivedAmounts,
+        status: tx.effects?.status?.status === 'success' ? 'Success' : 'Failed',
+        gasFee: Number(getNetGasFeeMist(tx)) / 1_000_000_000,
+        explorerUrl: getHistoryExplorerUrl(network, tx.digest),
+      };
+    });
 };
 
 // Declare global wallet type - updated to include all possible wallet objects
@@ -2003,6 +2041,11 @@ export default function Dashboard() {
   const [transactionHistory, setTransactionHistory] = useState<TransactionHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  // NJA-4877: older transactions than the page shows, and the "Show older" read.
+  const [olderHistory, setOlderHistory] = useState<OlderHistory>(NO_OLDER_HISTORY);
+  const [isLoadingOlderHistory, setIsLoadingOlderHistory] = useState(false);
+  const [olderHistoryError, setOlderHistoryError] = useState<string | null>(null);
+  const historyLoad = useRef(0);
 
   // Add currency selection state
   // Initialize selectedCurrency from localStorage or default to 'USD'
@@ -3268,71 +3311,17 @@ export default function Dashboard() {
   const fetchTransactionHistory = useCallback(async () => {
     if (!userAddress) return [];
 
-    const currentHistoryNetwork = network === 'mainnet' ? 'mainnet' : 'testnet';
-    const activeNetworkConfig = getCurrentNetworkConfig();
-    const rpcCandidates = Array.from(new Set([
-      getCurrentRpcUrl(),
-      ...getRpcCandidateUrls(currentHistoryNetwork),
-    ].filter(Boolean)));
-    
+    const currentHistoryNetwork: HistoryNetwork = network === 'mainnet' ? 'mainnet' : 'testnet';
+    // A new first page: an older page still loading belongs to the old list.
+    historyLoad.current += 1;
+
     setIsLoadingHistory(true);
     setHistoryError(null);
-    
+    setOlderHistory(NO_OLDER_HISTORY);
+    setOlderHistoryError(null);
+    setIsLoadingOlderHistory(false);
+
     try {
-      const queryHistoryWithFallback = async (
-        filter: { FromAddress: string },
-        operationName: string,
-      ): Promise<{ data: any[]; failed: boolean }> => {
-        let lastErrorMessage = 'Unknown error';
-
-        for (const rpcUrl of rpcCandidates) {
-          try {
-            const client = getSuiClientFromPool(rpcUrl);
-            const response = await retryApiCall(
-              () => client.queryTransactionBlocks({
-                filter,
-                options: {
-                  showInput: true,
-                  showEvents: true,
-                  showEffects: true,
-                  showObjectChanges: false,
-                  showBalanceChanges: true
-                },
-                limit: HISTORY_FETCH_LIMIT,
-                order: 'descending'
-              }),
-              2,
-              1000,
-              operationName,
-              5,
-              rpcUrl,
-              false,
-            );
-
-            return {
-              data: response?.data ?? [],
-              failed: false,
-            };
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            lastErrorMessage = errorMessage;
-
-            if (
-              error instanceof TypeError ||
-              errorMessage.includes('Failed to fetch') ||
-              errorMessage.includes('Network request failed')
-            ) {
-              blacklistEndpoint(rpcUrl, `${operationName} failed: ${errorMessage}`);
-            }
-
-            console.warn(`${operationName} failed on ${rpcUrl}: ${errorMessage}`);
-          }
-        }
-
-        console.warn(`${operationName} failed on all RPC endpoints: ${lastErrorMessage}`);
-        return { data: [], failed: true };
-      };
-
       // NJA-4876: only the transactions this address made can be read. The
       // reads serve `FromAddress` alone; the received-transactions query this
       // made too threw every time, silently. The dialog says what the list
@@ -3340,6 +3329,8 @@ export default function Dashboard() {
       const sentResponse = await queryHistoryWithFallback(
         historyTransactionFilter(userAddress),
         'fetchSentTransactionHistory',
+        currentHistoryNetwork,
+        null,
       );
 
       if (sentResponse.failed) {
@@ -3348,47 +3339,16 @@ export default function Dashboard() {
         return [];
       }
 
-      const mergedTransactions = new Map<string, any>();
-      for (const tx of sentResponse.data) {
-        if (!mergedTransactions.has(tx.digest)) {
-          mergedTransactions.set(tx.digest, tx);
-        }
-      }
+      const processedTransactions = toTransactionHistoryItems(
+        sentResponse.data,
+        userAddress,
+        currentHistoryNetwork,
+      );
 
-      const processedTransactions = Array.from(mergedTransactions.values())
-        .sort((a, b) => Number(b.timestampMs || 0) - Number(a.timestampMs || 0))
-        .slice(0, HISTORY_FETCH_LIMIT)
-        .map((tx: any): TransactionHistoryItem => {
-          const timestamp = tx.timestampMs ? new Date(Number(tx.timestampMs)) : new Date();
-          const { sentAmounts, receivedAmounts } = buildHistoryAmounts(
-            tx,
-            userAddress,
-            activeNetworkConfig,
-          );
-
-          const direction: HistoryDirection =
-            sentAmounts.length > 0 && receivedAmounts.length > 0
-              ? 'mixed'
-              : receivedAmounts.length > 0
-                ? 'received'
-                : sentAmounts.length > 0
-                  ? 'sent'
-                  : 'neutral';
-
-          return {
-            digest: tx.digest,
-            timestamp,
-            type: getTransactionHistoryLabel(tx, direction),
-            direction,
-            sentAmounts,
-            receivedAmounts,
-            status: tx.effects?.status?.status === 'success' ? 'Success' : 'Failed',
-            gasFee: Number(getNetGasFeeMist(tx)) / 1_000_000_000,
-            explorerUrl: getHistoryExplorerUrl(currentHistoryNetwork, tx.digest),
-          };
-        });
-      
       setTransactionHistory(processedTransactions);
+      // NJA-4877: a page holds 50; when older ones exist, the list says so
+      // and offers them, instead of stopping as if it were complete.
+      setOlderHistory(olderHistoryAfter(sentResponse));
       return processedTransactions;
     } catch (error) {
       console.error('Error fetching transaction history:', error);
@@ -3399,6 +3359,45 @@ export default function Dashboard() {
       setIsLoadingHistory(false);
     }
   }, [userAddress, network]);
+
+  // "Show older transactions": the next page, added under the list. A failed
+  // read keeps the list and the button, and says so.
+  const loadOlderTransactions = useCallback(async () => {
+    if (!userAddress || olderHistory.kind !== 'more' || olderHistory.cursor === null) return;
+
+    const load = historyLoad.current;
+    const currentHistoryNetwork: HistoryNetwork = network === 'mainnet' ? 'mainnet' : 'testnet';
+    setIsLoadingOlderHistory(true);
+    setOlderHistoryError(null);
+
+    try {
+      const olderResponse = await queryHistoryWithFallback(
+        historyTransactionFilter(userAddress),
+        'fetchOlderTransactionHistory',
+        currentHistoryNetwork,
+        olderHistory.cursor,
+      );
+      if (load !== historyLoad.current) return;
+
+      if (olderResponse.failed) {
+        setOlderHistoryError(HISTORY_OLDER_LOAD_FAILED);
+        return;
+      }
+
+      const olderTransactions = toTransactionHistoryItems(
+        olderResponse.data,
+        userAddress,
+        currentHistoryNetwork,
+      );
+      setTransactionHistory((shown) => appendOlderHistory(shown, olderTransactions));
+      setOlderHistory(olderHistoryAfter(olderResponse));
+    } catch (error) {
+      console.error('Error fetching older transaction history:', error);
+      if (load === historyLoad.current) setOlderHistoryError(HISTORY_OLDER_LOAD_FAILED);
+    } finally {
+      if (load === historyLoad.current) setIsLoadingOlderHistory(false);
+    }
+  }, [userAddress, network, olderHistory]);
 
   // Extract circle events from contract-specific transactions
   const extractCircleEventsFromTransactions = useCallback(async (transactions: any[], userAddress: string) => {
@@ -9273,6 +9272,28 @@ export default function Dashboard() {
                       </div>
                     );
                   })}
+                  {olderHistory.kind === 'more' ? (
+                    <div className="flex flex-col items-center gap-2 pt-2 text-center">
+                      <p role="note" className="text-sm text-slate-500">
+                        {historyOlderNotice(transactionHistory.length, olderHistory.cursor !== null)}
+                      </p>
+                      {olderHistoryError ? (
+                        <p role="alert" className="text-sm text-red-600">{olderHistoryError}</p>
+                      ) : null}
+                      {olderHistory.cursor !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void loadOlderTransactions();
+                          }}
+                          disabled={isLoadingOlderHistory}
+                          className="rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-stone-50 hover:text-slate-950 disabled:cursor-wait disabled:opacity-60"
+                        >
+                          {isLoadingOlderHistory ? HISTORY_LOADING_OLDER : HISTORY_SHOW_OLDER}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               )}
             </div>

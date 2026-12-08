@@ -15,6 +15,7 @@ import {
 } from '@/lib/custody-wallet-discovery';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { HISTORY_LABEL_OTHER_CALL, transactionHistoryLabel } from '@/lib/transaction-history-labels';
 
 const PKG = '0x' + '11'.repeat(32);
 const CIRCLE = '0x' + 'c1'.repeat(32);
@@ -591,14 +592,18 @@ describe('resolveCustodyWalletId — creation transaction tier', () => {
 });
 
 describe('dashboard history labels know the v11 entrypoints', () => {
-  const dashboard = readFileSync(join(process.cwd(), 'src/pages/dashboard.tsx'), 'utf8');
+  // The dashboard's history labels live in transaction-history-labels.ts
+  // (NJA-4877): each v11 entrypoint gets a label of its own, never the
+  // neutral one a call the table does not know gets.
   it.each([
-    "'::create_circle_with_asset'",
-    "'::post_security_deposit'",
-    "'::contribute_round'",
-    "'::refund_asset'",
-    "'::claim_own_refund'",
-  ])('matches %s', (suffix) => {
-    expect(dashboard).toContain(`value.endsWith(${suffix})`);
+    'njangi_circles::create_circle_with_asset',
+    'njangi_circles::post_security_deposit',
+    'njangi_cycle_escrow::contribute_round',
+    'njangi_circles::refund_asset',
+    'njangi_circles::claim_own_refund',
+  ])('matches %s', (call) => {
+    const label = transactionHistoryLabel({ functions: [call], eventTypes: [], direction: 'neutral' });
+    expect(label).not.toBe(HISTORY_LABEL_OTHER_CALL);
+    expect(label).not.toBe('Transaction');
   });
 });
