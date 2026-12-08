@@ -63,6 +63,7 @@ import {
   organizerAwayIntroForOrganizer,
   plainDelegateProblem,
 } from '@/lib/organizer-away-copy';
+import { memberListLabel, memberListText, organizerTagShown } from '@/lib/member-list-label';
 import {
   ZkLoginClient,
   ZkLoginError,
@@ -2315,6 +2316,19 @@ export default function ManageCircle() {
     return `${address.slice(0, 6)}...${address.slice(-6)}`;
   };
 
+  // Names for the member lists: the join-request name with the short address
+  // under it, the organizer named too (member-list-label.ts). Addresses
+  // without a name read stay as the short address.
+  const memberLabel = (address: string) =>
+    memberListLabel(address, {
+      memberNames: memberNameMap,
+      organizerAddress: circle?.admin,
+      viewerAddress: userAddress,
+      viewerName: account?.name,
+      shortenAddress,
+    });
+  const memberText = (address: string) => memberListText(memberLabel(address));
+
   // Format USD value
   const formatUSD = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -3346,7 +3360,7 @@ export default function ManageCircle() {
         <div className="space-y-3">
           <p>
             You are recording that this circle has already been running, and that{' '}
-            {nextRecipient ? shortenAddress(nextRecipient.address) : 'the next member'} is
+            {nextRecipient ? memberText(nextRecipient.address) : 'the next member'} is
             next to collect.
           </p>
           {alreadyCollected.length > 0 && (
@@ -3356,7 +3370,7 @@ export default function ManageCircle() {
               </p>
               <ul className="mt-2 list-disc pl-5">
                 {alreadyCollected.map((member) => (
-                  <li key={member.address}>{shortenAddress(member.address)}</li>
+                  <li key={member.address}>{memberText(member.address)}</li>
                 ))}
               </ul>
               <p className="mt-2">
@@ -4359,7 +4373,8 @@ export default function ManageCircle() {
           </p>
           <div className="rounded-[16px] border border-stone-200 bg-stone-50 p-3 text-sm text-slate-700">
             <p className="font-medium text-slate-900">New delegate</p>
-            <p className="mt-2">{normalizedNextInCommand}</p>
+            <p className="mt-2">{memberLabel(normalizedNextInCommand).primary}</p>
+            <p className="mt-1 break-all font-mono text-xs text-slate-500">{normalizedNextInCommand}</p>
             <p className="mt-2">
               If your away period runs out, they get the first 24 hours to act. After that, any other member can.
             </p>
@@ -4586,7 +4601,7 @@ export default function ManageCircle() {
                 <p className="mt-2 font-medium">Members you can choose:</p>
                 <ul className="mt-1 list-disc pl-5 text-xs">
                   {eligibleRecoveryDelegateMembers.map((member) => (
-                    <li key={member.address}>{shortenAddress(member.address)}</li>
+                    <li key={member.address}>{memberText(member.address)}</li>
                   ))}
                 </ul>
               </>
@@ -4608,7 +4623,7 @@ export default function ManageCircle() {
           <p className="mt-2 font-medium">Members missing security deposit:</p>
           <ul className="mt-1 list-disc pl-5 text-xs">
             {unpaidMembers.map(member => (
-              <li key={member.address}>{shortenAddress(member.address)}</li>
+              <li key={member.address}>{memberText(member.address)}</li>
             ))}
           </ul>
         </div>
@@ -4627,7 +4642,7 @@ export default function ManageCircle() {
               <p className="mt-2 font-medium">Members without position:</p>
               <ul className="mt-1 list-disc pl-5 text-xs">
                 {unpositionedMembers.map(member => (
-                  <li key={member.address}>{shortenAddress(member.address)}</li>
+                  <li key={member.address}>{memberText(member.address)}</li>
                 ))}
               </ul>
             </>
@@ -4662,7 +4677,7 @@ export default function ManageCircle() {
           <p className="mt-2 font-medium">Still to confirm:</p>
           <ul className="mt-1 list-disc pl-5 text-xs">
             {migrationRatification.pending.map((address) => (
-              <li key={address}>{shortenAddress(address)}</li>
+              <li key={address}>{memberText(address)}</li>
             ))}
           </ul>
           <p className="mt-2 text-xs">
@@ -5780,7 +5795,7 @@ export default function ManageCircle() {
                             {autoReleaseUi.delegateStatus === 'valid'
                               ? autoReleaseUi.memberFallbackReady
                                 ? `Your delegate's 24 hours ended ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : 'recently'}, so any other member can stop the circle now.`
-                                : `Your delegate, ${shortenAddress(autoReleaseUi.validDelegate || '')}, goes first: only they can act until ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : '24 hours after your away period runs out'}. Then any other member can.`
+                                : `Your delegate, ${memberText(autoReleaseUi.validDelegate || '')}, goes first: only they can act until ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : '24 hours after your away period runs out'}. Then any other member can.`
                               : autoReleaseUi.delegateStatus === 'invalid'
                                 ? 'Your delegate is no longer a member here, so any other member can act as soon as your away period runs out.'
                                 : delegateCopy.authorityModeHint}
@@ -5824,7 +5839,7 @@ export default function ManageCircle() {
                               <p className={sectionEyebrowClass}>Your delegate</p>
                               <p className="mt-2 text-sm font-semibold text-slate-950">
                                 {autoReleaseUi.configuredDelegate
-                                  ? shortenAddress(autoReleaseUi.configuredDelegate)
+                                  ? memberText(autoReleaseUi.configuredDelegate)
                                   : delegateCopy.delegateValueFallback}
                               </p>
                               <p className="mt-1 text-xs text-slate-500">
@@ -5878,7 +5893,7 @@ export default function ManageCircle() {
                                   )}
                                   {eligibleRecoveryDelegateMembers.map((member) => (
                                     <option key={member.address} value={member.address}>
-                                      {member.address}
+                                      {memberText(member.address)}
                                     </option>
                                   ))}
                                 </select>
@@ -5889,8 +5904,8 @@ export default function ManageCircle() {
                                     ? plainDelegateProblem(recoveryDelegateDraft)
                                     : normalizedRecoveryDelegateDraft
                                       ? recoveryDelegateDraftIsEligibleMember
-                                        ? `Selected: ${normalizedRecoveryDelegateDraft}`
-                                        : `Current delegate: ${normalizedRecoveryDelegateDraft}`
+                                        ? `Selected: ${memberText(normalizedRecoveryDelegateDraft)}`
+                                        : `Current delegate: ${memberText(normalizedRecoveryDelegateDraft)}`
                                       : circle?.isActive
                                         ? 'Required: this circle must always have a delegate.'
                                         : delegateCopy.formHint}
@@ -6211,6 +6226,7 @@ export default function ManageCircle() {
                         currentUserAddress={userAddress || ''}
                         shortenAddress={shortenAddress}
                         memberNames={memberNameMap}
+                        currentUserName={account?.name}
                         onSaveOrder={saveRotationOrder}
                         onCancelEdit={() => setIsEditingRotation(false)}
                       />
@@ -6221,6 +6237,8 @@ export default function ManageCircle() {
                       {members.map((member) => {
                         const contributionState = getMemberContributionState(member);
                         const memberManagementAction = getMemberManagementAction(member);
+                        const label = memberLabel(member.address);
+                        const isOrganizerRow = member.address === circle?.admin;
 
                         return (
                           <div
@@ -6230,15 +6248,18 @@ export default function ManageCircle() {
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <p className="font-mono text-sm font-medium text-slate-950">
-                                    {shortenAddress(member.address)}
+                                  <p className={`${label.secondary ? 'break-words' : 'font-mono'} text-sm font-medium text-slate-950`}>
+                                    {label.primary}
                                   </p>
-                                  {member.address === circle?.admin && (
+                                  {organizerTagShown(isOrganizerRow, label) && (
                                     <span className="inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700">
-                                      Admin
+                                      Organizer
                                     </span>
                                   )}
                                 </div>
+                                {label.secondary && (
+                                  <p className="mt-0.5 font-mono text-xs text-slate-500">{label.secondary}</p>
+                                )}
                                 <p className="mt-1 text-xs text-slate-500">
                                   Joined {member.joinDate ? formatDate(member.joinDate) : 'Unknown'}
                                 </p>
@@ -6341,17 +6362,22 @@ export default function ManageCircle() {
                                                              contributionStatus.activeMembersInRotation[contributionStatus.currentPosition] === member.address &&
                                                              contributionStatus.currentCycle > 0;
                                 const memberManagementAction = getMemberManagementAction(member);
+                                const label = memberLabel(member.address);
+                                const isOrganizerRow = member.address === circle?.admin;
 
                                 return (
                                   <tr key={member.address} className="transition-colors hover:bg-stone-50/70">
                                     <td className="whitespace-nowrap py-3 pl-4 pr-3 text-xs font-medium text-slate-900 sm:pl-6 sm:text-sm">
                                       <span className="flex flex-col">
                                         <span className="flex flex-col sm:flex-row sm:items-center">
-                                          <span className="font-mono text-xs truncate max-w-[100px] sm:max-w-none">{shortenAddress(member.address)}</span>
-                                          {member.address === circle?.admin && (
-                                            <span className="ml-0 mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 sm:ml-2 sm:mt-0">Admin</span>
+                                          <span className={label.secondary ? 'whitespace-normal break-words' : 'font-mono text-xs truncate max-w-[100px] sm:max-w-none'}>{label.primary}</span>
+                                          {organizerTagShown(isOrganizerRow, label) && (
+                                            <span className="ml-0 mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 sm:ml-2 sm:mt-0">Organizer</span>
                                           )}
                                         </span>
+                                        {label.secondary && (
+                                          <span className="mt-0.5 font-mono text-[11px] font-normal text-slate-500">{label.secondary}</span>
+                                        )}
                                         {member.memberObjectId && (
                                           <button
                                             type="button"
@@ -7160,9 +7186,12 @@ export default function ManageCircle() {
                 <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      {selectedMobileMember.address === circle?.admin && (
+                      {organizerTagShown(
+                        selectedMobileMember.address === circle?.admin,
+                        memberLabel(selectedMobileMember.address),
+                      ) && (
                         <span className="inline-flex rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-700">
-                          Admin
+                          Organizer
                         </span>
                       )}
                       <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
@@ -7175,8 +7204,8 @@ export default function ManageCircle() {
                         {selectedMobileMember.status.charAt(0).toUpperCase() + selectedMobileMember.status.slice(1)}
                       </span>
                     </div>
-                    <Dialog.Title className="mt-3 font-mono text-base font-semibold tracking-tight text-slate-950">
-                      {shortenAddress(selectedMobileMember.address)}
+                    <Dialog.Title className={`mt-3 ${memberLabel(selectedMobileMember.address).secondary ? 'break-words' : 'font-mono'} text-base font-semibold tracking-tight text-slate-950`}>
+                      {memberLabel(selectedMobileMember.address).primary}
                     </Dialog.Title>
                     <Dialog.Description className="mt-2 text-sm text-slate-500">
                       Member details, contribution state, and available admin action.
