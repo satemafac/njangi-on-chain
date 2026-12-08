@@ -66,6 +66,21 @@ describe('manage page: Start circle wording', () => {
     expect(handler).not.toMatch(/errorDetail\.code === 22/);
   });
 
+  it("the round panel's hint on the manage page names the Start circle button", () => {
+    // Only the manage page passes showAdminOpenButton, so this hint sits in
+    // the round controls, under the box that lists what the circle still needs.
+    const PANEL = 'src/components/CycleEscrowPanel.tsx';
+    const panel = read(PANEL);
+    const hint = panel.slice(panel.indexOf('Start the circle first'));
+    expect(hint.slice(0, hint.indexOf('</p>'))).toMatch(
+      /<span className="font-semibold">Start circle<\/span> in\s+the Circle Management section below/,
+    );
+    const panelText = extractUserFacingText(PANEL, panel)
+      .map((segment) => segment.text)
+      .filter((text) => /\s/.test(text.trim()) && !text.includes('::'));
+    expect(panelText.filter((text) => /\bactivat\w*/i.test(text))).toEqual([]);
+  });
+
   it('the delegate picker hint says before you start', () => {
     const copy = getRecoveryDelegateCardCopy({
       circleIsActive: false,
