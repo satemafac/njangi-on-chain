@@ -90,7 +90,7 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { isNetworkSwitchEnabled } from '@/config/feature-flags';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLiveCircleLifecycle } from '@/hooks/useLiveCircleLifecycle';
-import { circleListStatus, type CircleListStatusTone } from '@/lib/circle-list-status';
+import { listedCircleStatus, type ListedCircleStatusTone } from '@/lib/circle-list-status';
 import {
   getCurrentNetwork,
   getCurrentNetworkConfig, 
@@ -542,9 +542,9 @@ const retryApiCall = async (
   throw lastError || new Error(`${operationName} failed after ${maxRetries} attempts`);
 };
 
-// Badge colours for circleListStatus's tones (here, not in src/lib, which
+// Badge colours for listedCircleStatus's tones (here, not in src/lib, which
 // Tailwind does not scan).
-const CIRCLE_LIST_STATUS_CLASS: Record<CircleListStatusTone, string> = {
+const LISTED_CIRCLE_STATUS_CLASS: Record<ListedCircleStatusTone, string> = {
   active: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   inactive: 'border-amber-200 bg-amber-50 text-amber-700',
   unknown: 'border-stone-200 bg-stone-100 text-slate-600',
@@ -6332,10 +6332,10 @@ export default function Dashboard() {
               </span>
               <span
                 className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${
-                  CIRCLE_LIST_STATUS_CLASS[circleListStatus(circle, liveLifecycle[circle.id]).tone]
+                  LISTED_CIRCLE_STATUS_CLASS[listedCircleStatus(circle, liveLifecycle[circle.id]).tone]
                 }`}
               >
-                {circleListStatus(circle, liveLifecycle[circle.id]).label}
+                {listedCircleStatus(circle, liveLifecycle[circle.id]).label}
               </span>
             </div>
             <h3 className="mt-4 truncate text-xl font-semibold tracking-tight text-slate-950">
@@ -6529,10 +6529,10 @@ export default function Dashboard() {
               </span>
               <span
                 className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                  CIRCLE_LIST_STATUS_CLASS[circleListStatus(circle, liveLifecycle[circle.id]).tone]
+                  LISTED_CIRCLE_STATUS_CLASS[listedCircleStatus(circle, liveLifecycle[circle.id]).tone]
                 }`}
               >
-                {circleListStatus(circle, liveLifecycle[circle.id]).label}
+                {listedCircleStatus(circle, liveLifecycle[circle.id]).label}
               </span>
             </div>
 
@@ -6716,7 +6716,7 @@ export default function Dashboard() {
                     <option value="">Choose a circle</option>
                     {sortedCircles.map((circle) => (
                       <option key={circle.id} value={circle.id}>
-                        {`${circle.name} • ${circleListStatus(circle, liveLifecycle[circle.id]).label}`}
+                        {`${circle.name} • ${listedCircleStatus(circle, liveLifecycle[circle.id]).label}`}
                       </option>
                     ))}
                   </select>
@@ -8181,12 +8181,12 @@ export default function Dashboard() {
                       </span>
                       <span
                         className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${
-                          CIRCLE_LIST_STATUS_CLASS[
-                            circleListStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).tone
+                          LISTED_CIRCLE_STATUS_CLASS[
+                            listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).tone
                           ]
                         }`}
                       >
-                        {circleListStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}
+                        {listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}
                       </span>
                     </div>
 

@@ -5,7 +5,8 @@
 // circle's Active/Inactive can be minutes old. This reads every listed
 // circle's object in one batched read, in an effect (never before the first
 // paint), and lays is_active / paused_after_cycle / current_cycle over the
-// list. Nothing changes when the reading matches.
+// list. Nothing changes when the reading matches. Circles whose read failed
+// are read once more a few seconds later (readLifecyclesWithOneRetry).
 //
 // It returns where each listed circle's read stands ('loading', 'read' or
 // 'unknown'), so a circle whose read failed shows "Status unknown" instead of
@@ -18,7 +19,7 @@ import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { getReadingSuiClient } from '@/lib/reading-sui-client';
 import {
   applyLifecycleReadings,
-  readCircleLifecycles,
+  readLifecyclesWithOneRetry,
   type CircleLifecycleRecord,
   type LiveLifecycleState,
 } from '@/lib/circle-list-status';
@@ -43,15 +44,14 @@ export function useLiveCircleLifecycle<T extends CircleLifecycleRecord>(
   useEffect(() => {
     const ids = idsKey ? idsKey.split(',') : [];
     if (ids.length === 0) return;
-    let cancelled = false;
-    void readCircleLifecycles(ids, getReadingSuiClient(network)).then((readings) => {
-      if (cancelled) return;
+    // Cancels the read and its retry on unmount and whenever the list changes.
+    return readLifecyclesWithOneRetry(ids, getReadingSuiClient(network), (readIds, readings) => {
       setCircles((current) => applyLifecycleReadings(current, readings));
       setOutcomes((current) => {
         const base = current.network === network ? current.byId : {};
         let changed = current.network !== network;
         const byId = { ...base };
-        for (const id of ids) {
+        for (const id of readIds) {
           const outcome: ReadOutcome = readings[id] ? 'read' : 'unknown';
           if (byId[id] !== outcome) changed = true;
           byId[id] = outcome;
@@ -59,9 +59,6 @@ export function useLiveCircleLifecycle<T extends CircleLifecycleRecord>(
         return changed ? { network, byId } : current;
       });
     });
-    return () => {
-      cancelled = true;
-    };
     // listedKey: read again when the list's lifecycle values change.
   }, [idsKey, listedKey, network, setCircles]);
 

@@ -10,9 +10,11 @@
  */
 import {
   applyLifecycleReadings,
-  circleListStatus,
+  LIFECYCLE_RETRY_AFTER_MS,
+  listedCircleStatus,
   lifecycleFromFields,
   readCircleLifecycles,
+  readLifecyclesWithOneRetry,
   type CircleLifecycleRecord,
 } from '@/lib/circle-list-status';
 
@@ -24,20 +26,20 @@ function objectWith(fields: Record<string, unknown>) {
   return { data: { objectId: 'x', content: { dataType: 'moveObject', type: 'pkg::njangi_circles::Circle', fields } } };
 }
 
-describe('circleListStatus', () => {
+describe('listedCircleStatus', () => {
   it('labels the record as every list spot shows it', () => {
-    expect(circleListStatus({ isActive: true }, 'read')).toEqual({ label: 'Active', tone: 'active' });
-    expect(circleListStatus({ isActive: false }, 'read')).toEqual({ label: 'Inactive', tone: 'inactive' });
+    expect(listedCircleStatus({ isActive: true }, 'read')).toEqual({ label: 'Active', tone: 'active' });
+    expect(listedCircleStatus({ isActive: false }, 'read')).toEqual({ label: 'Inactive', tone: 'inactive' });
   });
 
   it('says "Status unknown" when the fresh read failed, whatever the saved record says', () => {
-    expect(circleListStatus({ isActive: true }, 'unknown')).toEqual({ label: 'Status unknown', tone: 'unknown' });
-    expect(circleListStatus({ isActive: false }, 'unknown')).toEqual({ label: 'Status unknown', tone: 'unknown' });
+    expect(listedCircleStatus({ isActive: true }, 'unknown')).toEqual({ label: 'Status unknown', tone: 'unknown' });
+    expect(listedCircleStatus({ isActive: false }, 'unknown')).toEqual({ label: 'Status unknown', tone: 'unknown' });
   });
 
   it('shows the list as last read while the fresh read is still out', () => {
-    expect(circleListStatus({ isActive: true }, 'loading')).toEqual({ label: 'Active', tone: 'active' });
-    expect(circleListStatus({ isActive: false })).toEqual({ label: 'Inactive', tone: 'inactive' });
+    expect(listedCircleStatus({ isActive: true }, 'loading')).toEqual({ label: 'Active', tone: 'active' });
+    expect(listedCircleStatus({ isActive: false })).toEqual({ label: 'Inactive', tone: 'inactive' });
   });
 });
 
@@ -123,7 +125,7 @@ describe('applyLifecycleReadings', () => {
 
     expect(next).not.toBe(circles);
     expect(next[0]).toEqual({ ...savedInactive, isActive: true });
-    expect(circleListStatus(next[0]).label).toBe('Active');
+    expect(listedCircleStatus(next[0]).label).toBe('Active');
     expect(next[1]).toBe(savedActive);
   });
 
@@ -142,7 +144,7 @@ describe('applyLifecycleReadings', () => {
     expect(applyLifecycleReadings(circles, { [CIRCLE_B]: null })).toBe(circles);
     expect(applyLifecycleReadings(circles, {})).toBe(circles);
     // What the spots show for it comes from the failed read, not the record.
-    expect(circleListStatus(circles[0], 'unknown').label).toBe('Status unknown');
+    expect(listedCircleStatus(circles[0], 'unknown').label).toBe('Status unknown');
   });
 
   it('updates a lap pause and the lap count as read', () => {
@@ -150,5 +152,99 @@ describe('applyLifecycleReadings', () => {
       [CIRCLE_B]: { isActive: true, isPausedAfterCycle: true, currentCycle: 3 },
     });
     expect(next[0]).toEqual({ ...savedActive, isPausedAfterCycle: true, currentCycle: 3 });
+  });
+});
+
+describe('readLifecyclesWithOneRetry', () => {
+  const ACTIVE = objectWith({ is_active: true, paused_after_cycle: false, current_cycle: '1' });
+  const READ = { isActive: true, isPausedAfterCycle: false, currentCycle: 1 };
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  /** A client whose reads of each id answer in turn from `script` (an Error throws). */
+  function scriptedClient(script: Record<string, unknown[]>) {
+    const getObject = jest.fn(async ({ id }: { id: string }) => {
+      const next = script[id]?.shift();
+      if (next instanceof Error || next === undefined) throw next ?? new Error('no answer scripted');
+      return next;
+    });
+    return { client: { getObject: getObject as never }, getObject };
+  }
+
+  it('makes no second read when the first one reads every circle', async () => {
+    const { client, getObject } = scriptedClient({ [CIRCLE_A]: [ACTIVE], [CIRCLE_B]: [ACTIVE] });
+    const onReadings = jest.fn();
+
+    readLifecyclesWithOneRetry([CIRCLE_A, CIRCLE_B], client, onReadings);
+    await jest.advanceTimersByTimeAsync(LIFECYCLE_RETRY_AFTER_MS * 4);
+
+    expect(onReadings).toHaveBeenCalledTimes(1);
+    expect(onReadings).toHaveBeenCalledWith([CIRCLE_A, CIRCLE_B], { [CIRCLE_A]: READ, [CIRCLE_B]: READ });
+    expect(getObject).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the failed circles once more after the delay, and only those', async () => {
+    // The whole first batch fails (a rate limit), then the retry reads.
+    const rateLimited = new Error('GraphQL 429');
+    const { client, getObject } = scriptedClient({
+      [CIRCLE_A]: [rateLimited, ACTIVE],
+      [CIRCLE_B]: [ACTIVE],
+      [CIRCLE_C]: [rateLimited, ACTIVE],
+    });
+    const onReadings = jest.fn();
+
+    readLifecyclesWithOneRetry([CIRCLE_A, CIRCLE_B, CIRCLE_C], client, onReadings);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(onReadings).toHaveBeenLastCalledWith([CIRCLE_A, CIRCLE_B, CIRCLE_C], {
+      [CIRCLE_A]: null,
+      [CIRCLE_B]: READ,
+      [CIRCLE_C]: null,
+    });
+
+    await jest.advanceTimersByTimeAsync(LIFECYCLE_RETRY_AFTER_MS - 1);
+    expect(getObject).toHaveBeenCalledTimes(3);
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(getObject).toHaveBeenCalledTimes(5);
+    expect(onReadings).toHaveBeenCalledTimes(2);
+    expect(onReadings).toHaveBeenLastCalledWith([CIRCLE_A, CIRCLE_C], { [CIRCLE_A]: READ, [CIRCLE_C]: READ });
+  });
+
+  it('retries once only: a circle that fails again stays unknown, with no further reads', async () => {
+    const down = new Error('every endpoint down');
+    const { client, getObject } = scriptedClient({ [CIRCLE_A]: [down, down, ACTIVE] });
+    const onReadings = jest.fn();
+
+    readLifecyclesWithOneRetry([CIRCLE_A], client, onReadings);
+    await jest.advanceTimersByTimeAsync(LIFECYCLE_RETRY_AFTER_MS * 10);
+
+    expect(getObject).toHaveBeenCalledTimes(2);
+    expect(onReadings).toHaveBeenCalledTimes(2);
+    expect(onReadings).toHaveBeenLastCalledWith([CIRCLE_A], { [CIRCLE_A]: null });
+  });
+
+  it('stop() before the retry cancels it: no read, no delivery', async () => {
+    const { client, getObject } = scriptedClient({ [CIRCLE_A]: [new Error('GraphQL 429'), ACTIVE] });
+    const onReadings = jest.fn();
+
+    const stop = readLifecyclesWithOneRetry([CIRCLE_A], client, onReadings);
+    await jest.advanceTimersByTimeAsync(0);
+    stop();
+    await jest.advanceTimersByTimeAsync(LIFECYCLE_RETRY_AFTER_MS * 4);
+
+    expect(getObject).toHaveBeenCalledTimes(1);
+    expect(onReadings).toHaveBeenCalledTimes(1);
+  });
+
+  it('stop() before the first read lands delivers nothing', async () => {
+    const { client } = scriptedClient({ [CIRCLE_A]: [ACTIVE] });
+    const onReadings = jest.fn();
+
+    const stop = readLifecyclesWithOneRetry([CIRCLE_A], client, onReadings);
+    stop();
+    await jest.advanceTimersByTimeAsync(LIFECYCLE_RETRY_AFTER_MS * 4);
+
+    expect(onReadings).not.toHaveBeenCalled();
   });
 });

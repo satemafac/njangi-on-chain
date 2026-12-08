@@ -17,16 +17,22 @@ function stripComments(source: string): string {
 const dashboard = stripComments(readFileSync(join(process.cwd(), 'src/pages/dashboard.tsx'), 'utf8'));
 
 describe('dashboard circle status: one label, one state', () => {
-  it('labels the jump list, card, phone row and phone sheet with circleListStatus and the fresh read', () => {
-    expect(dashboard).toContain('{`${circle.name} • ${circleListStatus(circle, liveLifecycle[circle.id]).label}`}');
+  it('labels the jump list, card, phone row and phone sheet with listedCircleStatus and the fresh read', () => {
+    expect(dashboard).toContain('{`${circle.name} • ${listedCircleStatus(circle, liveLifecycle[circle.id]).label}`}');
     // The card's badge and the phone row's badge (the jump option's `${...}` is not one of these).
     expect(
-      dashboard.match(/(?<!\$)\{circleListStatus\(circle, liveLifecycle\[circle\.id\]\)\.label\}/g) ?? [],
+      dashboard.match(/(?<!\$)\{listedCircleStatus\(circle, liveLifecycle\[circle\.id\]\)\.label\}/g) ?? [],
     ).toHaveLength(2);
     expect(dashboard).toContain(
-      '{circleListStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}',
+      '{listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}',
     );
-    expect(dashboard.match(/CIRCLE_LIST_STATUS_CLASS\[/g) ?? []).toHaveLength(3);
+    expect(dashboard.match(/LISTED_CIRCLE_STATUS_CLASS\[/g) ?? []).toHaveLength(3);
+  });
+
+  it('declares nothing on the page that would shadow the imported helper', () => {
+    // A component-scope const of the same name would make every call above
+    // a call on that value: merges cleanly as text, fails to compile.
+    expect(dashboard).not.toMatch(/\b(?:const|let|var|function)\s+listedCircleStatus\b/);
   });
 
   it('keeps no status label of its own anywhere on the page', () => {
@@ -37,6 +43,14 @@ describe('dashboard circle status: one label, one state', () => {
   it('reads the listed circles\' lifecycle again after paint, into the list itself', () => {
     expect(dashboard).toContain("import { useLiveCircleLifecycle } from '@/hooks/useLiveCircleLifecycle';");
     expect(dashboard).toContain('const liveLifecycle = useLiveCircleLifecycle(circles, setCircles, network);');
+  });
+
+  it('reads through the helper that retries failed reads once, cancelled with the effect', () => {
+    const hook = stripComments(
+      readFileSync(join(process.cwd(), 'src/hooks/useLiveCircleLifecycle.ts'), 'utf8'),
+    );
+    expect(hook).toMatch(/return readLifecyclesWithOneRetry\(ids, getReadingSuiClient\(network\),/);
+    expect(hook).not.toMatch(/readCircleLifecycles\(/);
   });
 
   it('feeds "Next payout" from the same reading: no round read and no status for a failed one', () => {

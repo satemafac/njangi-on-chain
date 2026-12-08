@@ -12,7 +12,7 @@
 // laid over the record (applyLifecycleReadings). A circle whose object could
 // not be read is "Status unknown": the saved value is not shown as if it
 // were current, and the failed read never turns into "Inactive".
-// circleListStatus is the one label every list spot shows.
+// listedCircleStatus is the one label every list spot shows.
 
 import type { SuiClient } from '@mysten/sui/client';
 
@@ -37,11 +37,11 @@ export interface CircleLifecycleRecord {
  */
 export type LiveLifecycleState = 'loading' | 'read' | 'unknown';
 
-export type CircleListStatusTone = 'active' | 'inactive' | 'unknown';
+export type ListedCircleStatusTone = 'active' | 'inactive' | 'unknown';
 
-export interface CircleListStatus {
+export interface ListedCircleStatus {
   label: 'Active' | 'Inactive' | 'Status unknown';
-  tone: CircleListStatusTone;
+  tone: ListedCircleStatusTone;
 }
 
 /**
@@ -49,10 +49,10 @@ export interface CircleListStatus {
  * fresh read of it failed. While that read is still out the record's own
  * status shows (the list as last read), and is corrected when the read lands.
  */
-export function circleListStatus(
+export function listedCircleStatus(
   circle: { isActive: boolean },
   live?: LiveLifecycleState,
-): CircleListStatus {
+): ListedCircleStatus {
   if (live === 'unknown') return { label: 'Status unknown', tone: 'unknown' };
   return circle.isActive ? { label: 'Active', tone: 'active' } : { label: 'Inactive', tone: 'inactive' };
 }
@@ -119,6 +119,48 @@ export async function readCircleLifecycles(
     out[ids[index]] = content && content.dataType === 'moveObject' ? lifecycleFromFields(content.fields) : null;
   });
   return out;
+}
+
+/** How long a failed read waits before its one retry. */
+export const LIFECYCLE_RETRY_AFTER_MS = 2_500;
+
+/**
+ * readCircleLifecycles, then ONE retry of the circles whose read failed.
+ * A batch can fail whole (a rate limit, a dropped connection), and nothing
+ * else would read those circles again until the list changed, so every badge
+ * would stay "Status unknown" for the visit. onReadings is called with the
+ * first read's ids and readings, then, if any failed, once more after
+ * retryAfterMs with just those ids. A read that fails again stays failed:
+ * there is no second retry. The returned stop() cancels anything not yet
+ * delivered, the retry included.
+ */
+export function readLifecyclesWithOneRetry(
+  circleIds: readonly string[],
+  client: ObjectReader,
+  onReadings: (ids: string[], readings: Record<string, CircleLifecycleReading | null>) => void,
+  retryAfterMs: number = LIFECYCLE_RETRY_AFTER_MS,
+): () => void {
+  const ids = Array.from(new Set(circleIds));
+  let stopped = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  void readCircleLifecycles(ids, client).then((readings) => {
+    if (stopped) return;
+    onReadings(ids, readings);
+    const failed = ids.filter((id) => !readings[id]);
+    if (failed.length === 0) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void readCircleLifecycles(failed, client).then((retried) => {
+        if (!stopped) onReadings(failed, retried);
+      });
+    }, retryAfterMs);
+  });
+
+  return () => {
+    stopped = true;
+    if (retryTimer !== null) clearTimeout(retryTimer);
+  };
 }
 
 /**
