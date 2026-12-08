@@ -829,6 +829,9 @@ export function CycleEscrowPanel({
       stableDecimals: open.stableDecimals,
       releaseEscrowId,
       releaseCoinType: releaseCoinType ?? undefined,
+      // Only the organizer reaches this open (the button renders for
+      // isAdmin && showAdminOpenButton), so it restarts their away period.
+      restartAwayPeriod: isAdmin,
     });
     const submitting = beginOpenRound(priorEscrowId);
     updateOpenLock(submitting);
@@ -873,6 +876,7 @@ export function CycleEscrowPanel({
     isReady,
     loadError,
     userAddress,
+    isAdmin,
     network,
     circleId,
     openCoin.coinType,
