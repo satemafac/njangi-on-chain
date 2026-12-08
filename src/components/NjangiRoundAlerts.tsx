@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Coins, Hourglass, UserPlus } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -22,6 +22,8 @@ import {
   type CircleJoinRequestPrompt,
 } from '@/lib/pending-join-requests';
 import type { CircleMemberDepositPrompt } from '@/lib/member-deposit-prompt';
+import { COLLECT_ANCHOR, circleIdSetKey } from '@/lib/circle-primary-action';
+import { roundAlertsHeadingKey } from '@/lib/round-alerts-heading';
 
 export interface CircleForAlerts {
   id: string;
@@ -46,6 +48,14 @@ interface NjangiRoundAlertsProps {
    * has no entry here: it is never shown as unpaid or as zero.
    */
   depositPrompts?: CircleMemberDepositPrompt[];
+  /**
+   * The circles where it is this member's turn to collect: the pot is full,
+   * they are its recipient, and the payout can still be collected. Called
+   * after each scan, and only when that set changes, so the page can turn
+   * the circle's "Contribute" button into "Collect". A circle whose scan
+   * failed is never in it.
+   */
+  onYourTurnChange?: (circleIds: string[]) => void;
 }
 
 interface MemberAlert {
@@ -72,7 +82,7 @@ type ActionableAlert = MemberAlert | AdminOpenRoundAlert;
  * the circle's contribute page where the CycleEscrowPanel handles the
  * actual signing flow.
  */
-export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [] }: NjangiRoundAlertsProps) {
+export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [], onYourTurnChange }: NjangiRoundAlertsProps) {
   const { t } = useTranslation();
   const [alerts, setAlerts] = useState<ActionableAlert[]>([]);
   const [loading, setLoading] = useState(false);
@@ -81,9 +91,22 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
   // "it's your turn to collect", so the member saw nothing due.
   const [unreadable, setUnreadable] = useState(0);
 
+  // Tell the page whose turn it is only when that changes: the page keeps
+  // it in state, and a report on every scan would re-render it each time.
+  const onYourTurnChangeRef = useRef(onYourTurnChange);
+  onYourTurnChangeRef.current = onYourTurnChange;
+  const reportedYourTurn = useRef<string | null>(null);
+  const reportYourTurn = useCallback((circleIds: string[]) => {
+    const key = circleIdSetKey(circleIds);
+    if (reportedYourTurn.current === key) return;
+    reportedYourTurn.current = key;
+    onYourTurnChangeRef.current?.(key ? key.split(',') : []);
+  }, []);
+
   useEffect(() => {
     if (!userAddress || circles.length === 0) {
       setAlerts([]);
+      reportYourTurn([]);
       return;
     }
     let cancelled = false;
@@ -206,12 +229,13 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
         setAlerts(collected);
         setUnreadable(failed);
         setLoading(false);
+        reportYourTurn(collected.filter((a) => a.kind === 'your-turn').map((a) => a.circleId));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [circles, userAddress, network, t]);
+  }, [circles, userAddress, network, t, reportYourTurn]);
 
   const grouped = useMemo(() => {
     return {
@@ -238,7 +262,14 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
   return (
     <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 sm:p-5">
       <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-800">
-        {t('escrow.sectionTitle')}
+        {t(
+          roundAlertsHeadingKey({
+            roundAlerts: alerts.length,
+            unreadableRounds: unreadable,
+            depositPrompts: depositPrompts.length,
+            joinRequestPrompts: joinRequestPrompts.length,
+          }),
+        )}
       </h2>
       <div className="mt-3 grid gap-3">
         {unreadable > 0 ? (
@@ -252,7 +283,7 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
         {grouped.yourTurn.map((a) => (
           <Link
             key={`turn-${a.circleId}`}
-            href={`/circle/${a.circleId}/contribute`}
+            href={`/circle/${a.circleId}/contribute#${COLLECT_ANCHOR}`}
             className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-white p-3 shadow-sm transition hover:border-emerald-400"
           >
             <div className="flex items-start gap-3">

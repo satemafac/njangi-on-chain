@@ -11,7 +11,7 @@ import { priceService } from '../services/price-service';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard as copyTextToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { debugLog } from '@/lib/debug-log';
-import { Eye, EyeOff, Settings, Trash2, CreditCard, RefreshCw, Users, X, Copy, Link, AlertCircle, Send, Shield, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
+import { Eye, EyeOff, Settings, Trash2, CreditCard, Coins, RefreshCw, Users, X, Copy, Link, AlertCircle, Send, Shield, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
 import RampPicker from '@/components/RampPicker';
 import ReceiveFundsModal from '@/components/ReceiveFundsModal';
 import CashOutGuide from '@/components/CashOutGuide';
@@ -70,6 +70,7 @@ import type { CircleCoinTerms } from '@/lib/circle-coin-terms';
 import { nextPayoutView } from '@/lib/next-payout';
 import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
 import { useCurrentRounds } from '@/hooks/useCurrentRounds';
+import { circleIdSetKey, circlePrimaryAction } from '@/lib/circle-primary-action';
 import { useIdKeyedReadings } from '@/hooks/useIdKeyedReadings';
 import {
   circleAmountView,
@@ -5978,34 +5979,30 @@ export default function Dashboard() {
     });
   }, []);
 
-  const getCirclePrimaryActionLabel = useCallback((circle: Circle) => {
-    if (circle.isActive) {
-      return 'Contribute';
-    }
-
-    if (circle.isAdmin) {
-      return 'Manage';
-    }
-
-    return 'Open';
+  // The circles where it is this member's turn to collect, as the round
+  // strip (NjangiRoundAlerts) last read them. Their cards say "Collect"
+  // instead of "Contribute" (circle-primary-action.ts).
+  const [yourTurnKey, setYourTurnKey] = useState('');
+  const handleYourTurnChange = useCallback((circleIds: string[]) => {
+    setYourTurnKey(circleIdSetKey(circleIds));
   }, []);
+  const primaryActionFor = useCallback(
+    (circle: Circle) =>
+      circlePrimaryAction(circle, {
+        yourTurnToCollect: yourTurnKey !== '' && yourTurnKey.split(',').includes(circle.id),
+      }),
+    [yourTurnKey],
+  );
+
+  const getCirclePrimaryActionLabel = useCallback(
+    (circle: Circle) => primaryActionFor(circle).label,
+    [primaryActionFor],
+  );
 
   const handleCirclePrimaryAction = useCallback((circle: Circle) => {
-    if (circle.isActive) {
-      setSelectedMobileCircle(null);
-      router.push(`/circle/${circle.id}/contribute`);
-      return;
-    }
-
-    if (circle.isAdmin) {
-      setSelectedMobileCircle(null);
-      router.push(`/circle/${circle.id}/manage`);
-      return;
-    }
-
     setSelectedMobileCircle(null);
-    router.push(`/circle/${circle.id}`);
-  }, [router]);
+    router.push(primaryActionFor(circle).href);
+  }, [router, primaryActionFor]);
 
   // Pending join requests for the circles this user organizes, read with the
   // manage page's reader (pending-join-requests.ts). A queue that could not be
@@ -6459,14 +6456,25 @@ export default function Dashboard() {
               Manage
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => router.push(`/circle/${circle.id}/contribute`)}
-            className={`${circlePrimaryActionClass} w-full sm:w-auto`}
-          >
-            <CreditCard className="mr-2 h-4 w-4" />
-            Contribute
-          </button>
+          {primaryActionFor(circle).kind === 'collect' ? (
+            <button
+              type="button"
+              onClick={() => router.push(primaryActionFor(circle).href)}
+              className={`${circlePrimaryActionClass} w-full sm:w-auto`}
+            >
+              <Coins className="mr-2 h-4 w-4" />
+              Collect
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => router.push(`/circle/${circle.id}/contribute`)}
+              className={`${circlePrimaryActionClass} w-full sm:w-auto`}
+            >
+              <CreditCard className="mr-2 h-4 w-4" />
+              Contribute
+            </button>
+          )}
           {circle.isAdmin && deleteableCircles.has(circle.id) && (
             <button
               type="button"
@@ -6866,6 +6874,7 @@ export default function Dashboard() {
               network={network as NetworkType}
               joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
               depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
+              onYourTurnChange={handleYourTurnChange}
             />
           ) : null}
           {sentJoinRequests.waiting.length > 0 ? (
@@ -7601,17 +7610,27 @@ export default function Dashboard() {
           </div>
 
           {circlesMissingReceipts.length > 0 && (
+            // Circles made before the contract kept a membership receipt for
+            // each member are found only by an event lookup that can fail.
+            // The button mints the member's own receipts (claim_membership):
+            // one transaction, signed by the member and paid from their own
+            // gas (it is not sponsored). Plain words: what it fixes, what
+            // pressing it does, what it costs, and what it leaves alone.
             <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-5">
               <h3 className="text-base font-semibold text-amber-900">
-                Make {circlesMissingReceipts.length === 1 ? 'a circle' : 'these circles'} load reliably
+                {circlesMissingReceipts.length === 1
+                  ? 'One of your circles may not always show here'
+                  : `${circlesMissingReceipts.length} of your circles may not always show here`}
               </h3>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-800">
-                {circlesMissingReceipts.length === 1 ? 'One of your circles was' : `${circlesMissingReceipts.length} of your circles were`}{' '}
-                created before we started issuing membership receipts, so finding
-                {circlesMissingReceipts.length === 1 ? ' it' : ' them'} depends on a
-                network history lookup that is not always available. Claiming your
-                receipt fixes that permanently — it is a one-off, and you can only
-                ever claim your own.
+                {circlesMissingReceipts.length === 1
+                  ? 'It was made before the app kept a membership record for each member, so finding it depends on a network lookup that sometimes fails. Save your record once and it will always show.'
+                  : 'They were made before the app kept a membership record for each member, so finding them depends on a network lookup that sometimes fails. Save your records once and they will always show.'}
+              </p>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-800">
+                Saving signs one transaction from your account and costs a small network
+                fee from your wallet. It only adds your own membership record; it does not
+                touch any circle&apos;s money.
               </p>
               <button
                 type="button"
@@ -7620,7 +7639,7 @@ export default function Dashboard() {
                   if (!account) return;
                   setIsRestoringCircles(true);
                   const toastId = 'restore-circles';
-                  toast.loading('Claiming your membership receipts...', { id: toastId });
+                  toast.loading('Saving your membership record...', { id: toastId });
                   try {
                     const { claimed } = await new ZkLoginClient().claimMembership(
                       account,
@@ -7628,13 +7647,15 @@ export default function Dashboard() {
                     );
                     setCirclesMissingReceipts([]);
                     toast.success(
-                      `Restored ${claimed} circle${claimed === 1 ? '' : 's'}. They'll load reliably from now on.`,
+                      claimed === 1
+                        ? 'Saved. That circle will show here every time now.'
+                        : `Saved. Those ${claimed} circles will show here every time now.`,
                       { id: toastId },
                     );
                     await fetchUserCircles();
                   } catch (err) {
                     toast.error(
-                      err instanceof Error ? err.message : 'Could not claim receipts.',
+                      err instanceof Error ? err.message : 'Could not save your membership record.',
                       { id: toastId },
                     );
                   } finally {
@@ -7643,7 +7664,11 @@ export default function Dashboard() {
                 }}
                 className={`${secondaryActionClass} mt-4`}
               >
-                {isRestoringCircles ? 'Claiming...' : 'Claim membership receipts'}
+                {isRestoringCircles
+                  ? 'Saving...'
+                  : circlesMissingReceipts.length === 1
+                    ? 'Save my membership record'
+                    : 'Save my membership records'}
               </button>
             </div>
           )}
@@ -8298,7 +8323,9 @@ export default function Dashboard() {
                       onClick={() => handleCirclePrimaryAction(selectedMobileCircle)}
                       className={primaryActionClass}
                     >
-                      {selectedMobileCircle.isActive ? (
+                      {primaryActionFor(selectedMobileCircle).kind === 'collect' ? (
+                        <Coins className="mr-2 h-4 w-4" />
+                      ) : selectedMobileCircle.isActive ? (
                         <CreditCard className="mr-2 h-4 w-4" />
                       ) : selectedMobileCircle.isAdmin ? (
                         <Settings className="mr-2 h-4 w-4" />

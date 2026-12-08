@@ -94,6 +94,13 @@ import {
   loadWhatsAppLinkNotice,
   type WhatsAppLinkNotice,
 } from '@/lib/whatsapp-link-notice';
+import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
+import {
+  progressRingCount,
+  roundCopyKey,
+  shareTileLabel,
+  whoseTurnLabel,
+} from '@/lib/round-panel-labels';
 
 interface CycleEscrowPanelProps {
   circleId: string;
@@ -250,7 +257,7 @@ export function CycleEscrowPanel({
   const [celebration, setCelebration] = useState<{
     digest: string;
     amount: string;
-    roundNo: number | string;
+    roundNo: number | null;
   } | null>(null);
   // Gated round + no attestation on the caller's wallet: explain the
   // verification requirement instead of a dead-end error toast.
@@ -391,14 +398,16 @@ export function CycleEscrowPanel({
   // The circle-wide round number (round-number.ts). The snapshot's cycle_no
   // counts laps, so every round of a lap used to share one number. Its
   // member list arrives with the live state; until then, and if it cannot
-  // be placed, no number is shown rather than a wrong one.
-  const roundLabel: number | string = useMemo(
+  // be placed, no number is shown rather than a wrong one: the header and
+  // every sentence that names the round say "this round" instead
+  // (roundCopyKey), never "round —".
+  const roundLabel: number | null = useMemo(
     () =>
       roundNumber({
         cycleNo: liveState?.cycleNo ?? summary?.cycleNo,
         recipient,
         members: liveState?.members,
-      }) ?? '—',
+      }),
     [liveState?.cycleNo, summary?.cycleNo, recipient, liveState?.members],
   );
 
@@ -527,10 +536,34 @@ export function CycleEscrowPanel({
     [recipient, nameFor],
   );
 
+  // The first two tiles, for the viewer the page knows (round-panel-labels.ts):
+  // the recipient pays nothing into their own round, and "whose turn" names
+  // them as "You", a member by name, or the organizer in plain words.
+  const viewerIsRecipient = !!recipient && !!statusViewer && recipient.toLowerCase() === statusViewer;
+  const whoseTurnText = useMemo(() => {
+    const label = whoseTurnLabel({ recipient, viewer: statusViewer || null, memberNames, adminAddress });
+    switch (label.kind) {
+      case 'unknown':
+        return '—';
+      case 'you':
+        return t('escrow.whoseTurn.you');
+      case 'name':
+        return label.name;
+      case 'organizer':
+        return t('escrow.whoseTurn.organizer');
+      case 'address':
+        return shortenAddress(label.address);
+    }
+  }, [recipient, statusViewer, memberNames, adminAddress, t]);
+  const shareTile = shareTileLabel({ viewerIsRecipient, stage });
+
   const progressLabel = useMemo(() => {
     if (!summary || totalRequired === 0) return '';
     return t('escrow.progressLabel', { paid: paidSoFar, required: totalRequired });
   }, [summary, paidSoFar, totalRequired, t]);
+
+  // The ring's centre reads "1 of 2 paid", never "50% complete".
+  const ringCount = progressRingCount(paidSoFar, totalRequired);
 
   const progressPercentage = useMemo(() => {
     if (totalRequired <= 0) return 0;
@@ -600,6 +633,19 @@ export function CycleEscrowPanel({
   // The whole pot, which is what a collect pays out. Taken from the state
   // read before the claim, which drains the balance.
   const potBase = useMemo(() => (liveState ? potBaseUnits(liveState) : '0'), [liveState]);
+
+  // Opened from a "Collect" button (circle-primary-action.ts): once the
+  // round reads as ready for this member to collect, bring its Collect
+  // button into view. Once per visit, and only for the recipient.
+  const collectRowRef = useRef<HTMLDivElement | null>(null);
+  const broughtCollectIntoView = useRef(false);
+  const collectIsOffered = isUserRecipient && stage === 'full-waiting-for-claim';
+  useEffect(() => {
+    if (!collectIsOffered || broughtCollectIntoView.current) return;
+    if (typeof window === 'undefined' || window.location.hash !== `#${COLLECT_ANCHOR}`) return;
+    broughtCollectIntoView.current = true;
+    collectRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [collectIsOffered]);
 
   const runWithSigner = useCallback(
     async (
@@ -1192,11 +1238,13 @@ export function CycleEscrowPanel({
           </p>
           <h3 className="mt-1 text-lg font-semibold text-slate-900">
             {circleName
-              ? t('escrow.header.withCircle', {
-                  circle: circleName,
-                  round: roundLabel,
-                })
-              : t('escrow.header.noCircle', { round: roundLabel })}
+              ? roundLabel !== null
+                ? t('escrow.header.withCircle', {
+                    circle: circleName,
+                    round: roundLabel,
+                  })
+                : circleName
+              : t(roundCopyKey('escrow.header.noCircle', roundLabel), { round: roundLabel ?? '' })}
           </h3>
           <p className="mt-1 text-sm text-slate-600">{t('escrow.headerBlurb')}</p>
         </div>
@@ -1299,15 +1347,22 @@ export function CycleEscrowPanel({
                 {t('escrow.yourShare')}
               </p>
               <p className="mt-1 text-lg font-semibold text-emerald-900">
-                {friendlyAmount}
+                {shareTile.kind === 'share' ? friendlyAmount : t('escrow.yourShare.nothingToPay')}
               </p>
+              {shareTile.kind === 'nothing-to-pay' && shareTile.note ? (
+                <p className="mt-1 text-xs font-medium text-emerald-700">
+                  {shareTile.note === 'pot-ready-to-collect'
+                    ? t('escrow.yourShare.recipientNote.full')
+                    : t('escrow.yourShare.recipientNote.open')}
+                </p>
+              ) : null}
             </div>
             <div className="rounded-lg bg-slate-50 p-3">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-600">
                 {t('escrow.whoseTurn')}
               </p>
               <p className="mt-1 text-lg font-semibold text-slate-900">
-                {recipientLabel}
+                {whoseTurnText}
               </p>
               {/* "Your payout is waiting" only while it can still be collected. */}
               {isUserRecipient &&
@@ -1351,11 +1406,11 @@ export function CycleEscrowPanel({
                     y="48"
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    className={`fill-current text-xl font-bold ${
+                    className={`fill-current ${ringCount.compact ? 'text-sm' : 'text-lg'} font-bold ${
                       progressPercentage === 100 ? 'text-emerald-600' : 'text-slate-900'
                     }`}
                   >
-                    {`${progressPercentage}%`}
+                    {t('escrow.ring.count', { paid: ringCount.paid, required: ringCount.required })}
                   </text>
                   <text
                     x="50"
@@ -1364,7 +1419,7 @@ export function CycleEscrowPanel({
                     dominantBaseline="middle"
                     className="fill-current text-[9px] uppercase tracking-wide text-slate-500"
                   >
-                    Complete
+                    {t('escrow.ring.caption')}
                   </text>
                 </svg>
 
@@ -1444,7 +1499,11 @@ export function CycleEscrowPanel({
             </div>
           ) : null}
 
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            id={COLLECT_ANCHOR}
+            ref={collectRowRef}
+            className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          >
             {/* A stalled round is still open on chain (contribute checks
                 finalized/refunded/membership, never the due date), so its
                 pay prompt stays: a late payer can still complete it. The
@@ -1515,8 +1574,8 @@ export function CycleEscrowPanel({
               <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="sm:max-w-md">
                   <p className="text-sm font-medium text-amber-700">
-                    {t('escrow.claimExpired', {
-                      round: roundLabel,
+                    {t(roundCopyKey('escrow.claimExpired', roundLabel), {
+                      round: roundLabel ?? '',
                       date: claimClosedOn,
                     })}
                   </p>
@@ -1547,8 +1606,8 @@ export function CycleEscrowPanel({
             {stage === 'refunded' ? (
               <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm font-medium text-amber-700 sm:max-w-md">
-                  {t(liveState?.finalized ? 'escrow.refundedExpired' : 'escrow.refunded', {
-                    round: roundLabel,
+                  {t(roundCopyKey(liveState?.finalized ? 'escrow.refundedExpired' : 'escrow.refunded', roundLabel), {
+                    round: roundLabel ?? '',
                   })}
                 </p>
                 {showAdminRoundControls ? (
@@ -1584,8 +1643,8 @@ export function CycleEscrowPanel({
               <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="sm:max-w-md">
                   <p className="text-sm font-medium text-emerald-700">
-                    {t(completedRoundCopyKey(nextRound.action), {
-                      round: roundLabel,
+                    {t(roundCopyKey(completedRoundCopyKey(nextRound.action), roundLabel), {
+                      round: roundLabel ?? '',
                       recipient: recipientLabel,
                     })}
                   </p>
@@ -1649,8 +1708,8 @@ export function CycleEscrowPanel({
             <div className="mt-4 flex w-full flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="sm:max-w-md">
                 <p className="text-sm font-medium text-amber-800">
-                  {t(circleStopped === true ? 'escrow.stalled.stopped' : 'escrow.stalled', {
-                    round: roundLabel,
+                  {t(roundCopyKey(circleStopped === true ? 'escrow.stalled.stopped' : 'escrow.stalled', roundLabel), {
+                    round: roundLabel ?? '',
                     date: cancelAvailableOn,
                   })}
                 </p>
