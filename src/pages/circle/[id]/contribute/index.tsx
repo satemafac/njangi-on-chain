@@ -18,7 +18,7 @@ import {
   getCurrentRpcUrl,
   getCurrentNetwork,
 } from '../../../../services/network-config';
-import { readCustodyBalances } from '@/lib/custody-wallet-balance';
+import { readCustodyBalances, splitUsdcCustody } from '@/lib/custody-wallet-balance';
 import { supportedCoinBySymbol } from '@/lib/supported-coins';
 import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
 import { cetusService } from '../../../../lib/cetus-service';
@@ -2773,14 +2773,15 @@ export default function ContributeToCircle() {
         readCustodyBalances(client, circle.walletId, stablecoinMeta.coinType),
         readOutstandingSecurityDepositRaw(circle.id)
       ]);
-      const liveStablecoinBalanceRaw = custodyBalances.usdc;
+      // The same split as the manage page (splitUsdcCustody): v11 deposit
+      // records are deposits, plus older storage's outstanding member
+      // deposits. Splitting by member records alone read a v11 circle's
+      // deposit as funds available for contributions.
+      const usdcSplit = splitUsdcCustody(custodyBalances, outstandingDepositRaw);
 
-      const newBalance = toDisplayAmount(liveStablecoinBalanceRaw, stablecoinMeta.decimals);
-      const newSecurityDepositBalance = Math.min(
-        toDisplayAmount(outstandingDepositRaw, stablecoinMeta.decimals),
-        newBalance
-      );
-      const newContributionBalance = Math.max(0, newBalance - newSecurityDepositBalance);
+      const newBalance = toDisplayAmount(usdcSplit.total, stablecoinMeta.decimals);
+      const newSecurityDepositBalance = toDisplayAmount(usdcSplit.deposits, stablecoinMeta.decimals);
+      const newContributionBalance = toDisplayAmount(usdcSplit.contributions, stablecoinMeta.decimals);
 
       setCustodyStablecoinBalance(newBalance);
       setSecurityDepositBalance(newSecurityDepositBalance);
@@ -2796,7 +2797,8 @@ export default function ContributeToCircle() {
         total: newBalance,
         securityDeposits: newSecurityDepositBalance,
         contributionFunds: newContributionBalance,
-        outstandingDepositRaw: outstandingDepositRaw.toString()
+        outstandingDepositRaw: outstandingDepositRaw.toString(),
+        depositRecordsRaw: custodyBalances.usdcDepositRecords.toString()
       });
       
       // Show success message if this was a manual refresh
