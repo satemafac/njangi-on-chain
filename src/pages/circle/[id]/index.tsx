@@ -33,7 +33,14 @@ import {
   type RecoveryExecutionStatus,
 } from '@/lib/recovery-execution';
 import { getRecoveryProposalUiState } from '@/lib/recovery-ui';
-import { ORGANIZER_AWAY_EYEBROW, STOP_PATH_LABEL, organizerAwayIntro } from '@/lib/organizer-away-copy';
+import {
+  AWAY_SETTINGS_LOADING,
+  NO_AWAY_PERIOD_INTRO,
+  ORGANIZER_AWAY_EYEBROW,
+  STOP_PATH_LABEL,
+  awayDelegateState,
+  organizerAwayIntro,
+} from '@/lib/organizer-away-copy';
 import { resolveStablecoinMetadata } from '@/lib/stablecoin-metadata';
 import { UNSUPPORTED_COIN_LABEL } from '@/lib/supported-coins';
 import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
@@ -266,6 +273,10 @@ export default function CircleDetails() {
   } | null>(null);
   const [viewerCanAutoReleaseFallback, setViewerCanAutoReleaseFallback] = useState(false);
   const [delegateCanAutoReleaseFallback, setDelegateCanAutoReleaseFallback] = useState(false);
+  // The delegate whose membership was last read successfully ('' for "no
+  // delegate"), null before any read. Until it matches the current delegate,
+  // "not eligible" means "not read", never "gone".
+  const [delegateMembershipReadFor, setDelegateMembershipReadFor] = useState<string | null>(null);
   const [loadingRecoveryLiveness, setLoadingRecoveryLiveness] = useState(false);
   const [isSubmittingRecoveryVote, setIsSubmittingRecoveryVote] = useState(false);
   const [isSubmittingAutoRelease, setIsSubmittingAutoRelease] = useState(false);
@@ -873,6 +884,7 @@ export default function CircleDetails() {
     if (!membersTableId || !userAddress) {
       setViewerCanAutoReleaseFallback(false);
       setDelegateCanAutoReleaseFallback(false);
+      setDelegateMembershipReadFor(null);
       return;
     }
 
@@ -922,6 +934,7 @@ export default function CircleDetails() {
 
       setViewerCanAutoReleaseFallback(viewerEligible);
       setDelegateCanAutoReleaseFallback(delegateEligible);
+      setDelegateMembershipReadFor(normalizeAddress(configuredDelegate) ?? '');
     } catch (error) {
       // Do NOT clobber to false. These flags gate the recovery
       // auto-release control; setting them false on a failed read hides
@@ -1233,6 +1246,11 @@ export default function CircleDetails() {
     viewerIsEligibleActiveMember: viewerCanAutoReleaseFallback,
     delegateIsEligibleActiveMember: delegateCanAutoReleaseFallback,
   });
+  const awayDelegate = awayDelegateState(
+    autoReleaseUi.delegateStatus,
+    delegateMembershipReadFor !== null
+      && delegateMembershipReadFor === (normalizeAddress(recoveryStatus?.nextInCommand) ?? ''),
+  );
   const recoveryStablecoinMeta = resolveStablecoinMetadata(recoveryStablecoinType);
   const canTriggerAutoRelease = autoReleaseUi.viewerCanTrigger;
   const recoveryExecutionStarted = Boolean(recoveryExecution?.startedAt);
@@ -1793,7 +1811,11 @@ export default function CircleDetails() {
                                 ? 'This emergency stop proposal closed without majority approval. The vote path is no longer active.'
                                 : recoveryProposal
                                   ? 'An emergency stop proposal is active for this circle. Eligible members can cast one vote to approve or reject the stop-and-refund action.'
-                                  : organizerAwayIntro(recoveryStatus?.autoReleaseDelayMs)}
+                                  : !recoveryStatus
+                                    ? AWAY_SETTINGS_LOADING
+                                    : !recoveryStatus.autoReleaseEnabled
+                                      ? NO_AWAY_PERIOD_INTRO
+                                      : organizerAwayIntro(recoveryStatus.autoReleaseDelayMs, awayDelegate)}
                       </p>
                     </div>
 
@@ -2052,17 +2074,21 @@ export default function CircleDetails() {
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
                         <p className={detailLabelClass}>Members can act from</p>
                         <p className="mt-2 text-sm font-semibold text-[#171923]">
-                          {autoReleaseUi.memberFallbackUnlockTime
-                            ? formatDate(autoReleaseUi.memberFallbackUnlockTime, true)
-                            : 'Not set up'}
+                          {recoveryStatus?.autoReleaseEnabled && awayDelegate === 'unknown'
+                            ? 'Checking…'
+                            : autoReleaseUi.memberFallbackUnlockTime
+                              ? formatDate(autoReleaseUi.memberFallbackUnlockTime, true)
+                              : 'Not set up'}
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
                           {recoveryStatus?.autoReleaseEnabled
-                            ? autoReleaseUi.memberFallbackReady
-                              ? 'Members can stop the circle now.'
-                              : autoReleaseUi.delegateStatus === 'valid'
-                                ? 'Members can act only after the delegate’s 24 hours.'
-                                : 'With no delegate, members can act as soon as the away period runs out.'
+                            ? awayDelegate === 'unknown'
+                              ? 'Checking whether the delegate is still a member.'
+                              : autoReleaseUi.memberFallbackReady
+                                ? 'Members can stop the circle now.'
+                                : awayDelegate === 'valid'
+                                  ? 'Members can act only after the delegate’s 24 hours.'
+                                  : 'With no delegate, members can act as soon as the away period runs out.'
                             : 'This circle has no away period.'}
                         </p>
                       </div>
@@ -2072,11 +2098,13 @@ export default function CircleDetails() {
                           {autoReleaseUi.configuredDelegate ? autoReleaseUi.configuredDelegate : 'None set'}
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
-                          {autoReleaseUi.delegateStatus === 'valid'
+                          {awayDelegate === 'valid'
                             ? 'Gets the first 24 hours to act once the away period runs out.'
-                            : autoReleaseUi.delegateStatus === 'invalid'
-                              ? 'This person is no longer a member of the circle.'
-                              : 'This circle needs a delegate, and none is set.'}
+                            : awayDelegate === 'unknown'
+                              ? 'Checking whether they’re still a member.'
+                              : awayDelegate === 'invalid'
+                                ? 'This person is no longer a member of the circle.'
+                                : 'This circle needs a delegate, and none is set.'}
                         </p>
                       </div>
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>

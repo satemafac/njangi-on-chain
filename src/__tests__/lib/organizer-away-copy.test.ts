@@ -11,12 +11,17 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { extractUserFacingText } from '../../../scripts/lib/copy-guard';
 import {
+  AWAY_SETTINGS_LOADING,
   DELEGATE_FIRST_HOURS,
+  NO_AWAY_PERIOD_INTRO,
   STOP_PATH_LABEL,
+  awayDelegateState,
   formatAwayPeriod,
   organizerAwayIntro,
   organizerAwayIntroForOrganizer,
+  organizerAwayTitleForOrganizer,
   plainDelegateProblem,
+  type AwayDelegateState,
 } from '@/lib/organizer-away-copy';
 import { getRecoveryDelegateCardCopy } from '@/lib/recovery-ui';
 
@@ -27,6 +32,7 @@ const JARGON =
   /heart ?beat|next[- ]in[- ]command|liveness|trigger authority|auto[- ]?release|exclusive|History points/i;
 
 const DAY = 24 * 60 * 60 * 1000;
+const DELEGATE_STATES: AwayDelegateState[] = ['valid', 'none', 'invalid', 'unknown'];
 
 describe('formatAwayPeriod', () => {
   it('names whole days', () => {
@@ -59,7 +65,7 @@ describe('organizer-away wording keeps the contract rules', () => {
   });
 
   it('tells the organizer the period, the delegate first, then other members, and not them', () => {
-    const intro = organizerAwayIntroForOrganizer(30 * DAY);
+    const intro = organizerAwayIntroForOrganizer(30 * DAY, 'valid');
     expect(intro).toContain('30 days');
     expect(intro).toContain('your delegate gets the first 24 hours');
     expect(intro).toContain('any other member can');
@@ -68,7 +74,7 @@ describe('organizer-away wording keeps the contract rules', () => {
   });
 
   it('tells members the same rules in the third person', () => {
-    const intro = organizerAwayIntro(14 * DAY);
+    const intro = organizerAwayIntro(14 * DAY, 'valid');
     expect(intro).toContain('14 days');
     expect(intro).toContain('the delegate gets the first 24 hours');
     expect(intro).toContain('any other member can');
@@ -77,16 +83,23 @@ describe('organizer-away wording keeps the contract rules', () => {
   it('never invents a period it could not read', () => {
     // "the first 24 hours" is the delegate's head start, not the away period.
     const withoutHeadStart = (text: string) => text.replace('first 24 hours', '');
-    expect(withoutHeadStart(organizerAwayIntroForOrganizer(0))).not.toMatch(/\d+ (day|hour)/);
-    expect(withoutHeadStart(organizerAwayIntro(undefined))).not.toMatch(/\d+ (day|hour)/);
+    for (const delegate of DELEGATE_STATES) {
+      expect(withoutHeadStart(organizerAwayIntroForOrganizer(0, delegate))).not.toMatch(/\d+ (day|hour)/);
+      expect(withoutHeadStart(organizerAwayIntro(undefined, delegate))).not.toMatch(/\d+ (day|hour)/);
+    }
   });
 
   it('uses no jargon in any helper string', () => {
     const strings = [
-      organizerAwayIntroForOrganizer(30 * DAY),
-      organizerAwayIntroForOrganizer(null),
-      organizerAwayIntro(30 * DAY),
-      organizerAwayIntro(null),
+      ...DELEGATE_STATES.flatMap((delegate) => [
+        organizerAwayIntroForOrganizer(30 * DAY, delegate),
+        organizerAwayIntroForOrganizer(null, delegate),
+        organizerAwayIntro(30 * DAY, delegate),
+        organizerAwayIntro(null, delegate),
+        organizerAwayTitleForOrganizer(delegate),
+      ]),
+      NO_AWAY_PERIOD_INTRO,
+      AWAY_SETTINGS_LOADING,
       plainDelegateProblem(''),
       plainDelegateProblem('0xabc'),
       ...Object.values(STOP_PATH_LABEL),
@@ -157,10 +170,80 @@ describe('pages that explain it show no jargon', () => {
 
   it('both pages take their intro from the helper', () => {
     expect(read('src/pages/circle/[id]/manage/index.tsx')).toContain(
-      'organizerAwayIntroForOrganizer(recoveryStatus.autoReleaseDelayMs)',
+      'organizerAwayIntroForOrganizer(recoveryStatus.autoReleaseDelayMs, awayDelegate)',
     );
     expect(read('src/pages/circle/[id]/index.tsx')).toContain(
-      'organizerAwayIntro(recoveryStatus?.autoReleaseDelayMs)',
+      'organizerAwayIntro(recoveryStatus.autoReleaseDelayMs, awayDelegate)',
     );
+  });
+});
+
+describe('who goes first depends on the delegate', () => {
+  it('treats a delegate that is not known to be a member as unknown until it has been read', () => {
+    expect(awayDelegateState('invalid', false)).toBe('unknown');
+    expect(awayDelegateState('invalid', true)).toBe('invalid');
+    for (const read of [true, false]) {
+      expect(awayDelegateState('valid', read)).toBe('valid');
+      expect(awayDelegateState('none', read)).toBe('none');
+    }
+  });
+
+  it('gives no 24-hour head start when no valid delegate goes first', () => {
+    for (const delegate of ['none', 'invalid'] as const) {
+      const forOrganizer = organizerAwayIntroForOrganizer(30 * DAY, delegate);
+      const forMembers = organizerAwayIntro(30 * DAY, delegate);
+      for (const intro of [forOrganizer, forMembers]) {
+        expect(intro).not.toMatch(/first 24 hours|delegate gets/);
+        expect(intro).toContain('No delegate goes first.');
+        expect(intro).toMatch(/security deposit back/);
+      }
+      expect(forOrganizer).toContain('any other member can stop the circle at once');
+      expect(forOrganizer).toMatch(/can’t do this yourself/);
+      expect(forMembers).toContain('any other member can stop the circle as soon as that time is up');
+      expect(organizerAwayTitleForOrganizer(delegate)).toBe('Other members can step in');
+    }
+  });
+
+  it('says only what is true either way while the delegate is unknown', () => {
+    const forOrganizer = organizerAwayIntroForOrganizer(30 * DAY, 'unknown');
+    const forMembers = organizerAwayIntro(30 * DAY, 'unknown');
+    expect(forOrganizer).toContain('Your delegate, if you have one, gets the first 24 hours');
+    expect(forMembers).toContain('A delegate, if the circle has one, gets the first 24 hours');
+    for (const intro of [forOrganizer, forMembers]) {
+      expect(intro).not.toMatch(/at once|No delegate goes first/);
+      expect(intro).toContain('any other member can');
+    }
+    expect(organizerAwayTitleForOrganizer('unknown')).toBe('Others can step in');
+    expect(organizerAwayTitleForOrganizer('valid')).toBe('Your delegate can step in');
+  });
+
+  it('feeds each page the delegate state, never a fixed one', () => {
+    const manage = read('src/pages/circle/[id]/manage/index.tsx');
+    const circle = read('src/pages/circle/[id]/index.tsx');
+    expect(manage).toContain('awayDelegateState(autoReleaseUi.delegateStatus, members.length > 0)');
+    expect(manage).toContain('organizerAwayTitleForOrganizer(awayDelegate)');
+    expect(manage).not.toContain("'Your delegate can step in'");
+    expect(circle).toMatch(/awayDelegateState\(\s*autoReleaseUi\.delegateStatus,\s*delegateMembershipReadFor !== null/);
+    for (const page of [manage, circle]) {
+      expect(page).not.toMatch(/organizerAwayIntro(ForOrganizer)?\([^)]*'(valid|none|invalid|unknown)'\)/);
+    }
+  });
+
+  it('tells circle-page readers when there is no away period, and does not guess while loading', () => {
+    expect(NO_AWAY_PERIOD_INTRO).toBe(
+      'This circle has no away period. It can be stopped only by a majority vote of its members.',
+    );
+    expect(NO_AWAY_PERIOD_INTRO).not.toMatch(/delegate|24 hours/);
+    expect(AWAY_SETTINGS_LOADING).not.toMatch(/delegate|away period|24 hours/);
+    const circle = read('src/pages/circle/[id]/index.tsx');
+    expect(circle).toMatch(
+      /!recoveryStatus\s*\?\s*AWAY_SETTINGS_LOADING\s*:\s*!recoveryStatus\.autoReleaseEnabled\s*\?\s*NO_AWAY_PERIOD_INTRO\s*:\s*organizerAwayIntro\(/,
+    );
+  });
+
+  it('shows "Checking…" on the circle page tiles while the delegate is unknown', () => {
+    const circle = read('src/pages/circle/[id]/index.tsx');
+    expect(circle).toContain("'Checking whether the delegate is still a member.'");
+    expect(circle).toContain("'Checking whether they’re still a member.'");
   });
 });

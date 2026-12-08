@@ -60,7 +60,9 @@ import { ADVANCED_TILE, MANAGE_PAGE_EYEBROW, MANAGE_PAGE_INTRO, safetyTile } fro
 import {
   ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER,
   STOP_PATH_LABEL,
+  awayDelegateState,
   organizerAwayIntroForOrganizer,
+  organizerAwayTitleForOrganizer,
   plainDelegateProblem,
 } from '@/lib/organizer-away-copy';
 import { memberListLabel, memberListText, organizerTagShown } from '@/lib/member-list-label';
@@ -4493,6 +4495,9 @@ export default function ManageCircle() {
     delegateIsEligibleActiveMember: recoveryDelegateIsEligibleActiveMember,
     now,
   });
+  // The member list is read with the circle, so an empty list means "not read
+  // yet": only then is a delegate missing from it unknown rather than gone.
+  const awayDelegate = awayDelegateState(autoReleaseUi.delegateStatus, members.length > 0);
   const autoReleaseRemainingMs = autoReleaseUi.remainingMs;
   const autoReleaseReady = autoReleaseUi.ready;
   // Single source of truth for the admin-liveness card's wording. `statusKnown`
@@ -5748,14 +5753,14 @@ export default function ManageCircle() {
                         {!recoveryStatus
                           ? delegateCopy.summaryTitle
                           : recoveryStatus.autoReleaseEnabled
-                            ? 'Your delegate can step in'
+                            ? organizerAwayTitleForOrganizer(awayDelegate)
                             : 'No delegate for this circle'}
                       </h4>
                       <p className="mt-2 text-sm leading-6 text-slate-500">
                         {!recoveryStatus
                           ? delegateCopy.summaryBody
                           : recoveryStatus.autoReleaseEnabled
-                            ? organizerAwayIntroForOrganizer(recoveryStatus.autoReleaseDelayMs)
+                            ? organizerAwayIntroForOrganizer(recoveryStatus.autoReleaseDelayMs, awayDelegate)
                             : delegateCopy.summaryBody}
                       </p>
 

@@ -56,30 +56,101 @@ export function formatAwayPeriod(delayMs: number | null | undefined): string | n
   return `${hours} hour${hours === 1 ? '' : 's'}`;
 }
 
+/**
+ * What the page knows about who may stop the circle first once the away
+ * period runs out. 'valid': a delegate who is still an active member goes
+ * first, for DELEGATE_FIRST_HOURS. 'none' or 'invalid' (no delegate, or one
+ * who is no longer a member): any other member may act at once. 'unknown':
+ * the delegate's membership has not been read yet, or the read failed; the
+ * copy then says only what is true either way.
+ */
+export type AwayDelegateState = 'valid' | 'none' | 'invalid' | 'unknown';
+
+/**
+ * getRecoveryAutoReleaseUiState reports 'invalid' whenever the delegate's
+ * membership is not known to be active, which includes "not read yet". Only
+ * a completed read may turn that into "members can act at once".
+ */
+export function awayDelegateState(
+  delegateStatus: 'valid' | 'none' | 'invalid',
+  delegateMembershipRead: boolean,
+): AwayDelegateState {
+  if (delegateStatus === 'invalid' && !delegateMembershipRead) return 'unknown';
+  return delegateStatus;
+}
+
+const noDelegateGoesFirst = (delegate: AwayDelegateState) =>
+  delegate === 'none' || delegate === 'invalid';
+
+/** The manage page's card title, read by the organizer. */
+export function organizerAwayTitleForOrganizer(delegate: AwayDelegateState): string {
+  if (delegate === 'valid') return 'Your delegate can step in';
+  if (noDelegateGoesFirst(delegate)) return 'Other members can step in';
+  return 'Others can step in';
+}
+
 /** The manage page, read by the organizer. */
-export function organizerAwayIntroForOrganizer(delayMs: number | null | undefined): string {
+export function organizerAwayIntroForOrganizer(
+  delayMs: number | null | undefined,
+  delegate: AwayDelegateState,
+): string {
   const period = formatAwayPeriod(delayMs);
-  return (
+  const lead =
     (period
       ? `Your away period is ${period}.`
       : 'Your away period was set when you created the circle.') +
     ' Each organizer step you take here, like approving a member or changing the payout order, ' +
-    'starts it again. If it runs out, your delegate gets the first ' +
-    `${DELEGATE_FIRST_HOURS} hours to stop the circle and give everyone their security deposit ` +
-    'back. After that, any other member can. You can’t do this yourself.'
-  );
+    'starts it again.';
+  const whoActs =
+    delegate === 'valid'
+      ? ` If it runs out, your delegate gets the first ${DELEGATE_FIRST_HOURS} hours to stop the ` +
+        'circle and give everyone their security deposit back. After that, any other member can.'
+      : noDelegateGoesFirst(delegate)
+        ? ' If it runs out, any other member can stop the circle at once and give everyone their ' +
+          'security deposit back. No delegate goes first.'
+        : ' If it runs out, the circle can be stopped and everyone given their security deposit ' +
+          `back. Your delegate, if you have one, gets the first ${DELEGATE_FIRST_HOURS} hours. ` +
+          'After that, any other member can.';
+  return `${lead}${whoActs} You can’t do this yourself.`;
 }
 
 /** The circle page, read by anyone in the circle. */
-export function organizerAwayIntro(delayMs: number | null | undefined): string {
+export function organizerAwayIntro(
+  delayMs: number | null | undefined,
+  delegate: AwayDelegateState,
+): string {
   const period = formatAwayPeriod(delayMs);
-  return (
+  const lead =
     'If the organizer takes no organizer steps here ' +
     (period ? `for ${period} (the away period)` : 'for the away period set when the circle was created') +
-    `, the delegate gets the first ${DELEGATE_FIRST_HOURS} hours to stop the circle and give ` +
-    'everyone their security deposit back. After that, any other member can.'
+    ', ';
+  if (delegate === 'valid') {
+    return (
+      lead +
+      `the delegate gets the first ${DELEGATE_FIRST_HOURS} hours to stop the circle and give ` +
+      'everyone their security deposit back. After that, any other member can.'
+    );
+  }
+  if (noDelegateGoesFirst(delegate)) {
+    return (
+      lead +
+      'any other member can stop the circle as soon as that time is up and give everyone their ' +
+      'security deposit back. No delegate goes first.'
+    );
+  }
+  return (
+    lead +
+    'the circle can be stopped and everyone given their security deposit back. A delegate, if ' +
+    `the circle has one, gets the first ${DELEGATE_FIRST_HOURS} hours. After that, any other member can.`
   );
 }
+
+/** The circle page's intro on a circle created without an away period. */
+export const NO_AWAY_PERIOD_INTRO =
+  'This circle has no away period. It can be stopped only by a majority vote of its members.';
+
+/** The circle page's intro before the circle's stop settings have been read. */
+export const AWAY_SETTINGS_LOADING = 'Checking how this circle can be stopped…';
 
 /**
  * What the delegate picker says when getRecoveryDelegateValidationError
