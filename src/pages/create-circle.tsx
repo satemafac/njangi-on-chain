@@ -83,6 +83,7 @@ import {
   suiPriceAgeMs,
   type SuiPriceReading,
 } from '@/lib/sui-price-reading';
+import { amountSymbolWidth, type AmountSymbolWidth } from '@/lib/amount-symbol-width';
 
 // Curated emoji set for giving a Smart Goal pot a bit of personality. The
 // chosen emoji is prepended to the on-chain circle name so it travels with the
@@ -115,6 +116,14 @@ export const SUPPORTED_CURRENCIES: Record<string, SupportedCurrency> = {
   EGP: { code: 'EGP', name: 'Egyptian Pound', symbol: 'E£' },
   MAD: { code: 'MAD', name: 'Moroccan Dirham', symbol: 'د.م.' },
   XAF: { code: 'XAF', name: 'Central African CFA Franc', symbol: 'CFA' },
+};
+
+// Left padding of the amount field, by the width of the symbol drawn inside
+// it (src/lib/amount-symbol-width.ts): "$" sits right next to the number.
+const AMOUNT_INPUT_PADDING: Record<AmountSymbolWidth, string> = {
+  short: 'pl-7',
+  medium: 'pl-10',
+  long: 'pl-14',
 };
 
 // Add currency helper functions
@@ -1917,7 +1926,13 @@ The Njangi On-Chain Team`;
                             void handleLocalInputChange('contributionAmountLocal', value);
                           }
                         }}
-                        className="block w-full rounded-xl border-gray-300 bg-white py-3 pl-14 pr-3 text-base shadow-sm focus:border-[#1d2533] focus:ring-[#1d2533]"
+                        className={`block w-full rounded-xl border-gray-300 bg-white py-3 ${
+                          AMOUNT_INPUT_PADDING[
+                            amountSymbolWidth(
+                              SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency,
+                            )
+                          ]
+                        } pr-3 text-base shadow-sm focus:border-[#1d2533] focus:ring-[#1d2533]`}
                         placeholder="0"
                       />
                     </div>
