@@ -24,6 +24,7 @@ import {
 import type { CircleMemberDepositPrompt } from '@/lib/member-deposit-prompt';
 import { COLLECT_ANCHOR, circleIdSetKey } from '@/lib/circle-primary-action';
 import { roundAlertsHeadingKey } from '@/lib/round-alerts-heading';
+import { roundScanCircles, roundScanKey } from '@/lib/round-scan-key';
 
 export interface CircleForAlerts {
   id: string;
@@ -56,19 +57,26 @@ interface NjangiRoundAlertsProps {
    * failed is never in it.
    */
   onYourTurnChange?: (circleIds: string[]) => void;
+  /**
+   * Bumped by the page each time it reads the circle list again (a refresh,
+   * a retry). The scan runs again then, even when the circles are the same
+   * ones, so a pot that filled since the last scan shows up. It must change
+   * once per read, never per render.
+   */
+  refreshToken?: number;
 }
 
+// A scan's findings carry no circle name: names are display-only and are
+// looked up when the strip draws, so a name change never restarts a scan.
 interface MemberAlert {
   kind: 'share-due' | 'your-turn';
   circleId: string;
-  circleName: string;
   amount: string;
 }
 
 interface AdminOpenRoundAlert {
   kind: 'admin-open-round';
   circleId: string;
-  circleName: string;
   /** The round to open, circle-wide (round-number.ts); null if unnumbered. */
   roundNo: number | null;
 }
@@ -82,7 +90,7 @@ type ActionableAlert = MemberAlert | AdminOpenRoundAlert;
  * the circle's contribute page where the CycleEscrowPanel handles the
  * actual signing flow.
  */
-export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [], onYourTurnChange }: NjangiRoundAlertsProps) {
+export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [], onYourTurnChange, refreshToken = 0 }: NjangiRoundAlertsProps) {
   const { t } = useTranslation();
   const [alerts, setAlerts] = useState<ActionableAlert[]>([]);
   const [loading, setLoading] = useState(false);
@@ -103,8 +111,16 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
     onYourTurnChangeRef.current?.(key ? key.split(',') : []);
   }, []);
 
+  // The scan hangs on what it reads (each circle's id and admin) and on the
+  // page's refreshToken, not on the `circles` array: the dashboard builds a
+  // new one on every render, and each new array restarted the scan and threw
+  // away the one in flight (round-scan-key.ts). A refresh of the same
+  // circles still scans again, through refreshToken.
+  const scanKey = roundScanKey(circles);
+  const scanCircles = useMemo(() => roundScanCircles(scanKey), [scanKey]);
+
   useEffect(() => {
-    if (!userAddress || circles.length === 0) {
+    if (!userAddress || scanCircles.length === 0) {
       setAlerts([]);
       reportYourTurn([]);
       return;
@@ -118,7 +134,10 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
       });
       const collected: ActionableAlert[] = [];
       let failed = 0;
-      for (const circle of circles) {
+      for (const circle of scanCircles) {
+        // A newer scan has replaced this one: stop reading instead of
+        // finishing a scan whose result would be thrown away.
+        if (cancelled) return;
         try {
           // A circle that is not active cannot have a live round, so nothing
           // is due there — skip the escrow discovery entirely. Its event tier
@@ -147,7 +166,6 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
                 collected.push({
                   kind: 'admin-open-round',
                   circleId: circle.id,
-                  circleName: circle.name,
                   roundNo: next.roundNo,
                 });
               }
@@ -196,7 +214,6 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
             collected.push({
               kind: 'your-turn',
               circleId: circle.id,
-              circleName: circle.name,
               // The pot, not one share: it is what this member will collect.
               amount: formatEscrowAmount(potBaseUnits(state), coin, unsupported),
             });
@@ -216,7 +233,6 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
             collected.push({
               kind: 'share-due',
               circleId: circle.id,
-              circleName: circle.name,
               amount: friendly,
             });
           }
@@ -235,15 +251,18 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
     return () => {
       cancelled = true;
     };
-  }, [circles, userAddress, network, t, reportYourTurn]);
+  }, [scanCircles, refreshToken, userAddress, network, t, reportYourTurn]);
 
-  const grouped = useMemo(() => {
-    return {
-      yourTurn: alerts.filter((a): a is MemberAlert => a.kind === 'your-turn'),
-      shareDue: alerts.filter((a): a is MemberAlert => a.kind === 'share-due'),
-      adminOpen: alerts.filter((a): a is AdminOpenRoundAlert => a.kind === 'admin-open-round'),
-    };
-  }, [alerts]);
+  // Names as the page shows them now. A finding for a circle the page no
+  // longer lists is dropped until the next scan settles.
+  const circleNames = new Map(circles.map((c) => [c.id, c.name]));
+  const circleNameOf = (circleId: string) => circleNames.get(circleId) ?? '';
+  const shown = alerts.filter((a) => circleNames.has(a.circleId));
+  const grouped = {
+    yourTurn: shown.filter((a): a is MemberAlert => a.kind === 'your-turn'),
+    shareDue: shown.filter((a): a is MemberAlert => a.kind === 'share-due'),
+    adminOpen: shown.filter((a): a is AdminOpenRoundAlert => a.kind === 'admin-open-round'),
+  };
 
   if (!userAddress || circles.length === 0) return null;
   // Only claim "nothing due" when every circle was actually readable.
@@ -251,7 +270,7 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
   // pay, still has a step to take.
   if (
     !loading &&
-    alerts.length === 0 &&
+    shown.length === 0 &&
     unreadable === 0 &&
     joinRequestPrompts.length === 0 &&
     depositPrompts.length === 0
@@ -264,7 +283,7 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
       <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-800">
         {t(
           roundAlertsHeadingKey({
-            roundAlerts: alerts.length,
+            roundAlerts: shown.length,
             unreadableRounds: unreadable,
             depositPrompts: depositPrompts.length,
             joinRequestPrompts: joinRequestPrompts.length,
@@ -293,7 +312,7 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
                   {t('alerts.yourTurn.title')}
                 </p>
                 <p className="mt-1 text-sm text-slate-700">
-                  {t('alerts.yourTurn.body', { circle: a.circleName, amount: a.amount })}
+                  {t('alerts.yourTurn.body', { circle: circleNameOf(a.circleId), amount: a.amount })}
                 </p>
               </div>
             </div>
@@ -314,7 +333,7 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
                   {t('alerts.yourShareDue.title')}
                 </p>
                 <p className="mt-1 text-sm text-slate-700">
-                  {t('alerts.yourShareDue.body', { circle: a.circleName, amount: a.amount })}
+                  {t('alerts.yourShareDue.body', { circle: circleNameOf(a.circleId), amount: a.amount })}
                 </p>
               </div>
             </div>
@@ -353,8 +372,8 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
                 </p>
                 <p className="mt-1 text-sm text-slate-700">
                   {a.roundNo !== null
-                    ? t('alerts.adminOpenRound.body', { circle: a.circleName, round: a.roundNo })
-                    : t('alerts.adminOpenRound.bodyNextRound', { circle: a.circleName })}
+                    ? t('alerts.adminOpenRound.body', { circle: circleNameOf(a.circleId), round: a.roundNo })
+                    : t('alerts.adminOpenRound.bodyNextRound', { circle: circleNameOf(a.circleId) })}
                 </p>
               </div>
             </div>

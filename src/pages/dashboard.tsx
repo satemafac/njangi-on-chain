@@ -1874,6 +1874,11 @@ export default function Dashboard() {
     renderedCircles.current = circles;
   }, [circles]);
   const [isBackgroundRefreshing, setIsBackgroundRefreshing] = useState(false);
+  // Goes up once each time a read of the circle list finishes with circles
+  // (first load, background refresh, Refresh, Retry). The round strip scans
+  // again then, even when the circles are the same ones: it no longer
+  // rescans on every render (round-scan-key.ts).
+  const [circlesReadCount, setCirclesReadCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   
   // Enhanced error and loading states
@@ -4314,10 +4319,12 @@ export default function Dashboard() {
           return Array.from(byId.values());
         });
         setCircleListStopped(false);
+        setCirclesReadCount((count) => count + 1);
       } else {
         // Always update the circles state with fresh data and cache it
         setCircles(freshCirclesArray);
         setCircleListStopped(false);
+        setCirclesReadCount((count) => count + 1);
         setCacheItem(cacheKey, freshCirclesArray);
 
         // Store admin circle IDs in localStorage for use by the Navbar component
@@ -6875,6 +6882,7 @@ export default function Dashboard() {
               joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
               depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
               onYourTurnChange={handleYourTurnChange}
+              refreshToken={circlesReadCount}
             />
           ) : null}
           {sentJoinRequests.waiting.length > 0 ? (
