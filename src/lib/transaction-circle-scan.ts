@@ -76,3 +76,18 @@ export function transactionScanNotice(coverage: TransactionScanCoverage | null |
   const checked = coverage.transactionsChecked.toLocaleString('en-US');
   return `We looked for circles in your ${checked} most recent transactions. A circle you haven't used since then might be missing from this list.`;
 }
+
+/**
+ * The coverage of a saved scan, or null when `saved` is not one. A reload
+ * inside the circle list's cache lifetime shows the saved list without
+ * scanning, so it takes the notice from the saved scan (NJA-4877).
+ */
+export function savedScanCoverage(saved: unknown): TransactionScanCoverage | null {
+  if (!saved || typeof saved !== 'object') return null;
+  const { stoppedAtCap, transactionsChecked } = saved as Record<string, unknown>;
+  if (typeof stoppedAtCap !== 'boolean') return null;
+  if (typeof transactionsChecked !== 'number' || !Number.isInteger(transactionsChecked) || transactionsChecked < 0) {
+    return null;
+  }
+  return { stoppedAtCap, transactionsChecked };
+}
