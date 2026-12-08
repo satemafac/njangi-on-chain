@@ -6,6 +6,7 @@ import {
   createProgressiveCircleReads,
   emptyCircleLeads,
   isDiscoverableMemberStatus,
+  addsNewCircles,
   mergeCirclesById,
   oncePerKey,
   type CircleLead,
@@ -285,5 +286,20 @@ describe('mergeCirclesById', () => {
   it('returns the shown list itself when nothing was found, so React keeps it', () => {
     const shown = [{ id: '0xa' }];
     expect(mergeCirclesById(shown, [])).toBe(shown);
+  });
+});
+
+describe('addsNewCircles', () => {
+  const a = { id: 'circle-a' };
+  const b = { id: 'circle-b' };
+
+  it('is true when an early card is a circle the list did not hold', () => {
+    expect(addsNewCircles([], [a])).toBe(true);
+    expect(addsNewCircles([a], [a, b])).toBe(true);
+  });
+
+  it('is false when the early cards only refresh circles already on screen, or there are none', () => {
+    expect(addsNewCircles([a, b], [{ id: 'circle-b' }])).toBe(false);
+    expect(addsNewCircles([a], [])).toBe(false);
   });
 });

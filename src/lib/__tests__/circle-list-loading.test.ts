@@ -1,6 +1,7 @@
 import {
   CIRCLE_LIST_FINDING_BODY,
   CIRCLE_LIST_FINDING_TITLE,
+  CIRCLE_LIST_LOAD_STOPPED,
   CIRCLE_LIST_STILL_LOADING,
   circleCountText,
   circleListLoadStatus,
@@ -63,5 +64,29 @@ describe('the loading words', () => {
       expect(text).not.toMatch(/\b0\b|no circles|none/i);
       expect(text).not.toMatch(/RPC|GraphQL|event|scan|sync|index/i);
     }
+  });
+});
+
+describe('a load that stopped after showing circles it never confirmed', () => {
+  it('is stopped, not loaded, once the load ends with unconfirmed circles on screen', () => {
+    expect(circleListLoadStatus(false, 12, true)).toBe('stopped');
+  });
+
+  it('is loaded when the stopped load left nothing on screen or confirmed what it showed', () => {
+    expect(circleListLoadStatus(false, 0, true)).toBe('loaded');
+    expect(circleListLoadStatus(false, 12, false)).toBe('loaded');
+  });
+
+  it('is still loading while a new load runs, whatever the last one left', () => {
+    expect(circleListLoadStatus(true, 12, true)).toBe('still-loading');
+    expect(circleListLoadStatus(true, 0, true)).toBe('finding');
+  });
+
+  it('never shows a count as a total: the counts show "—" and the total says where it stopped', () => {
+    expect(circleCountText(12, 'stopped')).toBe('—');
+    expect(circleCountText(0, 'stopped')).toBe('—');
+    expect(circleTotalChipText(12, 'stopped')).toBe('12 found before loading stopped');
+    expect(circleTotalChipText(12, 'stopped')).not.toMatch(/total/);
+    expect(circleSummaryText('stopped', 'Create a circle to become an admin.')).toBe(CIRCLE_LIST_LOAD_STOPPED);
   });
 });

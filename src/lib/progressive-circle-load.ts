@@ -267,6 +267,17 @@ export function createProgressiveCircleReads<TLead, TCircle>(
  * place by its fresh read, a new one is added at the end. Nothing is removed:
  * only the full load decides that a circle is no longer the user's.
  */
+/**
+ * Whether `found` holds a circle `shown` does not: an early card the list
+ * did not already hold. Until a finished load confirms it, a list with one
+ * is not the user's circles, so a load that stops after adding it says so.
+ */
+export function addsNewCircles<T extends { id: string }>(shown: readonly T[], found: readonly T[]): boolean {
+  if (found.length === 0) return false;
+  const shownIds = new Set(shown.map((circle) => circle.id));
+  return found.some((circle) => !shownIds.has(circle.id));
+}
+
 export function mergeCirclesById<T extends { id: string }>(shown: readonly T[], found: readonly T[]): T[] {
   if (found.length === 0) return shown as T[];
   const fresh = new Map(found.map((circle) => [circle.id, circle]));

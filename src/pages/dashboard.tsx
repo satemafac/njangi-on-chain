@@ -124,6 +124,7 @@ import {
 } from '@/lib/member-deposit-prompt';
 import {
   addEventLeads,
+  addsNewCircles,
   addReceiptLead,
   circleLeadKey,
   createProgressiveCircleReads,
@@ -1732,6 +1733,16 @@ export default function Dashboard() {
   // The running load's early circle reads (progressive-circle-load.ts): closed
   // when the full load sets the list, or when another load starts.
   const activeCircleReads = useRef<ProgressiveCircleReads<CircleLead> | null>(null);
+  // The list as last rendered, and whether the running load showed early
+  // cards it did not hold. A load that stops (fails) after that leaves a list
+  // that is not the user's circles: circleListStopped keeps its counts from
+  // reading as totals until a load finishes (circle-list-loading.ts).
+  const renderedCircles = useRef<Circle[]>([]);
+  const unconfirmedCircleCards = useRef(false);
+  const [circleListStopped, setCircleListStopped] = useState(false);
+  useEffect(() => {
+    renderedCircles.current = circles;
+  }, [circles]);
   const [isBackgroundRefreshing, setIsBackgroundRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -3468,6 +3479,12 @@ export default function Dashboard() {
     // This load's early circle reads; a load still running from before stops showing circles.
     activeCircleReads.current?.close();
     let earlyCircleReads: ProgressiveCircleReads<CircleLead> | null = null;
+    unconfirmedCircleCards.current = false;
+    // True when this load is still the latest and showed cards it never confirmed.
+    const stoppedWithUnconfirmedCards = () =>
+      earlyCircleReads !== null &&
+      activeCircleReads.current === earlyCircleReads &&
+      unconfirmedCircleCards.current;
 
     try {
       // Validate network configuration before proceeding
@@ -3643,9 +3660,15 @@ export default function Dashboard() {
           const card = await readCircleCard(circleId, lead, objectData, { memberCount: 1 });
           return card.kind === 'circle' ? card.circle : null;
         },
-        show: (found) => setCircles((shown) => mergeCirclesById(shown, found)),
+        show: (found) => {
+          if (addsNewCircles(renderedCircles.current, found)) unconfirmedCircleCards.current = true;
+          setCircles((shown) => mergeCirclesById(shown, found));
+        },
         onReadError: (circleId, readError) => {
-          console.warn(`Early read of circle ${circleId} failed; the full load reads it again:`, readError);
+          // A failed object read is read again in the full load's batch; a
+          // failed fields or config read is shared (oncePerKey), and the full
+          // load counts the circle as unreadable.
+          console.warn(`Early read of circle ${circleId} failed; the full load decides whether it is shown:`, readError);
         },
       });
       earlyCircleReads = loadCircleReads;
@@ -4213,6 +4236,7 @@ export default function Dashboard() {
       // — which is exactly what the error handler below was built to do.
       if (initialResults.degraded && freshCirclesArray.length === 0) {
         console.warn('[dashboard] circle scan degraded and empty — keeping cached circles');
+        if (stoppedWithUnconfirmedCards()) setCircleListStopped(true);
         setNetworkError({
           type: 'service_unavailable',
           message:
@@ -4241,9 +4265,11 @@ export default function Dashboard() {
           freshCirclesArray.forEach(circle => byId.set(circle.id, circle));
           return Array.from(byId.values());
         });
+        setCircleListStopped(false);
       } else {
         // Always update the circles state with fresh data and cache it
         setCircles(freshCirclesArray);
+        setCircleListStopped(false);
         setCacheItem(cacheKey, freshCirclesArray);
 
         // Store admin circle IDs in localStorage for use by the Navbar component
@@ -4307,6 +4333,9 @@ export default function Dashboard() {
       });
       
       setError(userMessage);
+      // Early cards this load showed are not the user's circles: their counts
+      // must not read as totals next to the error.
+      if (stoppedWithUnconfirmedCards()) setCircleListStopped(true);
       
       // If fetch fails but we have cached circles, keep them and show appropriate messaging
       if (circles.length > 0) {
@@ -4407,6 +4436,8 @@ export default function Dashboard() {
         
         // Reset all user state
         activeCircleReads.current?.close();
+        unconfirmedCircleCards.current = false;
+        setCircleListStopped(false);
         setCircles([]);
         setBalance('0');
         setAllCoins([]);
@@ -5815,7 +5846,7 @@ export default function Dashboard() {
   const circlesUnknown = !loading && circles.length === 0 && networkError.type !== null;
   // While the load runs, a count is not a total: "…" before the first circle
   // is found, "found so far" after (circle-list-loading.ts).
-  const circleListStatus = circleListLoadStatus(loading, circles.length);
+  const circleListStatus = circleListLoadStatus(loading, circles.length, circleListStopped);
   const fundedTokens = allCoins.filter((coin) => Number(coin.balance) > 0);
   const networkLabel = network === 'mainnet' ? 'Mainnet' : 'Testnet';
   const walletValueDisplay = !walletBalanceKnown
