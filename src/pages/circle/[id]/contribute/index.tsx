@@ -46,6 +46,7 @@ import { memberEventTimes, membershipFromEventTimes, readEveryEvent } from '@/li
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { lookupMemberNames } from '@/lib/member-name-lookup';
 import { roundMemberStatusCopy, type RoundMemberStatus } from '@/lib/round-member-status';
+import { formatCoinAmount, walletBalanceLines } from '@/lib/wallet-balance-headline';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   mapCurrencyCodeToIntent,
@@ -96,9 +97,11 @@ const formatUSD = (amount: number): string => {
 
 type PaymentCurrency = 'USDC' | 'SUI';
 
+// "0.10 USDC", not "$0.10 USDC": the coin's name carries the unit. Cents are
+// whole numbers, so two decimals are exact.
 const formatUsdCentsAsUsdc = (usdCents: number): string => {
   const cents = Number.isFinite(usdCents) ? usdCents : 0;
-  return `${formatUSD(cents / 100)} USDC`;
+  return `${(cents / 100).toFixed(2)} USDC`;
 };
 
 // Format currency value based on currency type - MOVED TO MODULE SCOPE
@@ -127,10 +130,11 @@ const formatCurrency = (amount: number, currencyType: string = 'USD') => {
   const format = currencyFormats[currencyType] || currencyFormats['USD'];
   
   try {
+    // The currency's own minimum digits: "$0.10" and "$0.00", not "$0.1"
+    // and "$0"; FCFA keeps none.
     return new Intl.NumberFormat(format.locale, {
       style: 'currency',
       currency: format.code,
-      minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(amount);
   } catch {
@@ -366,6 +370,10 @@ export default function ContributeToCircle() {
   // so the page says so instead of "Not Paid" (and offers no deposit payment).
   const [depositStatusUnreadable, setDepositStatusUnreadable] = useState(false);
   const [fetchingBalance, setFetchingBalance] = useState(false);
+  // The wallet's balances have been read at least once (each coin may still
+  // have failed, which leaves it null): until then the balance is loading,
+  // after that a null balance is "Couldn't check".
+  const [walletBalancesRead, setWalletBalancesRead] = useState(false);
   const [isPayingDeposit, setIsPayingDeposit] = useState(false);
 
   // Add state to track custody wallet stablecoin balance
@@ -380,8 +388,6 @@ export default function ContributeToCircle() {
   const [userUsdcBalance, setUserUsdcBalance] = useState<number | null>(null);
   const [showDirectDepositOption, setShowDirectDepositOption] = useState<boolean>(false);
   const [directDepositProcessing, setDirectDepositProcessing] = useState<boolean>(false);
-  const [convertedUserUsdcBalanceDisplay, setConvertedUserUsdcBalanceDisplay] = useState<string | null>(null);
-  const [totalSuiEquivalentDisplay, setTotalSuiEquivalentDisplay] = useState<string | null>(null);
   
   // State for local currency display of custody USDC balances
   const [custodyUsdcTotalLocalDisplay, setCustodyUsdcTotalLocalDisplay] = useState<string | null>(null);
@@ -713,81 +719,6 @@ export default function ContributeToCircle() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [circle]);
-
-  // Effect to convert USDC balance to local currency for display
-  useEffect(() => {
-    const convertBalance = async () => {
-      if (userUsdcBalance !== null && circle?.currencyType && circle.currencyType !== 'USD') {
-        try {
-          const converted = await priceService.convertFromUSD(userUsdcBalance, circle.currencyType);
-          setConvertedUserUsdcBalanceDisplay(formatCurrency(converted, circle.currencyType));
-        } catch (error) {
-          console.error('Error converting USDC balance to local currency:', error);
-          setConvertedUserUsdcBalanceDisplay(null); // Reset or handle error display
-        }
-      } else if (userUsdcBalance !== null && circle?.currencyType === 'USD') {
-        setConvertedUserUsdcBalanceDisplay(formatCurrency(userUsdcBalance, 'USD'));
-      } else {
-        setConvertedUserUsdcBalanceDisplay(null);
-      }
-    };
-    convertBalance();
-  }, [userUsdcBalance, circle?.currencyType]);
-
-  // Effect to calculate and format total SUI equivalent balance for display
-  useEffect(() => {
-    const calculateTotalDisplay = async () => {
-      if (userBalance !== null && suiPrice > 0) {
-        let currentTotalSuiEquivalent = userBalance;
-        if (userUsdcBalance !== null && userUsdcBalance > 0) {
-          currentTotalSuiEquivalent += userUsdcBalance / suiPrice; // Convert USDC to SUI and add
-        }
-
-        let displayString = `${currentTotalSuiEquivalent.toFixed(4)} SUI`;
-        const usdEquivalent = currentTotalSuiEquivalent * suiPrice;
-
-        if (circle?.currencyType && circle.currencyType !== 'USD') {
-          try {
-            const localEquivalent = await priceService.convertFromUSD(usdEquivalent, circle.currencyType);
-            // Ensure formatCurrency receives the amount in the primary unit of the currency, not cents
-            displayString += ` (≈ ${formatCurrency(localEquivalent, circle.currencyType)})`;
-          } catch (error) {
-            console.error('Error converting total SUI equivalent to local currency:', error);
-            displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Fallback to USD display
-          }
-        } else {
-          displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Default to USD display
-        }
-        setTotalSuiEquivalentDisplay(displayString);
-
-      } else if (userBalance !== null) {
-        // Only SUI balance is available, or SUI price is missing
-        let displayString = `${userBalance.toFixed(4)} SUI`;
-        if (suiPrice > 0) {
-          const usdEquivalent = userBalance * suiPrice;
-          if (circle?.currencyType && circle.currencyType !== 'USD') {
-            try {
-              const localEquivalent = await priceService.convertFromUSD(usdEquivalent, circle.currencyType);
-              displayString += ` (≈ ${formatCurrency(localEquivalent, circle.currencyType)})`;
-            } catch (error) {
-              console.error('Error converting SUI balance to local currency:', error);
-              displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Fallback to USD
-            }
-          } else {
-            displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Default to USD
-          }
-        } else {
-          // SUI price is not available, only show SUI amount
-        }
-        setTotalSuiEquivalentDisplay(displayString);
-
-      } else {
-        setTotalSuiEquivalentDisplay(null); // No balance to display
-      }
-    };
-
-    calculateTotalDisplay();
-  }, [userBalance, userUsdcBalance, suiPrice, circle?.currencyType]);
 
   // Effect to convert custody USDC balances to local currency for display
   useEffect(() => {
@@ -1716,6 +1647,7 @@ export default function ContributeToCircle() {
       setDepositStatusUnreadable(true);
     } finally {
       setFetchingBalance(false);
+      setWalletBalancesRead(true);
     }
   };
 
@@ -3127,6 +3059,13 @@ export default function ContributeToCircle() {
     ? "Couldn't check your deposit just now."
     : !userDepositPaid ? 'Deposit still required.' : roundStatusCopy.detail;
   const circleModeLabel = isSuiCircleModeEnabled ? 'SUI' : 'USDC';
+  // The wallet's balance in the circle's own coin, and the other coin on its
+  // own line: never one coin converted into the other (wallet-balance-headline.ts).
+  const walletBalance = walletBalanceLines({
+    circleCoin: circleModeLabel,
+    sui: userBalance,
+    usdc: userUsdcBalance,
+  });
   const walletSummaryLabel = fetchingBalance ? 'Refreshing' : userAddress ? 'Connected' : 'Not ready';
   const walletSummaryDetail = userAddress
     ? `${userAddress.substring(0, 6)}...${userAddress.substring(userAddress.length - 4)}`
@@ -3189,17 +3128,16 @@ export default function ContributeToCircle() {
     }
   };
 
-  const cycleSummaryLabel = currentCycle > 0 ? `Cycle ${currentCycle}` : 'Setup';
-  const cycleSummaryDetail = circle?.pausedAfterCycle
-    ? 'Paused after payout'
-    : circle?.isActive
-      ? roundStatusCopy.roundState
-      : 'Waiting for activation';
+  // No lap ("Cycle N") tile: current_cycle counts laps, not rounds, and the
+  // round panel at the top already shows the circle-wide round number.
+  // Says which amount it is, so "Nothing due" never sits over a bare figure.
   const mobilePaymentAmountLabel = !circle || depositStatusUnreadable
     ? 'Unavailable'
-    : selectedPaymentCurrency === 'SUI'
-      ? `${(!userDepositPaid ? getSecurityDepositInSui() : getValidContributionAmount()).toFixed(4)} SUI`
-      : formatUsdCentsAsUsdc(!userDepositPaid ? circle.securityDepositUsd || 0 : circle.contributionAmountUsd || 0);
+    : `${!userDepositPaid ? 'Deposit' : 'Share'}: ${
+        selectedPaymentCurrency === 'SUI'
+          ? `${(!userDepositPaid ? getSecurityDepositInSui() : getValidContributionAmount()).toFixed(4)} SUI`
+          : formatUsdCentsAsUsdc(!userDepositPaid ? circle.securityDepositUsd || 0 : circle.contributionAmountUsd || 0)
+      }`;
 
   // Update the renderContributionOptions function to show a message when user is the current recipient
   // Rendered at page level, NOT inside renderContributionOptions(): that
@@ -3349,6 +3287,7 @@ export default function ContributeToCircle() {
       userUsdcBalance !== null &&
       selectedPaymentCurrency === 'USDC';
     const showPrimaryWalletActionCard = showSuiDirectPayCard || showUsdcDirectPayCard;
+    const userUsdcBalanceText = userUsdcBalance === null ? null : formatCoinAmount(userUsdcBalance, 'USDC');
     const showUsdcSwapAssist =
       circle &&
       selectedPaymentCurrency === 'USDC' &&
@@ -3393,9 +3332,9 @@ export default function ContributeToCircle() {
         <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className={sectionEyebrowClass}>Payment</p>
-            <h3 className={`${sectionTitleClass} mt-2`}>Make Contribution</h3>
+            <h3 className={`${sectionTitleClass} mt-2`}>Pay Your Security Deposit</h3>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              Review the current payment step, choose the allowed token mode, and complete this cycle&apos;s action.
+              Pay your security deposit here, in {circleModeLabel}.
             </p>
           </div>
           <button
@@ -3409,71 +3348,6 @@ export default function ContributeToCircle() {
           </button>
         </div>
 
-        <div className={`${mutedPanelClass} mb-4`}>
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-              <p className={sectionEyebrowClass}>Token Mode</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className={subtleTagClass}>Circle mode: {circleModeLabel}</span>
-                <span className={subtleTagClass}>Selected payment: {selectedPaymentCurrency}</span>
-              </div>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
-                Token mode is admin-managed. {isSuiCircleModeEnabled ? 'This circle currently routes active-cycle payments in SUI.' : 'This circle currently routes active-cycle payments in USDC.'}
-              </p>
-            </div>
-            <div className="inline-flex w-full rounded-full border border-stone-200 bg-white p-1 shadow-sm sm:w-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSuiCircleModeEnabled) {
-                    toast.error('Circle is currently in SUI mode. USDC is unavailable while SUI mode is active.');
-                    return;
-                  }
-                  setCurrencyTabIndex(0);
-                }}
-                disabled={isSuiCircleModeEnabled}
-                className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition-colors sm:flex-none ${
-                  currencyTabIndex === 0
-                    ? 'bg-slate-950 text-white'
-                    : isSuiCircleModeEnabled
-                      ? 'cursor-not-allowed text-stone-400'
-                      : 'text-slate-600 hover:bg-stone-100'
-                }`}
-              >
-                USDC
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isSuiCircleModeEnabled) {
-                    toast.error('SUI mode is disabled by the circle admin.');
-                    return;
-                  }
-                  console.log(
-                    '[analytics] sui_circle_mode_selected',
-                    JSON.stringify({
-                      circleId: circle?.id,
-                      userAddress,
-                      timestamp: new Date().toISOString(),
-                    })
-                  );
-                  setCurrencyTabIndex(1);
-                }}
-                disabled={!isSuiCircleModeEnabled}
-                className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition-colors sm:flex-none ${
-                  currencyTabIndex === 1
-                    ? 'bg-slate-950 text-white'
-                    : isSuiCircleModeEnabled
-                      ? 'text-slate-600 hover:bg-stone-100'
-                      : 'cursor-not-allowed text-stone-400'
-                }`}
-              >
-                SUI
-              </button>
-            </div>
-          </div>
-        </div>
-
         {/* The custody wallet id resolves separately from the rest of the circle
             read, so it can still be missing here after a transient RPC failure.
             Say so rather than leaving every payment button inert with no reason. */}
@@ -3482,7 +3356,7 @@ export default function ContributeToCircle() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">Circle Wallet</p>
             <h4 className="mt-2 font-semibold text-amber-950">Still loading this circle&apos;s wallet</h4>
             <p className="mt-2 text-sm leading-6 text-amber-900/80">
-              Payments stay disabled until the circle&apos;s custody wallet finishes loading. This usually clears in a
+              Payments stay disabled until the circle&apos;s wallet finishes loading. This usually clears in a
               moment; if it persists, refresh the status below.
             </p>
             <button
@@ -3642,10 +3516,12 @@ export default function ContributeToCircle() {
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Wallet Payment</p>
                 <h4 className="mt-2 font-semibold text-emerald-950">Use USDC from your wallet</h4>
                 <p className="mt-2 text-sm leading-6 text-emerald-900/80">
-                  You have <span className="font-medium">
-                    {convertedUserUsdcBalanceDisplay ? `${convertedUserUsdcBalanceDisplay} (approx. ${formatUSD(userUsdcBalance)})` : `${formatUSD(userUsdcBalance)} USDC`}
-                  </span> in your wallet.
-                  You can directly deposit {!userDepositPaid ? 'security deposit' : 'contribution'} without swapping SUI.
+                  You have enough USDC to pay your security deposit.
+                  {userUsdcBalanceText && (
+                    <>
+                      {' '}Your wallet holds <span className="font-medium">{userUsdcBalanceText}</span>.
+                    </>
+                  )}
                 </p>
                 <div className="mt-3">
                   <button
@@ -4214,7 +4090,7 @@ export default function ContributeToCircle() {
                   <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
                     <span className={subtleTagClass}>{circleStatusLabel}</span>
                     <span className={subtleTagClass}>{paymentStatusLabel}</span>
-                    <span className={subtleTagClass}>Mode {circleModeLabel}</span>
+                    <span className={subtleTagClass}>Pays in {circleModeLabel}</span>
                   </div>
                 )}
               </div>
@@ -4280,23 +4156,12 @@ export default function ContributeToCircle() {
                           Circle
                         </p>
                         <p className="mt-2 text-sm font-semibold text-slate-950">{circleStatusLabel}</p>
-                        <p className="mt-1 text-xs text-slate-500">Mode {circleModeLabel}</p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollToContributeSection('circle')}
-                        className={mobileWorkspaceButtonClass}
-                      >
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                          Cycle
-                        </p>
-                        <p className="mt-2 text-sm font-semibold text-slate-950">{cycleSummaryLabel}</p>
-                        <p className="mt-1 text-xs text-slate-500">{cycleSummaryDetail}</p>
+                        <p className="mt-1 text-xs text-slate-500">Pays in {circleModeLabel}</p>
                       </button>
                       <button
                         type="button"
                         onClick={() => scrollToContributeSection('payment')}
-                        className={mobileWorkspaceButtonClass}
+                        className={`${mobileWorkspaceButtonClass} col-span-2`}
                       >
                         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                           Payment
@@ -4310,7 +4175,7 @@ export default function ContributeToCircle() {
               )}
 
               {!loading && circle && (
-                <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-4">
+                <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
                   <div className={mutedPanelClass}>
                     <p className={sectionEyebrowClass}>Contribution</p>
                     <div className="mt-3 text-lg font-semibold text-slate-950">
@@ -4321,7 +4186,7 @@ export default function ContributeToCircle() {
                         currencyType={circle.currencyType}
                       />
                     </div>
-                    <p className="mt-2 text-sm text-slate-500">Required per active cycle.</p>
+                    <p className="mt-2 text-sm text-slate-500">A member&apos;s share for one round.</p>
                   </div>
                   <div className={mutedPanelClass}>
                     <p className={sectionEyebrowClass}>Deposit</p>
@@ -4340,20 +4205,11 @@ export default function ContributeToCircle() {
                     </p>
                   </div>
                   <div className={mutedPanelClass}>
-                    <p className={sectionEyebrowClass}>Cycle</p>
+                    <p className={sectionEyebrowClass}>Pays In</p>
                     <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                      {currentCycle > 0 ? `Cycle ${currentCycle}` : 'Setup'}
+                      {circleModeLabel}
                     </p>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {circle.pausedAfterCycle ? 'Cycle completed and awaiting resume.' : circle.isActive ? 'Payments are open for the current cycle.' : 'Waiting for activation.'}
-                    </p>
-                  </div>
-                  <div className={mutedPanelClass}>
-                    <p className={sectionEyebrowClass}>Selected Mode</p>
-                    <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                      {selectedPaymentCurrency}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">You can only use modes allowed by the circle admin.</p>
+                    <p className="mt-2 text-sm text-slate-500">Every deposit and share in this circle is in {circleModeLabel}.</p>
                   </div>
                 </div>
               )}
@@ -4403,11 +4259,18 @@ export default function ContributeToCircle() {
 
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Available Balance</p>
-                      {fetchingBalance || totalSuiEquivalentDisplay === null ? (
+                      <p className={sectionEyebrowClass}>Your Balance</p>
+                      {fetchingBalance || !walletBalancesRead ? (
                         <div className="mt-3 h-7 w-44 animate-pulse rounded bg-stone-200"></div>
                       ) : (
-                        <p className="mt-3 text-lg font-semibold text-slate-950">{totalSuiEquivalentDisplay}</p>
+                        <>
+                          <p className="mt-3 text-lg font-semibold text-slate-950">
+                            {walletBalance.headline ?? "Couldn't check"}
+                          </p>
+                          {walletBalance.otherCoin && (
+                            <p className="mt-1 text-sm text-slate-500">{walletBalance.otherCoin}</p>
+                          )}
+                        </>
                       )}
                     </div>
                     <div className={mutedPanelClass}>
@@ -4431,7 +4294,7 @@ export default function ContributeToCircle() {
                     <p className={sectionEyebrowClass}>Circle Overview</p>
                     <h3 className={`${sectionTitleClass} mt-2`}>Circle Details</h3>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
-                      Contribution rules, current cycle progress, and live custody balances for this circle.
+                      What each member pays, and the money in this circle&apos;s wallet.
                     </p>
                   </div>
 
@@ -4483,8 +4346,8 @@ export default function ContributeToCircle() {
                     <div className={`${mutedPanelClass} md:col-span-2`}>
                       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <p className={sectionEyebrowClass}>Custody Balances</p>
-                          <h4 className="mt-2 text-lg font-semibold text-slate-950">Custody Wallet Balances</h4>
+                          <p className={sectionEyebrowClass}>Circle Wallet</p>
+                          <h4 className="mt-2 text-lg font-semibold text-slate-950">Money in this circle&apos;s wallet</h4>
                         </div>
                         <button
                           onClick={refreshData}
@@ -4528,12 +4391,12 @@ export default function ContributeToCircle() {
                               <div className="mt-4 space-y-2">
                                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
                                   <div className="h-3 w-3 rounded-sm bg-amber-300"></div>
-                                  <span>{suiSecurityDepositBalance !== null ? suiSecurityDepositBalance.toFixed(6) : '0.00'} SUI</span>
+                                  <span>{suiSecurityDepositBalance !== null ? `${suiSecurityDepositBalance.toFixed(6)} SUI` : '-'}</span>
                                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Security Deposits</span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
                                   <div className="h-3 w-3 rounded-sm bg-emerald-300"></div>
-                                  <span>{suiContributionBalance !== null ? suiContributionBalance.toFixed(6) : '0.00'} SUI</span>
+                                  <span>{suiContributionBalance !== null ? `${suiContributionBalance.toFixed(6)} SUI` : '-'}</span>
                                   <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Available for Contributions</span>
                                 </div>
                               </div>
@@ -4573,7 +4436,7 @@ export default function ContributeToCircle() {
                       </div>
 
                       {!fetchingSuiBalance && custodySuiBalance === null && !loadingStablecoinBalance && custodyStablecoinBalance === null && (
-                        <p className="py-4 text-center text-sm text-slate-500">Could not fetch custody wallet balances.</p>
+                        <p className="py-4 text-center text-sm text-slate-500">Couldn&apos;t read this circle&apos;s wallet just now.</p>
                       )}
                     </div>
                   </div>
