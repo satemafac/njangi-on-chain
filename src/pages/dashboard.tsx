@@ -46,11 +46,11 @@ import {
   type TransactionCircleScan,
   type TransactionScanCoverage,
 } from '@/lib/transaction-circle-scan';
-import { readObjects } from '@/lib/sui-read';
+import { createReadLimiter, isRateLimitedReadError } from '@/lib/read-limiter';
 import { cetusService } from '@/lib/cetus-service';
 import { ZkLoginClient } from '@/services/zkLoginClient';
 import { isSwapsEnabled } from '@/config/feature-flags';
-import { getCircleConfigFieldsByObjectId, getCircleConfigObjectId } from '@/lib/circle-config';
+import { getCircleConfigFieldsByObjectId, getCircleConfigObjectId, type CircleConfigFields } from '@/lib/circle-config';
 import { recordedCircleAmounts } from '@/lib/circle-amount-display';
 import type { CircleCoinTerms } from '@/lib/circle-coin-terms';
 import { nextPayoutView } from '@/lib/next-payout';
@@ -117,7 +117,6 @@ import {
   getSuiClientFromPool,
   clearSuiClientPool,
   batchFetchCircleObjects,
-  batchFetchDynamicFields,
   batchQueryEvents,
   getCachedCircleObject,
   setCachedCircleObject,
@@ -130,7 +129,6 @@ import {
 } from '@/services/sui-rpc-failover';
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { isResolvedSuiObjectId } from '@/lib/sui-object-id';
-import { normalizeSuiObjectId } from '@mysten/sui/utils';
 import {
   memberDepositPromptFor,
   memberDepositPromptsFor,
@@ -392,6 +390,19 @@ class RateLimitedRequestQueue {
 }
 
 const globalRequestQueue = new RateLimitedRequestQueue();
+
+// NJA-4877: the circle load's GraphQL list reads (the transaction scan's pages
+// and the per-package wallet lookups) go through this limiter, not the queue
+// above. The queue's spacing was most of the load's time, and its 429 pause
+// never saw a GraphQL 429. Here reads start at once, four at a time, and only
+// a rate-limited read waits (1 s, 3 s, then 6 s: the public GraphQL service's
+// limit was seen to outlast 4 s). One still rate limited after that fails: the
+// scan ends as a degraded load, never as a shorter history.
+const circleListReads = createReadLimiter({
+  concurrency: 4,
+  backoffMs: [1000, 3000, 6000],
+  isRateLimited: isRateLimitedReadError,
+});
 
 // Cache for getUserPackageIds to avoid repeated expensive queries
 const userPackageIdsCache = new Map<string, { 
@@ -2506,7 +2517,7 @@ export default function Dashboard() {
   }, [selectedCurrency, suiPrice, balance, allCoins]);
   // Convert SUI amount to selected currency using price service
   // Process circle data correctly after the contract restructuring
-  const processCircleObject = async (objectData: EnhancedObjectData, userAddress: string, circleCreationData?: CircleCreatedEvent, client?: SuiClient, transactionTimestamp?: number, transactionDigest?: string) => {
+  const processCircleObject = async (objectData: EnhancedObjectData, userAddress: string, circleCreationData?: CircleCreatedEvent, client?: SuiClient, transactionTimestamp?: number, transactionDigest?: string, readConfig?: (configObjectId: string) => Promise<CircleConfigFields | null>) => {
     // Use optional chaining and nullish coalescing for safer access
     if (!objectData?.data?.content?.fields) { 
       console.warn('Invalid object data structure or missing fields', objectData);
@@ -2559,7 +2570,11 @@ export default function Dashboard() {
       // Throws when the config can't be read. Falling through to the
       // defaults below would show a 3-member cap and zero amounts as this
       // circle's real terms; the caller counts the circle as unreadable.
-      const configFields = await getCircleConfigFieldsByObjectId(client, configObjectId);
+      // The circle load passes readConfig, which reads each config once per
+      // load (a circle found twice, by receipt and by event, read it twice).
+      const configFields = await (readConfig
+        ? readConfig(configObjectId)
+        : getCircleConfigFieldsByObjectId(client, configObjectId));
       if (!configFields) {
         throw new Error(`CircleConfig ${configObjectId} could not be read`);
       }
@@ -3073,77 +3088,40 @@ export default function Dashboard() {
         ...(await getCachedUserPackageIds(userAddress)),
       ]));
       
-      const allRelevantWalletEvents: any[] = [];
-      
-      // Query each package ID for wallet events (non-blocking)
-      for (const packageId of packageIdsToCheck) {
+      // NJA-4877: one lookup per package, all started together through the
+      // circle-list limiter (they used to run one after another through the
+      // page queue, about a second each). A package whose lookup fails, a 429
+      // still refused after the limiter's waits included, adds no wallet ids;
+      // it is skipped, never read as "no wallets". Only the delete flow uses
+      // a circle's wallet id, and it resolves a missing one itself.
+      const lookups = await Promise.all(packageIdsToCheck.map(async (packageId) => {
         try {
-          console.log(`💰 Querying wallet events for package ${packageId}`);
-
-          // Simple query with comprehensive error handling - never throw
-          let response;
-          try {
-            response = await retryApiCall(
-              async () => {
-                try {
-                  return await client.queryEvents({
-                    query: { MoveEventType: `${packageId}::njangi_custody::CustodyWalletCreated` },
-                    limit: 1000,
-                    order: 'descending'
-                  });
-                } catch (err) {
-                  // Wallet event enrichment is supplementary, so expected RPC/network
-                  // failures should degrade to empty results instead of surfacing.
-                  if (isGracefulDashboardQueryError(err)) {
-                    return { data: [] }; // Return empty result for deleted packages
-                  }
-                  throw err; // Re-throw other errors
-                }
-              },
-              1, // Single retry for wallet events
-              500,
-              `queryEvents CustodyWalletCreated pkg ${packageId}`,
-              1,
-              undefined,
-              true // gracefulFailure
-            );
-          } catch (queryError) {
-            // Expected for packages not on current network or deleted circles
-            const errorMsg = getSuiRpcErrorMessage(queryError);
-            if (isGracefulDashboardQueryError(queryError)) {
-              console.log(`💰 Package ${packageId} not accessible, skipping wallet events...`);
-            } else {
-              console.warn(`💰 Wallet events query failed for ${packageId}:`, errorMsg);
-            }
-            continue; // Skip to next package
-          }
-
-          if (response?.data) {
-            // Filter only for circles we care about
-            const relevantWalletEvents = response.data.filter((event: any) => {
-              const eventJson = event.parsedJson as { circle_id?: string };
-              return eventJson?.circle_id && circleIds.includes(eventJson.circle_id);
-            });
-
-            // Add package info to each event
-            relevantWalletEvents.forEach((event: any) => {
-              event._packageId = packageId;
-            });
-
-            allRelevantWalletEvents.push(...relevantWalletEvents);
-            console.log(`💰 Found ${relevantWalletEvents.length} relevant wallet events in package ${packageId}`);
-          }
+          const response = await circleListReads.run(() => client.queryEvents({
+            query: { MoveEventType: `${packageId}::njangi_custody::CustodyWalletCreated` },
+            limit: 1000,
+            order: 'descending'
+          }));
+          const relevantWalletEvents = (response?.data ?? []).filter((event: any) => {
+            const eventJson = event.parsedJson as { circle_id?: string };
+            return eventJson?.circle_id && circleIds.includes(eventJson.circle_id);
+          });
+          // Add package info to each event
+          relevantWalletEvents.forEach((event: any) => {
+            event._packageId = packageId;
+          });
+          console.log(`💰 Found ${relevantWalletEvents.length} relevant wallet events in package ${packageId}`);
+          return relevantWalletEvents;
         } catch (error) {
-          // Final catch-all - handle deleted packages gracefully
           const errorMsg = getSuiRpcErrorMessage(error);
-          if (isGracefulDashboardQueryError(error)) {
-            console.log(`💰 Package ${packageId} deleted or not available (likely from package upgrade)`);
+          if (isGracefulDashboardQueryError(error) && !isRateLimitedReadError(error)) {
+            console.log(`💰 Package ${packageId} not accessible, skipping wallet events...`);
           } else {
-            console.warn(`💰 Unexpected error for package ${packageId}:`, errorMsg.substring(0, 100));
+            console.warn(`💰 Wallet events for package ${packageId} couldn't be read, skipping them:`, errorMsg.substring(0, 100));
           }
-          // Continue with other packages - wallet events are supplementary data and deleted packages are expected
+          return [] as any[];
         }
-      }
+      }));
+      const allRelevantWalletEvents: any[] = lookups.flat();
       
         console.log(`💰 Total relevant wallet events found: ${allRelevantWalletEvents.length} across ${packageIdsToCheck.length} packages`);
         return allRelevantWalletEvents;
@@ -3402,26 +3380,23 @@ export default function Dashboard() {
   // NJA-4876: the scan stops after a fixed number of pages and now says so
   // (stoppedAtCap, transactionsChecked) instead of only warning in the
   // console; the circle list shows it (transaction-circle-scan.ts).
+  // NJA-4877: each page is read through the circle-list limiter, not the page
+  // queue (9 s of spacing for ten pages). A page that can't be read, a 429
+  // still refused after the limiter's waits included, fails the scan, and the
+  // load ends degraded. The queue's graceful mode answered such a page with
+  // an empty list, which the scan took for the end of the history.
   const queryUserCircleEventsFromTransactions = useCallback(async (
     client: SuiClient,
     userAddress: string
   ): Promise<TransactionCircleScan<any>> => {
-    const scan = await scanRecentTransactions<any>((cursor, pageNumber) =>
-      retryApiCall(
-        () => client.queryTransactionBlocks({
-          filter: { FromAddress: userAddress },
-          cursor,
-          limit: 1000,
-          order: 'descending',
-          options: { showEvents: true }
-        }),
-        2,
-        1000,
-        `queryUserCircleTransactions page ${pageNumber}`,
-        3,
-        undefined,
-        true
-      ),
+    const scan = await scanRecentTransactions<any>((cursor) =>
+      circleListReads.run(() => client.queryTransactionBlocks({
+        filter: { FromAddress: userAddress },
+        cursor,
+        limit: 1000,
+        order: 'descending',
+        options: { showEvents: true }
+      })),
     );
 
     const relevantTransactions = scan.transactions.filter((tx: any) =>
@@ -3608,6 +3583,11 @@ export default function Dashboard() {
           return circleData ?? null;
         },
       );
+      // A circle's config, read once per load whichever lead asks for it.
+      const readCircleConfigOnce = oncePerKey(
+        (configObjectId: string) => configObjectId,
+        (configObjectId: string) => getCircleConfigFieldsByObjectId(client, configObjectId),
+      );
       // The circle's card from its fields and config, processed once per lead.
       const processCircleOnce = oncePerKey(
         (circleId: string, metadata: CircleLead, _circleData: any) => circleLeadKey(circleId, metadata),
@@ -3620,7 +3600,8 @@ export default function Dashboard() {
             metadata.eventData as CircleCreatedEvent | undefined,
             client,
             metadata.createdAt,
-            metadata.transactionDigest
+            metadata.transactionDigest,
+            readCircleConfigOnce,
           );
         },
       );
@@ -3822,7 +3803,11 @@ export default function Dashboard() {
         if (cachedData && cachedData.circles) {
           console.log(`🔍 DEBUG: Using stale cached data with ${cachedData.circles.length} circles`);
           console.log(`🔍 DEBUG: This is why our fetchUserCircles debug logs don't show - using cache instead!`);
-          initialResults = cachedData;
+          // NJA-4877: the load failed, so a saved list is not the user's
+          // circles: degraded makes the full load merge it, never replace.
+          // (A scan page refused after the limiter's waits lands here while
+          // the event scan's fresh result sits in this cache entry.)
+          initialResults = { ...cachedData, degraded: true };
           setPaginationState({
             adminCursor: cachedData.adminCursor,
             memberCursor: cachedData.memberCursor,
@@ -3853,40 +3838,17 @@ export default function Dashboard() {
         return eventData.circle_id;
       }).filter(Boolean);
       
-      // Two independent wallet-id sources — targeted wallet events and the
-      // circles' dynamic fields — feed separate maps that are merged below, so
-      // fetch them concurrently instead of one-after-the-other. Both are
-      // best-effort: on failure the page still renders without wallet ids.
+      // Wallet ids come from the CustodyWalletCreated events, best-effort: on
+      // failure the page still renders without them. (The dynamic-field read
+      // that ran beside this matched no field, a 20-request no-op; removed in
+      // NJA-4877.)
       let walletEvents: any[] = [];
-      let dynamicFieldsMap: Map<string, Array<Record<string, unknown>>> = new Map();
       if (initialCircleIds.length > 0) {
         setLoadingProgress({ stage: 'fetching_events', current: 2, total: 3, message: 'Loading wallet info...' });
-        const [walletEventsResult, dynamicFieldsResult] = await Promise.all([
-          queryWalletEventsForCircles(client, currentPackageId, initialCircleIds, userAddress).catch((error) => {
-            console.warn('Wallet event enrichment failed, continuing without it:', error);
-            return [] as any[];
-          }),
-          batchFetchDynamicFields(
-            initialCircleIds.slice(0, 20), // Limit to first 20 for initial load
-            client,
-            {
-              maxConcurrent: 2,
-              onProgress: (fetched, total) => {
-                setLoadingProgress({
-                  stage: 'fetching_metadata',
-                  current: fetched,
-                  total,
-                  message: `Loading wallet info: ${fetched}/${total}...`
-                });
-              }
-            }
-          ).catch((error) => {
-            console.warn('Dynamic-field enrichment failed, continuing without it:', error);
-            return new Map<string, Array<Record<string, unknown>>>();
-          }),
-        ]);
-        walletEvents = walletEventsResult;
-        dynamicFieldsMap = dynamicFieldsResult;
+        walletEvents = await queryWalletEventsForCircles(client, currentPackageId, initialCircleIds, userAddress).catch((error) => {
+          console.warn('Wallet event enrichment failed, continuing without it:', error);
+          return [] as any[];
+        });
       }
 
       // Create a map of circle IDs to wallet IDs (from targeted wallet events)
@@ -3900,58 +3862,6 @@ export default function Dashboard() {
         }
       }
       console.log('Circle to wallet ID mapping:', Object.fromEntries(circleWalletMap));
-
-      // Resolve wallet-id dynamic fields in ONE batched read: collect every
-      // matching field's object id, then fetch them all via readObjects
-      // (chunked multiGetObjects + failover + cache) instead of awaiting a
-      // getObject per field in a nested loop.
-      const circleWalletMapFromDynamic = new Map<string, string>();
-      const walletFieldRefs: Array<{ circleId: string; objectId: string }> = [];
-      for (const [circleId, fields] of dynamicFieldsMap.entries()) {
-        for (const field of fields) {
-          const fieldName = field?.name && typeof field.name === 'object' && 'type' in field.name ? field.name.type : '';
-          const fieldType = field?.type ?? '';
-          if ((fieldName as string)?.includes?.('vector<u8>') && (fieldType as string)?.includes?.('wallet_id')) {
-            if (field.objectId) {
-              walletFieldRefs.push({ circleId, objectId: field.objectId as string });
-            }
-          }
-        }
-      }
-      if (walletFieldRefs.length > 0) {
-        try {
-          const walletFieldObjects = await readObjects(
-            walletFieldRefs.map((ref) => ref.objectId),
-            { showContent: true },
-            { network: currentNetwork },
-          );
-          walletFieldRefs.forEach((ref, idx) => {
-            const content = walletFieldObjects[idx]?.data?.content;
-            const contentFields = content && typeof content === 'object' && 'fields' in content
-              ? (content.fields as { value?: string })
-              : null;
-            // create_circle seeds this field with the CIRCLE'S OWN id as a
-            // placeholder and only update_wallet_id ever replaces it. Mapping
-            // it through hands the circle id to callers expecting a wallet.
-            const isPlaceholder =
-              typeof contentFields?.value === 'string' &&
-              normalizeSuiObjectId(contentFields.value) === normalizeSuiObjectId(ref.circleId);
-            if (contentFields?.value && !isPlaceholder) {
-              circleWalletMapFromDynamic.set(ref.circleId, contentFields.value);
-            }
-          });
-        } catch (e) {
-          // Enrichment is best-effort; continue without dynamic-field wallet ids.
-          console.warn('Batched wallet-field fetch failed, continuing without it:', e);
-        }
-      }
-
-      // Merge with event-based wallet map
-      const mergedCircleWalletMap = new Map([...circleWalletMap, ...circleWalletMapFromDynamic]);
-      // Update the original circleWalletMap with merged data
-      for (const [key, value] of mergedCircleWalletMap.entries()) {
-        circleWalletMap.set(key, value);
-      }
       
       // Create a member count map based on member events (used as fallback only)
       const memberCountMap = new Map<string, Set<string>>();
