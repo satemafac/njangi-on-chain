@@ -203,8 +203,10 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'landing.heritageAlso':
       'Also known as njangi, esusu, stokvel, tontine and many other names.',
     'landing.signInTitle': 'Sign in with a familiar account',
+    // Each provider is its own identity, so each opens its own wallet
+    // (CLAUDE.md, "Address-affecting configuration"): say so before sign-in.
     'landing.signInBody':
-      'Use Google, Facebook, or Apple with zkLogin. Wallet creation happens in the background so you can enter the app without a separate crypto onboarding step.',
+      'Sign in with Google, Facebook or Apple. We set up your wallet for you. Always pick the same option: each one opens its own wallet.',
     'landing.networkSwitchTitle': 'Switch to {network}?',
     'landing.networkSwitchBody':
       'Network environments use different wallet addresses. Switching clears the active zkLogin session so balances, circles, and history stay aligned to the environment you selected.',
@@ -753,7 +755,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Aussi appelé njangi, esusu, stokvel, tontine et bien d'autres noms.",
     'landing.signInTitle': 'Connectez-vous avec un compte familier',
     'landing.signInBody':
-      "Utilisez Google, Facebook ou Apple avec zkLogin. La création du portefeuille se fait en arrière-plan, sans étape d'intégration crypto séparée.",
+      'Connectez-vous avec Google, Facebook ou Apple. Nous créons votre portefeuille pour vous. Choisissez toujours la même option : chacune ouvre son propre portefeuille.',
     'landing.networkSwitchTitle': 'Passer sur {network} ?',
     'landing.networkSwitchBody':
       "Les environnements réseau utilisent des adresses de portefeuille différentes. Le changement efface la session zkLogin active afin que vos soldes, cercles et historique restent alignés sur l'environnement choisi.",
