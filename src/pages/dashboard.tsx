@@ -140,6 +140,7 @@ import {
   readMemberDeposit,
   type MemberDepositReading,
 } from '@/lib/member-deposit-prompt';
+import { circleReadings } from '@/lib/circle-reading-limiter';
 import {
   addEventLeads,
   addsNewCircles,
@@ -6032,12 +6033,15 @@ export default function Dashboard() {
   // all, before the next render, when either changes. NJA-4877: each circle
   // is read once, not every circle again each time the list grows; one that
   // could not be read is read again with the next list.
+  // The reads share the circle-reading limiter with the current rounds: a few
+  // circles at a time, and a read that hit a hidden rate limit is tried again
+  // before the circle counts as unreadable (circle-reading-limiter.ts).
   const memberDepositCircleIds = userAddress
     ? circles.filter((circle) => !circle.isAdmin && !circle.isActive).map((circle) => circle.id)
     : [];
   const memberDepositReadings = useIdKeyedReadings<MemberDepositReading>(
     memberDepositCircleIds,
-    (circleId) => readMemberDeposit(circleId, userAddress ?? ''),
+    (circleId) => readMemberDeposit(circleId, userAddress ?? '', circleReadings.run),
     { isFailed: (reading) => reading.status === 'unreadable', resetKey: `${userAddress ?? ''}|${network}` },
   );
 

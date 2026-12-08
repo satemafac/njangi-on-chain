@@ -26,6 +26,7 @@ import { findCurrentCycleEscrow, readCycleEscrowState } from './cycle-escrow-dis
 import { claimWindowClosed } from './cycle-escrow-collect';
 import { readChainClockMs } from './chain-clock';
 import { roundNumber } from './round-number';
+import type { ReadAttempts } from './circle-reading-limiter';
 
 /** The facts about a circle's current round the "Next payout" line needs. */
 export interface CurrentRoundFacts {
@@ -50,20 +51,17 @@ export type CurrentRoundReading =
   /** The current round, and the chain clock read with it (null if unread). */
   | { status: 'round'; round: CurrentRoundFacts; chainNowMs: number | null };
 
-/**
- * The circle's current round, read: its escrow (findCurrentCycleEscrow, the
- * same discovery the round panel uses), that escrow's state, and the chain
- * clock. Never throws: every failure is `unknown`.
- */
-/**
- * Runs one attempt of a read and may run it again: a read limiter's `run`
- * (circle-reading-limiter.ts) waits out a rate limit or a failure in transit
- * before the read counts as failed. The default runs it once.
- */
-export type ReadAttempts = <T>(read: () => Promise<T>) => Promise<T>;
+export type { ReadAttempts };
 
 const readOnce: ReadAttempts = (read) => read();
 
+/**
+ * The circle's current round, read: its escrow (findCurrentCycleEscrow, the
+ * same discovery the round panel uses), that escrow's state, and the chain
+ * clock. `attempts` may run the read again before a failure counts (a read
+ * limiter's `run`, circle-reading-limiter.ts); the default runs it once.
+ * Never throws: every failure is `unknown`.
+ */
 export async function readCurrentRound(
   network: NetworkType,
   circleId: string,
