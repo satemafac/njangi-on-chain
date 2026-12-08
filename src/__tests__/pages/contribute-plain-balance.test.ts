@@ -95,3 +95,17 @@ describe('W15 item 4: no lap count shown as the round', () => {
     expect(PAGE).toContain('md:grid md:grid-cols-2 xl:grid-cols-3');
   });
 });
+
+describe('W15 item 5: the USDC payment card says it plainly', () => {
+  it('says the member has enough USDC for the deposit, with the exact amount', () => {
+    expect(PAGE).toContain('You have enough USDC to pay your security deposit.');
+    expect(PAGE).toMatch(/const userUsdcBalanceText = userUsdcBalance === null \? null : formatCoinAmount\(userUsdcBalance, 'USDC'\);/);
+    expect(PAGE).toContain('Your wallet holds <span className="font-medium">{userUsdcBalanceText}</span>.');
+  });
+
+  it('drops the ungrammatical line and its rounded local-currency estimate', () => {
+    expect(PAGE).not.toContain('directly deposit');
+    expect(PAGE).not.toContain('without swapping SUI');
+    expect(PAGE).not.toContain('convertedUserUsdcBalanceDisplay');
+  });
+});

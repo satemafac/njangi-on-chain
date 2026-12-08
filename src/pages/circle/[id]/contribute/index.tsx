@@ -46,7 +46,7 @@ import { memberEventTimes, membershipFromEventTimes, readEveryEvent } from '@/li
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { lookupMemberNames } from '@/lib/member-name-lookup';
 import { roundMemberStatusCopy, type RoundMemberStatus } from '@/lib/round-member-status';
-import { walletBalanceLines } from '@/lib/wallet-balance-headline';
+import { formatCoinAmount, walletBalanceLines } from '@/lib/wallet-balance-headline';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   mapCurrencyCodeToIntent,
@@ -385,7 +385,6 @@ export default function ContributeToCircle() {
   const [userUsdcBalance, setUserUsdcBalance] = useState<number | null>(null);
   const [showDirectDepositOption, setShowDirectDepositOption] = useState<boolean>(false);
   const [directDepositProcessing, setDirectDepositProcessing] = useState<boolean>(false);
-  const [convertedUserUsdcBalanceDisplay, setConvertedUserUsdcBalanceDisplay] = useState<string | null>(null);
   
   // State for local currency display of custody USDC balances
   const [custodyUsdcTotalLocalDisplay, setCustodyUsdcTotalLocalDisplay] = useState<string | null>(null);
@@ -717,26 +716,6 @@ export default function ContributeToCircle() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [circle]);
-
-  // Effect to convert USDC balance to local currency for display
-  useEffect(() => {
-    const convertBalance = async () => {
-      if (userUsdcBalance !== null && circle?.currencyType && circle.currencyType !== 'USD') {
-        try {
-          const converted = await priceService.convertFromUSD(userUsdcBalance, circle.currencyType);
-          setConvertedUserUsdcBalanceDisplay(formatCurrency(converted, circle.currencyType));
-        } catch (error) {
-          console.error('Error converting USDC balance to local currency:', error);
-          setConvertedUserUsdcBalanceDisplay(null); // Reset or handle error display
-        }
-      } else if (userUsdcBalance !== null && circle?.currencyType === 'USD') {
-        setConvertedUserUsdcBalanceDisplay(formatCurrency(userUsdcBalance, 'USD'));
-      } else {
-        setConvertedUserUsdcBalanceDisplay(null);
-      }
-    };
-    convertBalance();
-  }, [userUsdcBalance, circle?.currencyType]);
 
   // Effect to convert custody USDC balances to local currency for display
   useEffect(() => {
@@ -3302,6 +3281,7 @@ export default function ContributeToCircle() {
       userUsdcBalance !== null &&
       selectedPaymentCurrency === 'USDC';
     const showPrimaryWalletActionCard = showSuiDirectPayCard || showUsdcDirectPayCard;
+    const userUsdcBalanceText = userUsdcBalance === null ? null : formatCoinAmount(userUsdcBalance, 'USDC');
     const showUsdcSwapAssist =
       circle &&
       selectedPaymentCurrency === 'USDC' &&
@@ -3530,10 +3510,12 @@ export default function ContributeToCircle() {
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Wallet Payment</p>
                 <h4 className="mt-2 font-semibold text-emerald-950">Use USDC from your wallet</h4>
                 <p className="mt-2 text-sm leading-6 text-emerald-900/80">
-                  You have <span className="font-medium">
-                    {convertedUserUsdcBalanceDisplay ? `${convertedUserUsdcBalanceDisplay} (approx. ${formatUSD(userUsdcBalance)})` : `${formatUSD(userUsdcBalance)} USDC`}
-                  </span> in your wallet.
-                  You can directly deposit {!userDepositPaid ? 'security deposit' : 'contribution'} without swapping SUI.
+                  You have enough USDC to pay your security deposit.
+                  {userUsdcBalanceText && (
+                    <>
+                      {' '}Your wallet holds <span className="font-medium">{userUsdcBalanceText}</span>.
+                    </>
+                  )}
                 </p>
                 <div className="mt-3">
                   <button
