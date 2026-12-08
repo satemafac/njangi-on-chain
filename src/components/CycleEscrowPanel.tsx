@@ -94,6 +94,7 @@ import {
   loadWhatsAppLinkNotice,
   type WhatsAppLinkNotice,
 } from '@/lib/whatsapp-link-notice';
+import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
 
 interface CycleEscrowPanelProps {
   circleId: string;
@@ -600,6 +601,19 @@ export function CycleEscrowPanel({
   // The whole pot, which is what a collect pays out. Taken from the state
   // read before the claim, which drains the balance.
   const potBase = useMemo(() => (liveState ? potBaseUnits(liveState) : '0'), [liveState]);
+
+  // Opened from a "Collect" button (circle-primary-action.ts): once the
+  // round reads as ready for this member to collect, bring its Collect
+  // button into view. Once per visit, and only for the recipient.
+  const collectRowRef = useRef<HTMLDivElement | null>(null);
+  const broughtCollectIntoView = useRef(false);
+  const collectIsOffered = isUserRecipient && stage === 'full-waiting-for-claim';
+  useEffect(() => {
+    if (!collectIsOffered || broughtCollectIntoView.current) return;
+    if (typeof window === 'undefined' || window.location.hash !== `#${COLLECT_ANCHOR}`) return;
+    broughtCollectIntoView.current = true;
+    collectRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [collectIsOffered]);
 
   const runWithSigner = useCallback(
     async (
@@ -1444,7 +1458,11 @@ export function CycleEscrowPanel({
             </div>
           ) : null}
 
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            id={COLLECT_ANCHOR}
+            ref={collectRowRef}
+            className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          >
             {/* A stalled round is still open on chain (contribute checks
                 finalized/refunded/membership, never the due date), so its
                 pay prompt stays: a late payer can still complete it. The

@@ -11,7 +11,7 @@ import { priceService } from '../services/price-service';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard as copyTextToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { debugLog } from '@/lib/debug-log';
-import { Eye, EyeOff, Settings, Trash2, CreditCard, RefreshCw, Users, X, Copy, Link, AlertCircle, Send, Shield, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
+import { Eye, EyeOff, Settings, Trash2, CreditCard, Coins, RefreshCw, Users, X, Copy, Link, AlertCircle, Send, Shield, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
 import RampPicker from '@/components/RampPicker';
 import ReceiveFundsModal from '@/components/ReceiveFundsModal';
 import CashOutGuide from '@/components/CashOutGuide';
@@ -70,6 +70,7 @@ import type { CircleCoinTerms } from '@/lib/circle-coin-terms';
 import { nextPayoutView } from '@/lib/next-payout';
 import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
 import { useCurrentRounds } from '@/hooks/useCurrentRounds';
+import { circleIdSetKey, circlePrimaryAction } from '@/lib/circle-primary-action';
 import { useIdKeyedReadings } from '@/hooks/useIdKeyedReadings';
 import {
   circleAmountView,
@@ -5978,34 +5979,30 @@ export default function Dashboard() {
     });
   }, []);
 
-  const getCirclePrimaryActionLabel = useCallback((circle: Circle) => {
-    if (circle.isActive) {
-      return 'Contribute';
-    }
-
-    if (circle.isAdmin) {
-      return 'Manage';
-    }
-
-    return 'Open';
+  // The circles where it is this member's turn to collect, as the round
+  // strip (NjangiRoundAlerts) last read them. Their cards say "Collect"
+  // instead of "Contribute" (circle-primary-action.ts).
+  const [yourTurnKey, setYourTurnKey] = useState('');
+  const handleYourTurnChange = useCallback((circleIds: string[]) => {
+    setYourTurnKey(circleIdSetKey(circleIds));
   }, []);
+  const primaryActionFor = useCallback(
+    (circle: Circle) =>
+      circlePrimaryAction(circle, {
+        yourTurnToCollect: yourTurnKey !== '' && yourTurnKey.split(',').includes(circle.id),
+      }),
+    [yourTurnKey],
+  );
+
+  const getCirclePrimaryActionLabel = useCallback(
+    (circle: Circle) => primaryActionFor(circle).label,
+    [primaryActionFor],
+  );
 
   const handleCirclePrimaryAction = useCallback((circle: Circle) => {
-    if (circle.isActive) {
-      setSelectedMobileCircle(null);
-      router.push(`/circle/${circle.id}/contribute`);
-      return;
-    }
-
-    if (circle.isAdmin) {
-      setSelectedMobileCircle(null);
-      router.push(`/circle/${circle.id}/manage`);
-      return;
-    }
-
     setSelectedMobileCircle(null);
-    router.push(`/circle/${circle.id}`);
-  }, [router]);
+    router.push(primaryActionFor(circle).href);
+  }, [router, primaryActionFor]);
 
   // Pending join requests for the circles this user organizes, read with the
   // manage page's reader (pending-join-requests.ts). A queue that could not be
@@ -6459,14 +6456,25 @@ export default function Dashboard() {
               Manage
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => router.push(`/circle/${circle.id}/contribute`)}
-            className={`${circlePrimaryActionClass} w-full sm:w-auto`}
-          >
-            <CreditCard className="mr-2 h-4 w-4" />
-            Contribute
-          </button>
+          {primaryActionFor(circle).kind === 'collect' ? (
+            <button
+              type="button"
+              onClick={() => router.push(primaryActionFor(circle).href)}
+              className={`${circlePrimaryActionClass} w-full sm:w-auto`}
+            >
+              <Coins className="mr-2 h-4 w-4" />
+              Collect
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => router.push(`/circle/${circle.id}/contribute`)}
+              className={`${circlePrimaryActionClass} w-full sm:w-auto`}
+            >
+              <CreditCard className="mr-2 h-4 w-4" />
+              Contribute
+            </button>
+          )}
           {circle.isAdmin && deleteableCircles.has(circle.id) && (
             <button
               type="button"
@@ -6866,6 +6874,7 @@ export default function Dashboard() {
               network={network as NetworkType}
               joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
               depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
+              onYourTurnChange={handleYourTurnChange}
             />
           ) : null}
           {sentJoinRequests.waiting.length > 0 ? (
@@ -8298,7 +8307,9 @@ export default function Dashboard() {
                       onClick={() => handleCirclePrimaryAction(selectedMobileCircle)}
                       className={primaryActionClass}
                     >
-                      {selectedMobileCircle.isActive ? (
+                      {primaryActionFor(selectedMobileCircle).kind === 'collect' ? (
+                        <Coins className="mr-2 h-4 w-4" />
+                      ) : selectedMobileCircle.isActive ? (
                         <CreditCard className="mr-2 h-4 w-4" />
                       ) : selectedMobileCircle.isAdmin ? (
                         <Settings className="mr-2 h-4 w-4" />
