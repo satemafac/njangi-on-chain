@@ -98,16 +98,15 @@ export function useLiveCircleLifecycle<T extends CircleLifecycleRecord>(
     return readLifecyclesWithOneRetry(ids, getReadingSuiClient(network), (readIds, readings) => {
       for (const id of readIds) known.set(id, readings[id] ?? null);
       setCircles((current) => applyLifecycleReadings(current, readings));
+      // Always a new object, even when no outcome changed: a re-read that
+      // confirms what the list already shows changes neither the list nor
+      // the outcomes, yet the returned states depend on the readings above
+      // (a circle 'loading' while due goes back to 'read').
+      if (readIds.length === 0) return;
       setOutcomes((current) => {
-        const base = current.network === network ? current.byId : {};
-        let changed = current.network !== network;
-        const byId = { ...base };
-        for (const id of readIds) {
-          const outcome: ReadOutcome = readings[id] ? 'read' : 'unknown';
-          if (byId[id] !== outcome) changed = true;
-          byId[id] = outcome;
-        }
-        return changed ? { network, byId } : current;
+        const byId: Record<string, ReadOutcome> = { ...(current.network === network ? current.byId : {}) };
+        for (const id of readIds) byId[id] = readings[id] ? 'read' : 'unknown';
+        return { network, byId };
       });
     });
     // listedKey: read again when the list's lifecycle values change.

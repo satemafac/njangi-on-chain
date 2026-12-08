@@ -18,3 +18,15 @@ describe('lifecycle state', () => {
     expect(lifecycle).toMatch(/\}, \[circles, network, outcomes\]\);/);
   });
 });
+
+describe('a re-read that confirms the list', () => {
+  // The returned states depend on the last readings (a ref): a landing that
+  // changes neither the list nor any outcome must still re-render, or a
+  // circle due for a re-read stays 'loading' after the re-read confirms it.
+  it('always gives the outcomes a new object when readings land', () => {
+    expect(lifecycle).toMatch(
+      /setOutcomes\(\(current\) => \{\s*const byId: Record<string, ReadOutcome> = \{ \.\.\.\(current\.network === network \? current\.byId : \{\}\) \};\s*for \(const id of readIds\) byId\[id\] = readings\[id\] \? 'read' : 'unknown';\s*return \{ network, byId \};\s*\}\);/,
+    );
+    expect(lifecycle).not.toMatch(/changed \? \{ network, byId \} : current/);
+  });
+});
