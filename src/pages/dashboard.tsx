@@ -2386,6 +2386,13 @@ export default function Dashboard() {
     return { SUI: BigInt(suiBalance.totalBalance), USDC: BigInt(usdcBalance.totalBalance) };
   }, [userAddress]);
 
+  // When funds land, re-read the wallet. One identity per wallet, like
+  // pollFundingBalances: the sheet restarts its poll whenever either callback
+  // changes, and an inline arrow restarted it on every dashboard render.
+  const handleFundsArrived = useCallback(() => {
+    void fetchBalance();
+  }, [fetchBalance]);
+
   // Handle manual balance refresh
   const handleRefreshBalance = async () => {
     setIsRefreshingBalance(true);
@@ -9386,9 +9393,7 @@ export default function Dashboard() {
         onClose={() => setIsReceiveOpen(false)}
         walletAddress={userAddress || ''}
         pollBalance={pollFundingBalances}
-        onArrived={() => {
-          void fetchBalance();
-        }}
+        onArrived={handleFundsArrived}
       />
 
       <CashOutGuide
