@@ -3131,9 +3131,13 @@ export default function ContributeToCircle() {
   // No lap ("Cycle N") tile: current_cycle counts laps, not rounds, and the
   // round panel at the top already shows the circle-wide round number.
   // Says which amount it is, so "Nothing due" never sits over a bare figure.
-  const mobilePaymentAmountLabel = !circle || depositStatusUnreadable
+  // The round's recipient pays nothing into their own round, so their tile
+  // shows no share amount under its status (null: no line at all).
+  const mobilePaymentAmountLabel: string | null = !circle || depositStatusUnreadable
     ? 'Unavailable'
-    : `${!userDepositPaid ? 'Deposit' : 'Share'}: ${
+    : userDepositPaid && roundStatus === 'recipient'
+      ? null
+      : `${!userDepositPaid ? 'Deposit' : 'Share'}: ${
         selectedPaymentCurrency === 'SUI'
           ? `${(!userDepositPaid ? getSecurityDepositInSui() : getValidContributionAmount()).toFixed(4)} SUI`
           : formatUsdCentsAsUsdc(!userDepositPaid ? circle.securityDepositUsd || 0 : circle.contributionAmountUsd || 0)
@@ -4168,7 +4172,9 @@ export default function ContributeToCircle() {
                           Payment
                         </p>
                         <p className="mt-2 text-sm font-semibold text-slate-950">{paymentStatusLabel}</p>
-                        <p className="mt-1 text-xs text-slate-500">{mobilePaymentAmountLabel}</p>
+                        {mobilePaymentAmountLabel && (
+                          <p className="mt-1 text-xs text-slate-500">{mobilePaymentAmountLabel}</p>
+                        )}
                       </button>
                     </div>
                   </div>
