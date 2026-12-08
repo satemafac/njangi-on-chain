@@ -10,6 +10,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { priceService } from '../services/price-service';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard as copyTextToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
+import { debugLog } from '@/lib/debug-log';
 import { Eye, EyeOff, Settings, Trash2, CreditCard, RefreshCw, Users, X, Copy, Link, AlertCircle, Send, Shield, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
 import RampPicker from '@/components/RampPicker';
 import ReceiveFundsModal from '@/components/ReceiveFundsModal';
@@ -201,7 +202,7 @@ const isEndpointBlacklisted = (url: string): boolean => {
   if (Date.now() > blacklisted.blacklistedUntil) {
     // Blacklist period expired, remove it
     blacklistedEndpoints.delete(url);
-    console.log(`✅ RPC endpoint ${url} removed from blacklist`);
+    debugLog(`✅ RPC endpoint ${url} removed from blacklist`);
     return false;
   }
 
@@ -222,7 +223,7 @@ const getJsonRpcUrl = (fallbackIndex: number = 0, excludeBlacklisted: boolean = 
       console.warn('⚠️ All RPC endpoints are blacklisted, using original list');
       rpcUrls = getRpcCandidateUrls(currentNetwork);
     } else if (rpcUrls.length < originalLength) {
-      console.log(`📍 Filtered out ${originalLength - rpcUrls.length} blacklisted RPC endpoints`);
+      debugLog(`📍 Filtered out ${originalLength - rpcUrls.length} blacklisted RPC endpoints`);
     }
   }
 
@@ -345,7 +346,7 @@ class RateLimitedRequestQueue {
       const now = Date.now();
       if (now < this.globalPauseUntil) {
         const remainingPause = this.globalPauseUntil - now;
-        console.log(`⏸️ Global pause active, waiting ${Math.ceil(remainingPause / 1000)}s before processing requests`);
+        debugLog(`⏸️ Global pause active, waiting ${Math.ceil(remainingPause / 1000)}s before processing requests`);
         setTimeout(() => this.processQueue().catch(() => {}), Math.min(remainingPause, 5000));
         return;
       }
@@ -425,12 +426,12 @@ const getCachedUserPackageIds = async (userAddress: string): Promise<string[]> =
   
   // Return cached result if still valid
   if (cached && (now - cached.timestamp < PACKAGE_IDS_CACHE_TTL)) {
-    console.log(`🎯 Using cached package IDs for user ${userAddress.slice(0, 6)}...`);
+    debugLog(`🎯 Using cached package IDs for user ${userAddress.slice(0, 6)}...`);
     return cached.packageIds;
   }
   
   // Fetch fresh package IDs
-  console.log(`🔍 Fetching fresh package IDs for user ${userAddress.slice(0, 6)}...`);
+  debugLog(`🔍 Fetching fresh package IDs for user ${userAddress.slice(0, 6)}...`);
   try {
     const packageIds = await getUserPackageIds(userAddress);
     
@@ -464,13 +465,13 @@ const retryApiCall = async (
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      console.log(`${operationName} attempt ${attempt + 1}/${maxRetries}`);
+      debugLog(`${operationName} attempt ${attempt + 1}/${maxRetries}`);
 
       // Use the rate-limited queue for all requests
       const result = await globalRequestQueue.enqueue(apiCall, operationName, priority);
 
       if (attempt > 0) {
-        console.log(`${operationName} succeeded after ${attempt + 1} attempts`);
+        debugLog(`${operationName} succeeded after ${attempt + 1} attempts`);
       }
       return result;
     } catch (error) {
@@ -503,12 +504,12 @@ const retryApiCall = async (
         // On the first 429 error, try rotating to a different RPC endpoint
         if (!rpcRotationAttempted && attempt < maxRetries - 1) {
           rpcRotationAttempted = true;
-          console.log(`🔄 ${operationName} - Attempting RPC rotation due to 429 error`);
+          debugLog(`🔄 ${operationName} - Attempting RPC rotation due to 429 error`);
 
           // Get a different RPC URL (blacklisted ones will be filtered out)
           const newRpcUrl = getJsonRpcUrl(1, true); // Start from index 1 to get different URL
           if (newRpcUrl !== currentRpcUrl) {
-            console.log(`🌍 ${operationName} - Switching RPC from ${currentRpcUrl} to ${newRpcUrl}`);
+            debugLog(`🌍 ${operationName} - Switching RPC from ${currentRpcUrl} to ${newRpcUrl}`);
 
             // Create new API call with different RPC URL
             // Note: This requires the apiCall to be re-created with new RPC URL
@@ -542,7 +543,7 @@ const retryApiCall = async (
       // Handle other network errors with standard exponential backoff
       if (attempt < maxRetries - 1 && (isNetworkError) && !isObjectNotFound && !isCrossPackageError) {
         const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 500; // Reduced jitter
-        console.log(`Retrying ${operationName} in ${delay}ms...`);
+        debugLog(`Retrying ${operationName} in ${delay}ms...`);
         await new Promise(resolve => setTimeout(resolve, delay));
       } else if (attempt === maxRetries - 1) {
         if (lastExpectedHandledError) {
@@ -553,7 +554,7 @@ const retryApiCall = async (
         break;
       } else {
         // Non-retryable error, don't retry
-        console.log(`${operationName} - Non-retryable error, stopping attempts`);
+        debugLog(`${operationName} - Non-retryable error, stopping attempts`);
         break;
       }
     }
@@ -564,7 +565,7 @@ const retryApiCall = async (
     // These are expected errors for cross-package/cross-network queries and
     // supplementary lookups that should not break the whole dashboard load.
     if (isGracefulDashboardQueryError(lastError)) {
-      console.log(`${operationName} - Graceful failure: returning empty result for expected cross-package error`);
+      debugLog(`${operationName} - Graceful failure: returning empty result for expected cross-package error`);
       return { data: [] }; // Return empty result instead of throwing
     }
   }
@@ -1292,7 +1293,7 @@ const getCacheItem = (key: string, ttl: number = CACHE_CONFIG.CIRCLES_TTL): any 
     
     // Check version compatibility
     if (cacheItem.version !== CACHE_CONFIG.VERSION) {
-      console.log('Cache version mismatch, invalidating:', { expected: CACHE_CONFIG.VERSION, found: cacheItem.version });
+      debugLog('Cache version mismatch, invalidating:', { expected: CACHE_CONFIG.VERSION, found: cacheItem.version });
       localStorage.removeItem(key);
       return null;
     }
@@ -1303,7 +1304,7 @@ const getCacheItem = (key: string, ttl: number = CACHE_CONFIG.CIRCLES_TTL): any 
     const expectedFingerprint = btoa(`${networkConfig.packageId}-${networkConfig.rpcUrl}`).slice(0, 8);
     
     if (!key.includes(`${currentNetwork}_${expectedFingerprint}`)) {
-      console.log('Network fingerprint mismatch, invalidating cache:', { key: key.slice(0, 50) + '...', currentNetwork, expectedFingerprint });
+      debugLog('Network fingerprint mismatch, invalidating cache:', { key: key.slice(0, 50) + '...', currentNetwork, expectedFingerprint });
       localStorage.removeItem(key);
       return null;
     }
@@ -1349,7 +1350,7 @@ const clearUserCache = (userAddress: string, network?: string) => {
     }
   }
   keysToRemove.forEach(key => localStorage.removeItem(key));
-  console.log(`🗑️ Enhanced cache clear: Removed ${keysToRemove.length} cached items for ${targetNetwork} network`);
+  debugLog(`🗑️ Enhanced cache clear: Removed ${keysToRemove.length} cached items for ${targetNetwork} network`);
 };
 // New function to clear stale cache entries across all users and networks
 const clearStaleCache = () => {
@@ -1378,7 +1379,7 @@ const clearStaleCache = () => {
   
   keysToRemove.forEach(key => localStorage.removeItem(key));
   if (keysToRemove.length > 0) {
-    console.log(`🧹 Cleaned up ${keysToRemove.length} stale cache entries`);
+    debugLog(`🧹 Cleaned up ${keysToRemove.length} stale cache entries`);
   }
 };
 
@@ -1441,7 +1442,7 @@ const cachedApiCall = async (
       // Use much longer TTL for rate-limited scenarios
       const staleCache = getCacheItem(cacheKey, CIRCUIT_BREAKER_CONFIG.rateLimitExtendedTtl);
       if (staleCache) {
-        console.log(`Using extended cache data for rate-limited ${circuitKey}`);
+        debugLog(`Using extended cache data for rate-limited ${circuitKey}`);
         return staleCache;
       }
       throw new Error(`Rate limited: Service temporarily unavailable for ${circuitKey}. Try again in ${Math.ceil((CIRCUIT_BREAKER_CONFIG.rateLimitDelay - (now - circuitState.lastRateLimitTime)) / 1000)}s`);
@@ -1449,20 +1450,20 @@ const cachedApiCall = async (
       // Move to half-open state
       circuitState.state = 'half-open';
       circuitState.consecutiveRateLimits = 0;
-      console.log(`Rate limit recovery: Circuit breaker moving to HALF-OPEN state for ${circuitKey}`);
+      debugLog(`Rate limit recovery: Circuit breaker moving to HALF-OPEN state for ${circuitKey}`);
     }
   } else if (circuitState.state === 'open') {
     if (now - circuitState.lastFailureTime < CIRCUIT_BREAKER_CONFIG.retryDelay) {
       console.warn(`Circuit breaker OPEN for ${circuitKey}, using stale cache if available`);
       const staleCache = getCacheItem(cacheKey, ttl * 3);
       if (staleCache) {
-        console.log(`Using stale cache data for ${circuitKey}`);
+        debugLog(`Using stale cache data for ${circuitKey}`);
         return staleCache;
       }
       throw new Error(`Circuit breaker open: Service temporarily unavailable for ${circuitKey}`);
     } else {
       circuitState.state = 'half-open';
-      console.log(`Circuit breaker moving to HALF-OPEN state for ${circuitKey}`);
+      debugLog(`Circuit breaker moving to HALF-OPEN state for ${circuitKey}`);
     }
   }
   
@@ -1472,7 +1473,7 @@ const cachedApiCall = async (
     
     // Success - reset circuit breaker
     if (circuitState.failures > 0 || circuitState.rateLimitFailures > 0) {
-      console.log(`Circuit breaker SUCCESS - resetting for ${circuitKey}`);
+      debugLog(`Circuit breaker SUCCESS - resetting for ${circuitKey}`);
       circuitState.failures = 0;
       circuitState.rateLimitFailures = 0;
       circuitState.consecutiveRateLimits = 0;
@@ -1517,7 +1518,7 @@ const cachedApiCall = async (
     const staleCache = getCacheItem(cacheKey, fallbackTtl);
     if (staleCache) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      console.log(`Using ${isRateLimited ? 'extended' : 'emergency'} stale cache for ${circuitKey} due to ${isRateLimited ? '429' : 'error'}:`, errorMessage);
+      debugLog(`Using ${isRateLimited ? 'extended' : 'emergency'} stale cache for ${circuitKey} due to ${isRateLimited ? '429' : 'error'}:`, errorMessage);
       return staleCache;
     }
     
@@ -1545,14 +1546,14 @@ const validateCircleOnNetwork = async (circleId: string, client: SuiClient): Pro
              response.data.type.includes('njangi_circles::Circle'));
   } catch (error) {
     // For any error, assume the circle doesn't exist on this network
-    console.log(`Circle ${circleId} validation failed on ${getCurrentNetwork()}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    debugLog(`Circle ${circleId} validation failed on ${getCurrentNetwork()}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     return false;
   }
 };
 
 // Batch validation for multiple circle IDs with rate limiting
 const validateCirclesOnNetwork = async (circleIds: string[], client: SuiClient): Promise<string[]> => {
-  console.log(`Validating ${circleIds.length} circles on ${getCurrentNetwork()} network...`);
+  debugLog(`Validating ${circleIds.length} circles on ${getCurrentNetwork()} network...`);
   
   // Validate in smaller batches to avoid overwhelming the RPC
   const batchSize = 3;
@@ -1569,7 +1570,7 @@ const validateCirclesOnNetwork = async (circleIds: string[], client: SuiClient):
         const isValid = await validateCircleOnNetwork(circleId, client);
         return isValid ? circleId : null;
       } catch (error) {
-        console.log(`Validation failed for circle ${circleId}:`, error);
+        debugLog(`Validation failed for circle ${circleId}:`, error);
         return null;
       }
     });
@@ -1590,7 +1591,7 @@ const validateCirclesOnNetwork = async (circleIds: string[], client: SuiClient):
   
   const filteredCount = circleIds.length - validCircleIds.length;
   if (filteredCount > 0) {
-    console.log(`Filtered out ${filteredCount} circles not available on ${getCurrentNetwork()} network`);
+    debugLog(`Filtered out ${filteredCount} circles not available on ${getCurrentNetwork()} network`);
   }
   
   return validCircleIds;
@@ -1740,11 +1741,11 @@ const getManualSwapBalance = (coins: WalletCoin[], symbol: 'SUI' | 'USDC') =>
 const formatManualSwapPercent = (value: number) => `${value.toFixed(2)}%`;
 
 export default function Dashboard() {
-  console.log('🚨 DASHBOARD COMPONENT RENDERING');
+  debugLog('🚨 DASHBOARD COMPONENT RENDERING');
   const router = useRouter();
   const { isAuthenticated, isLoading: isAuthLoading, userAddress, account, deleteCircle: authDeleteCircle, sendTokens } = useAuth();
   const { t } = useTranslation();
-  console.log('🚨 DASHBOARD userAddress:', userAddress, 'isAuthenticated:', isAuthenticated);
+  debugLog('🚨 DASHBOARD userAddress:', userAddress, 'isAuthenticated:', isAuthenticated);
   
   // Suppress "Failed to fetch" errors from deleted packages in Next.js error overlay
   useEffect(() => {
@@ -1756,7 +1757,7 @@ export default function Dashboard() {
       // These are expected after package upgrades when old packages are deleted
       if (errorMsg.includes('Failed to fetch') || 
           errorMsg.includes('Network request failed')) {
-        console.log('🔇 Suppressed expected error from deleted package query');
+        debugLog('🔇 Suppressed expected error from deleted package query');
         event.preventDefault(); // Prevent Next.js error overlay from showing
         return;
       }
@@ -1789,7 +1790,7 @@ export default function Dashboard() {
       const cacheKey = getCacheKey(userAddress, 'circles');
       const cached = getCacheItem(cacheKey, CACHE_CONFIG.CIRCLES_TTL) as Circle[] | null;
       if (cached) {
-        console.log('Loaded circles from cache on init:', cached.length);
+        debugLog('Loaded circles from cache on init:', cached.length);
         return cached;
       }
     }
@@ -2065,7 +2066,7 @@ export default function Dashboard() {
       return;
     }
 
-    console.log('Buy button clicked', { currencyCode, assetIntent });
+    debugLog('Buy button clicked', { currencyCode, assetIntent });
     setCoinbaseAssetIntent(assetIntent);
     setIsCoinbaseLauncherOpen(true);
   };
@@ -2086,15 +2087,15 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (isAuthLoading) {
-      console.log("Auth state is still hydrating, waiting before redirect check");
+      debugLog("Auth state is still hydrating, waiting before redirect check");
       return;
     }
 
     if (!isAuthenticated) {
-      console.log("User not authenticated, redirecting to home");
+      debugLog("User not authenticated, redirecting to home");
       router.replace('/');
     } else {
-      console.log("User is authenticated:", userAddress);
+      debugLog("User is authenticated:", userAddress);
     }
   }, [isAuthenticated, isAuthLoading, router, userAddress]);
 
@@ -2108,16 +2109,16 @@ export default function Dashboard() {
       const savedNetwork = isNetworkSwitchEnabled()
         ? (localStorage.getItem('sui-network') as 'testnet' | 'mainnet' | null)
         : null;
-      console.log('🌍 Dashboard: Initializing network configuration...', { savedNetwork, currentNetwork: network });
+      debugLog('🌍 Dashboard: Initializing network configuration...', { savedNetwork, currentNetwork: network });
       
       if (savedNetwork && savedNetwork !== network) {
         // Update centralized network configuration
-        console.log('🌍 Dashboard: Setting network from localStorage:', savedNetwork);
+        debugLog('🌍 Dashboard: Setting network from localStorage:', savedNetwork);
         setCurrentNetwork(savedNetwork);
         
         // Wait for network config to be updated then update local state
         const updatedConfig = getCurrentNetworkConfig();
-        console.log('🌍 Dashboard: Updated network config:', { 
+        debugLog('🌍 Dashboard: Updated network config:', { 
           network: savedNetwork, 
           rpcUrl: updatedConfig.rpcUrl,
           packageId: updatedConfig.packageId 
@@ -2147,10 +2148,10 @@ export default function Dashboard() {
           };
         }
         
-        console.log(`✅ Dashboard: Network configuration loaded: ${savedNetwork}`);
+        debugLog(`✅ Dashboard: Network configuration loaded: ${savedNetwork}`);
       } else {
         // Ensure centralized config is initialized with current network
-        console.log('🌍 Dashboard: Using default network:', network);
+        debugLog('🌍 Dashboard: Using default network:', network);
         setCurrentNetwork(network);
         
         // Ensure local state matches centralized config
@@ -2176,7 +2177,7 @@ export default function Dashboard() {
           };
         }
         
-        console.log('✅ Dashboard: Default network configuration set:', { 
+        debugLog('✅ Dashboard: Default network configuration set:', { 
           network: getCurrentNetwork(), 
           rpcUrl: currentConfig.rpcUrl,
           packageId: currentConfig.packageId 
@@ -2238,7 +2239,7 @@ export default function Dashboard() {
       setBalance(findSupportedWalletCoin(processedCoins, 'SUI')?.balance || '0');
       setAllCoins(processedCoins);
       setWalletBalanceStatus((prev) => afterBalanceRead(prev, true));
-      console.log('Wallet balances by coin type (GraphQL):', processedCoins);
+      debugLog('Wallet balances by coin type (GraphQL):', processedCoins);
       return true;
     }
 
@@ -2246,7 +2247,7 @@ export default function Dashboard() {
       try {
         const client = getSuiClientFromPool(activeRpcUrl);
 
-        console.log(`🔍 Fetching wallet balances from ${activeNetwork} RPC...`, {
+        debugLog(`🔍 Fetching wallet balances from ${activeNetwork} RPC...`, {
           rpcUrl: activeRpcUrl,
           packageId: activeNetworkConfig.packageId,
           network: activeNetwork,
@@ -2263,7 +2264,7 @@ export default function Dashboard() {
         setBalance(findSupportedWalletCoin(processedCoins, 'SUI')?.balance || '0');
         setAllCoins(processedCoins);
         setWalletBalanceStatus((prev) => afterBalanceRead(prev, true));
-        console.log('Wallet balances by coin type:', processedCoins);
+        debugLog('Wallet balances by coin type:', processedCoins);
         return true;
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -2568,7 +2569,7 @@ export default function Dashboard() {
     }
 
     const fields = objectData.data.content.fields as Record<string, unknown>;
-    console.log('Processing circle object fields:', fields);
+    debugLog('Processing circle object fields:', fields);
 
     // Extract basic circle information safely
     const circleId = objectData.data.objectId ?? 'unknown-id'; // Provide fallback
@@ -2592,7 +2593,7 @@ export default function Dashboard() {
     // Extract from transaction inputs if available (check types safely)
     // Deprioritize creation event for max_members, as it can be updated
     if (circleCreationData) {
-      console.log('Using creation event data for circle:', circleId);
+      debugLog('Using creation event data for circle:', circleId);
       configValues.contributionAmount = Number(circleCreationData.contribution_amount ?? 0) / 1e9;
       configValues.contributionAmountUsd = Number(circleCreationData.contribution_amount_local ?? 0) / 100;
       configValues.securityDepositUsd = Number(circleCreationData.security_deposit_local ?? 0) / 100;
@@ -2602,13 +2603,13 @@ export default function Dashboard() {
 
     // Next, try to extract values from dynamic fields safely
     const dynamicFields = objectData.data.dynamicFields || [];
-    console.log('Dynamic fields for circle:', dynamicFields);
+    debugLog('Dynamic fields for circle:', dynamicFields);
 
     const configObjectId = getCircleConfigObjectId(dynamicFields);
     // The CircleConfig as read, for the recorded amounts below.
     let readConfigFields: Record<string, unknown> | null = null;
     if (configObjectId && client) {
-      console.log('Found CircleConfig field:', configObjectId);
+      debugLog('Found CircleConfig field:', configObjectId);
 
       // Throws when the config can't be read. Falling through to the
       // defaults below would show a 3-member cap and zero amounts as this
@@ -2623,11 +2624,11 @@ export default function Dashboard() {
       }
       readConfigFields = configFields;
 
-      console.log('CircleConfig fields:', configFields);
+      debugLog('CircleConfig fields:', configFields);
 
       if ('max_members' in configFields) {
         configValues.maxMembers = Number(configFields.max_members);
-        console.log('Successfully extracted max_members from fetched object:', configValues.maxMembers);
+        debugLog('Successfully extracted max_members from fetched object:', configValues.maxMembers);
       }
       if ('contribution_amount' in configFields) {
         configValues.contributionAmount = Number(configFields.contribution_amount) / 1e9;
@@ -2646,7 +2647,7 @@ export default function Dashboard() {
       }
       if ('cycle_day' in configFields) {
         configValues.cycleDay = Number(configFields.cycle_day);
-        console.log('Found cycle_day in fetched object:', configValues.cycleDay);
+        debugLog('Found cycle_day in fetched object:', configValues.cycleDay);
       }
     }
     
@@ -2659,20 +2660,20 @@ export default function Dashboard() {
     // Only update cycleDay from direct field if it wasn't found elsewhere
     if (configValues.cycleDay === 0 && fields.cycle_day !== undefined) { 
         configValues.cycleDay = Number(fields.cycle_day ?? 0); 
-        console.log('Found cycle_day in direct fields:', configValues.cycleDay);
+        debugLog('Found cycle_day in direct fields:', configValues.cycleDay);
     }
     // Ensure maxMembers is not overwritten by direct field if already set from config
     if (configValues.maxMembers === 3 && fields.max_members !== undefined) { // Check if it's still the default
         configValues.maxMembers = Number(fields.max_members ?? configValues.maxMembers);
-        console.log('Updated maxMembers from direct field as fallback:', configValues.maxMembers);
+        debugLog('Updated maxMembers from direct field as fallback:', configValues.maxMembers);
     }
     // If CircleCreatedEvent had a value and dynamic field didn't, use it as a last resort (should be rare)
     else if (circleCreationData && circleCreationData.max_members && configValues.maxMembers === 3) {
         configValues.maxMembers = Number(circleCreationData.max_members);
-        console.log('Updated maxMembers from CircleCreatedEvent as last resort:', configValues.maxMembers);
+        debugLog('Updated maxMembers from CircleCreatedEvent as last resort:', configValues.maxMembers);
     }
 
-    console.log('Final config values for circle:', circleId, configValues);
+    debugLog('Final config values for circle:', circleId, configValues);
 
     // The circle's own recorded amounts and currency as read, for the cards:
     // its CircleConfig (the circle object's fields when it has none), then
@@ -2697,11 +2698,11 @@ export default function Dashboard() {
     // Extract package ID from object type (format: 0x<packageId>::module::Type)
     let extractedPackageId: string | undefined;
     if (objectData?.data?.type && typeof objectData.data.type === 'string') {
-      console.log(`🔍 Attempting to extract package ID from type: ${objectData.data.type}`);
+      debugLog(`🔍 Attempting to extract package ID from type: ${objectData.data.type}`);
       const typeMatch = objectData.data.type.match(/^(0x[a-fA-F0-9]+)::/);
       if (typeMatch) {
         extractedPackageId = typeMatch[1];
-        console.log(`✅ Successfully extracted package ID ${extractedPackageId} from circle ${finalCircleId}`);
+        debugLog(`✅ Successfully extracted package ID ${extractedPackageId} from circle ${finalCircleId}`);
       } else {
         console.warn(`⚠️ Failed to match package ID pattern in type string: ${objectData.data.type}`);
       }
@@ -2760,7 +2761,7 @@ export default function Dashboard() {
   }> => {
     // Wrap entire function to prevent any errors from escaping
     try {
-      console.log(`🚀 Multi-package fast initial load: Querying ${limit} most recent circles for user...`);
+      debugLog(`🚀 Multi-package fast initial load: Querying ${limit} most recent circles for user...`);
 
       const results = {
         circles: [] as any[],
@@ -2782,8 +2783,8 @@ export default function Dashboard() {
       ]));
 
       // Then expand with package IDs this user has interacted with.
-      console.log('🔍 Getting user package IDs...');
-      console.log(`Found ${packageIdsToCheck.length} package IDs for user/network:`, packageIdsToCheck);
+      debugLog('🔍 Getting user package IDs...');
+      debugLog(`Found ${packageIdsToCheck.length} package IDs for user/network:`, packageIdsToCheck);
       
       // Collect all admin events across all package IDs
       const allAdminEvents: any[] = [];
@@ -2800,7 +2801,7 @@ export default function Dashboard() {
           order: 'descending',
           throwOnFailure: true,
           onProgress: (processed, total) => {
-            console.log(`Admin events: ${processed}/${total} packages queried`);
+            debugLog(`Admin events: ${processed}/${total} packages queried`);
           }
         }
       );
@@ -2812,7 +2813,7 @@ export default function Dashboard() {
       });
 
       allAdminEvents.push(...userAdminEvents);
-      console.log(`✅ Found ${userAdminEvents.length} admin circles across all packages`);
+      debugLog(`✅ Found ${userAdminEvents.length} admin circles across all packages`);
       
       // Query member events in parallel across all packages
       const memberEventsData = await batchQueryEvents(
@@ -2833,10 +2834,10 @@ export default function Dashboard() {
         return parsedEvent?.member === userAddress;
       });
 
-      console.log(`✅ Found ${userMemberEvents.length} member circles across all packages`);
+      debugLog(`✅ Found ${userMemberEvents.length} member circles across all packages`);
       
       // 🔴 CRITICAL FIX: Query MemberRemoved events to filter out circles where user was removed
-      console.log('🔍 Checking for MemberRemoved events to filter out removed members...');
+      debugLog('🔍 Checking for MemberRemoved events to filter out removed members...');
       const memberRemovedEventsData = await batchQueryEvents(
         packageIdsToCheck,
         'MemberRemoved',
@@ -2865,11 +2866,11 @@ export default function Dashboard() {
           const existingTimestamp = removedFromCircles.get(parsedEvent.circle_id) || 0;
           if (timestamp > existingTimestamp) {
             removedFromCircles.set(parsedEvent.circle_id, timestamp);
-            console.log(`⛔ User was removed from circle: ${parsedEvent.circle_id} at ${new Date(timestamp).toISOString()}`);
+            debugLog(`⛔ User was removed from circle: ${parsedEvent.circle_id} at ${new Date(timestamp).toISOString()}`);
           }
         }
       }
-      console.log(`⛔ User has removal records from ${removedFromCircles.size} circles`);
+      debugLog(`⛔ User has removal records from ${removedFromCircles.size} circles`);
       
       // Find the LATEST MemberJoined event for each circle (for re-add detection)
       const latestJoinTimestamp = new Map<string, number>();
@@ -2895,17 +2896,17 @@ export default function Dashboard() {
           
           // If the most recent join is AFTER the most recent removal, user was re-added
           if (latestJoinTime > removalTime) {
-            console.log(`✅ User was re-added to circle ${circleId} (joined: ${new Date(latestJoinTime).toISOString()}, removed: ${new Date(removalTime).toISOString()})`);
+            debugLog(`✅ User was re-added to circle ${circleId} (joined: ${new Date(latestJoinTime).toISOString()}, removed: ${new Date(removalTime).toISOString()})`);
             return true; // Keep this circle - user was re-added
           }
           
-          console.log(`🚫 Filtering out circle ${circleId} - user was removed and not re-added`);
+          debugLog(`🚫 Filtering out circle ${circleId} - user was removed and not re-added`);
           return false;
         }
         return true;
       });
       
-      console.log(`✅ After filtering removed members: ${filteredMemberEvents.length} member circles (was ${userMemberEvents.length})`);
+      debugLog(`✅ After filtering removed members: ${filteredMemberEvents.length} member circles (was ${userMemberEvents.length})`);
       allMemberEvents.push(...filteredMemberEvents);
       
       // Sort all admin events by timestamp (most recent first) and add ALL of them
@@ -2913,16 +2914,16 @@ export default function Dashboard() {
       results.circles.push(...allAdminEvents);
       results.hasMoreAdmin = false; // We're fetching all admin circles
       
-      console.log(`🔍 Debug: Total admin events found: ${allAdminEvents.length}, adding ALL`);
-      console.log(`🔍 Debug: INITIAL_LOAD_SIZE limit = ${limit}`);
-      console.log(`🔍 Debug: Results.circles length after admin events: ${results.circles.length}`);
+      debugLog(`🔍 Debug: Total admin events found: ${allAdminEvents.length}, adding ALL`);
+      debugLog(`🔍 Debug: INITIAL_LOAD_SIZE limit = ${limit}`);
+      debugLog(`🔍 Debug: Results.circles length after admin events: ${results.circles.length}`);
 
       // Sort all member events by timestamp and add ALL of them
       allMemberEvents.sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
       results.circles.push(...allMemberEvents);
       results.hasMoreMember = false; // We're fetching all member circles
       
-      console.log(`Total member events found: ${allMemberEvents.length}, adding ALL`);
+      debugLog(`Total member events found: ${allMemberEvents.length}, adding ALL`);
       
       
       // Final sort of all circles by timestamp
@@ -2939,7 +2940,7 @@ export default function Dashboard() {
         results.degraded = true;
       }
 
-      console.log(`🚀 Multi-package fast initial load completed: ${results.circles.length} circles found`);
+      debugLog(`🚀 Multi-package fast initial load completed: ${results.circles.length} circles found`);
       return results;
     } catch (outerError) {
       // Absolute final safety net - ensure function never throws
@@ -2970,7 +2971,7 @@ export default function Dashboard() {
     hasMoreAdmin: boolean;
     hasMoreMember: boolean;
   }> => {
-    console.log(`📖 Multi-package loading more circles: limit=${limit}`);
+    debugLog(`📖 Multi-package loading more circles: limit=${limit}`);
     
     const results = {
       circles: [] as any[],
@@ -2985,7 +2986,7 @@ export default function Dashboard() {
         ...getPackageLookupIdsForCurrentNetwork(defaultPackageId),
         ...(await getCachedUserPackageIds(userAddress)),
       ]));
-      console.log(`Loading more circles across ${packageIdsToCheck.length} packages`);
+      debugLog(`Loading more circles across ${packageIdsToCheck.length} packages`);
       
       // Collect more events across all package IDs
       const allAdminEvents: any[] = [];
@@ -2994,7 +2995,7 @@ export default function Dashboard() {
       // Query each package ID for more admin events
       for (const packageId of packageIdsToCheck) {
         try {
-          console.log(`Querying more admin events for package ${packageId}`);
+          debugLog(`Querying more admin events for package ${packageId}`);
 
           try {
             const adminResponse = await retryApiCall(
@@ -3030,7 +3031,7 @@ export default function Dashboard() {
 
               if (userAdminEvents.length > 0) {
                 allAdminEvents.push(...userAdminEvents);
-                console.log(`✅ Found ${userAdminEvents.length} more admin circles in package ${packageId}`);
+                debugLog(`✅ Found ${userAdminEvents.length} more admin circles in package ${packageId}`);
               }
             }
           } catch (queryError) {
@@ -3047,7 +3048,7 @@ export default function Dashboard() {
       // Query each package ID for more member events
       for (const packageId of packageIdsToCheck) {
         try {
-          console.log(`Querying more member events for package ${packageId}`);
+          debugLog(`Querying more member events for package ${packageId}`);
 
           try {
             const memberResponse = await retryApiCall(
@@ -3077,7 +3078,7 @@ export default function Dashboard() {
 
               if (userMemberEvents.length > 0) {
                 allMemberEvents.push(...userMemberEvents);
-                console.log(`✅ Found ${userMemberEvents.length} more member circles in package ${packageId}`);
+                debugLog(`✅ Found ${userMemberEvents.length} more member circles in package ${packageId}`);
               }
             }
           } catch (queryError) {
@@ -3102,7 +3103,7 @@ export default function Dashboard() {
       results.hasMoreAdmin = false;
       results.hasMoreMember = false;
       
-      console.log(`📖 Multi-package load more completed: ${results.circles.length} additional circles found across ${packageIdsToCheck.length} packages`);
+      debugLog(`📖 Multi-package load more completed: ${results.circles.length} additional circles found across ${packageIdsToCheck.length} packages`);
       
     } catch (error) {
       console.error('Error in multi-package loading more circles:', error);
@@ -3123,7 +3124,7 @@ export default function Dashboard() {
     try {
       if (circleIds.length === 0) return [];
 
-      console.log(`💰 Multi-package querying wallet events for ${circleIds.length} circles...`);
+      debugLog(`💰 Multi-package querying wallet events for ${circleIds.length} circles...`);
 
       try {
       const packageIdsToCheck = Array.from(new Set([
@@ -3152,12 +3153,12 @@ export default function Dashboard() {
           relevantWalletEvents.forEach((event: any) => {
             event._packageId = packageId;
           });
-          console.log(`💰 Found ${relevantWalletEvents.length} relevant wallet events in package ${packageId}`);
+          debugLog(`💰 Found ${relevantWalletEvents.length} relevant wallet events in package ${packageId}`);
           return relevantWalletEvents;
         } catch (error) {
           const errorMsg = getSuiRpcErrorMessage(error);
           if (isGracefulDashboardQueryError(error) && !isRateLimitedReadError(error)) {
-            console.log(`💰 Package ${packageId} not accessible, skipping wallet events...`);
+            debugLog(`💰 Package ${packageId} not accessible, skipping wallet events...`);
           } else {
             console.warn(`💰 Wallet events for package ${packageId} couldn't be read, skipping them:`, errorMsg.substring(0, 100));
           }
@@ -3166,7 +3167,7 @@ export default function Dashboard() {
       }));
       const allRelevantWalletEvents: any[] = lookups.flat();
       
-        console.log(`💰 Total relevant wallet events found: ${allRelevantWalletEvents.length} across ${packageIdsToCheck.length} packages`);
+        debugLog(`💰 Total relevant wallet events found: ${allRelevantWalletEvents.length} across ${packageIdsToCheck.length} packages`);
         return allRelevantWalletEvents;
 
       } catch (error) {
@@ -3182,7 +3183,7 @@ export default function Dashboard() {
   
   // Batch validate circle objects with rate limiting
   const batchValidateCircles = useCallback(async (circleIds: string[], client: SuiClient): Promise<string[]> => {
-    console.log(`Batch validating ${circleIds.length} circles on ${getCurrentNetwork()} network...`);
+    debugLog(`Batch validating ${circleIds.length} circles on ${getCurrentNetwork()} network...`);
     
     const batchSize = 3; // Small batches to avoid overwhelming RPC
     const validCircleIds: string[] = [];
@@ -3198,7 +3199,7 @@ export default function Dashboard() {
           const isValid = await validateCircleOnNetwork(circleId, client);
           return isValid ? circleId : null;
         } catch (error) {
-          console.log(`Validation failed for circle ${circleId}:`, error);
+          debugLog(`Validation failed for circle ${circleId}:`, error);
           return null;
         }
       });
@@ -3219,7 +3220,7 @@ export default function Dashboard() {
     
     const filteredCount = circleIds.length - validCircleIds.length;
     if (filteredCount > 0) {
-      console.log(`Filtered out ${filteredCount} circles not available on ${getCurrentNetwork()} network`);
+      debugLog(`Filtered out ${filteredCount} circles not available on ${getCurrentNetwork()} network`);
     }
     
     return validCircleIds;
@@ -3368,7 +3369,7 @@ export default function Dashboard() {
     const activationEvents: any[] = [];
     const walletEvents: any[] = [];
     
-    console.log(`Extracting circle-related events from ${transactions.length} contract-specific transactions...`);
+    debugLog(`Extracting circle-related events from ${transactions.length} contract-specific transactions...`);
     
     for (const tx of transactions) {
       // Since we already filtered for contract-specific transactions, 
@@ -3409,7 +3410,7 @@ export default function Dashboard() {
       }
     }
     
-    console.log(`Extracted events - CircleCreated: ${circleEvents.length}, MemberJoined: ${memberEvents.length}, CustodyDeposited: ${custodyDepositedEvents.length}, CircleActivated: ${activationEvents.length}, WalletCreated: ${walletEvents.length}`);
+    debugLog(`Extracted events - CircleCreated: ${circleEvents.length}, MemberJoined: ${memberEvents.length}, CustodyDeposited: ${custodyDepositedEvents.length}, CircleActivated: ${activationEvents.length}, WalletCreated: ${walletEvents.length}`);
     
     return {
       circleEvents,
@@ -3484,11 +3485,11 @@ export default function Dashboard() {
   }, [userAddress]);
 
   const fetchUserCircles = useCallback(async (forceRefresh: boolean = false) => {
-    console.log('🔍 DEBUG: fetchUserCircles starting...', { forceRefresh, userAddress: userAddress?.slice(0, 6) + '...' });
-    console.log('🔍 DEBUG: Full userAddress =', userAddress);
+    debugLog('🔍 DEBUG: fetchUserCircles starting...', { forceRefresh, userAddress: userAddress?.slice(0, 6) + '...' });
+    debugLog('🔍 DEBUG: Full userAddress =', userAddress);
 
     if (!userAddress) {
-      console.log('No user address, skipping fetch');
+      debugLog('No user address, skipping fetch');
       return;
     }
 
@@ -3496,7 +3497,7 @@ export default function Dashboard() {
     const isInitialLoadWithCache = circles.length > 0;
     const cacheStale = isCacheStale(cacheKey, CACHE_CONFIG.CIRCLES_TTL);
     
-    console.log('Cache status:', { 
+    debugLog('Cache status:', { 
       isInitialLoadWithCache, 
       cacheStale, 
       forceRefresh,
@@ -3514,7 +3515,7 @@ export default function Dashboard() {
     
     // If we have cached data but it's stale, show cached data and refresh in background
     if (!forceRefresh && isInitialLoadWithCache && cacheStale) {
-      console.log('Cache is stale, refreshing in background...');
+      debugLog('Cache is stale, refreshing in background...');
       setIsBackgroundRefreshing(true);
     } else if (!isInitialLoadWithCache) {
       // No cached data, show loading
@@ -3540,7 +3541,7 @@ export default function Dashboard() {
       const currentPackageId = getCurrentPackageId();
       const currentNetwork = getCurrentNetwork();
       
-      console.log('🌍 fetchUserCircles: Network validation:', { 
+      debugLog('🌍 fetchUserCircles: Network validation:', { 
         currentNetwork, 
         currentRpcUrl, 
         currentPackageId,
@@ -3554,7 +3555,7 @@ export default function Dashboard() {
       
       // Use official Sui RPC for circle fetching to avoid rate limits
       const rpcCandidates = getRpcCandidateUrls(currentNetwork);
-      console.log('🌍 fetchUserCircles: Using shared RPC candidates:', rpcCandidates);
+      debugLog('🌍 fetchUserCircles: Using shared RPC candidates:', rpcCandidates);
 
       // Use the first shared candidate and let the pooled client transport fail over.
       const client = getSuiClientFromPool(rpcCandidates[0]);
@@ -3606,7 +3607,7 @@ export default function Dashboard() {
                   console.warn(`GraphQL could not list the dynamic fields of circle ${circleId} on ${fieldsNetwork}, trying JSON-RPC: ${graphqlErrorMessage}`);
                   dynamicFields = await readDynamicFieldsViaJsonRpc(client, circleId);
                 }
-                console.log(`📋 Dynamic fields for circle ${circleId}:`, dynamicFields.length, 'fields');
+                debugLog(`📋 Dynamic fields for circle ${circleId}:`, dynamicFields.length, 'fields');
 
                 // Add transaction input data if we have it
                 const transactionInput = transactionInputMap.get(circleId);
@@ -3753,12 +3754,12 @@ export default function Dashboard() {
 
       // Get all user addresses for comprehensive circle fetching
       const allUserAddresses = await getAllUserAddresses();
-      console.log('Fetching circles for user addresses:', allUserAddresses);
+      debugLog('Fetching circles for user addresses:', allUserAddresses);
       
       setLoadingProgress({ stage: 'fetching_events', current: 1, total: 3, message: 'Fast loading recent circles...' });
       
       // NEW PROGRESSIVE APPROACH: Fast initial load of 5 most recent circles!
-      console.log(`🚀 Progressive loading: Fast initial load for ${getCurrentNetwork()} network...`);
+      debugLog(`🚀 Progressive loading: Fast initial load for ${getCurrentNetwork()} network...`);
       let initialResults = {
         circles: [] as any[],
         adminCursor: undefined as string | undefined,
@@ -3814,10 +3815,10 @@ export default function Dashboard() {
             ...initialResults,
             circles: mergeDiscoveredCircleEvents(initialResults.circles, transactionDiscoveredEvents),
           };
-          console.log(`🧾 Supplemented initial discovery with ${transactionDiscoveredEvents.length} transaction-derived circle events`);
+          debugLog(`🧾 Supplemented initial discovery with ${transactionDiscoveredEvents.length} transaction-derived circle events`);
         }
         
-        console.log(`🚀 Fast initial load results:`, {
+        debugLog(`🚀 Fast initial load results:`, {
           circles: initialResults.circles.length,
           hasMoreAdmin: initialResults.hasMoreAdmin,
           hasMoreMember: initialResults.hasMoreMember
@@ -3846,8 +3847,8 @@ export default function Dashboard() {
         // Try to use any cached data as fallback
         const cachedData = getCacheItem(getCacheKey(userAddress, 'initialCircles'), CACHE_CONFIG.CIRCLES_TTL * 3);
         if (cachedData && cachedData.circles) {
-          console.log(`🔍 DEBUG: Using stale cached data with ${cachedData.circles.length} circles`);
-          console.log(`🔍 DEBUG: This is why our fetchUserCircles debug logs don't show - using cache instead!`);
+          debugLog(`🔍 DEBUG: Using stale cached data with ${cachedData.circles.length} circles`);
+          debugLog(`🔍 DEBUG: This is why our fetchUserCircles debug logs don't show - using cache instead!`);
           // NJA-4877: the load failed, so a saved list is not the user's
           // circles: degraded makes the full load merge it, never replace.
           // (A scan page refused after the limiter's waits lands here while
@@ -3875,7 +3876,7 @@ export default function Dashboard() {
       }
       
       // Process the initial circles efficiently
-      console.log(`🎯 Processing ${initialResults.circles.length} initial circles...`);
+      debugLog(`🎯 Processing ${initialResults.circles.length} initial circles...`);
       
       // Extract circle IDs from initial results
       const initialCircleIds = initialResults.circles.map(event => {
@@ -3906,13 +3907,13 @@ export default function Dashboard() {
           }
         }
       }
-      console.log('Circle to wallet ID mapping:', Object.fromEntries(circleWalletMap));
+      debugLog('Circle to wallet ID mapping:', Object.fromEntries(circleWalletMap));
       
       // Create a member count map based on member events (used as fallback only)
       const memberCountMap = new Map<string, Set<string>>();
       
       // Add admins (circle creators) to member count for fallback
-      console.log(`Processing ${initialResults.circles.length} circle creation events for fallback member count`);
+      debugLog(`Processing ${initialResults.circles.length} circle creation events for fallback member count`);
       for (const event of initialResults.circles) {
         if (event.parsedJson && typeof event.parsedJson === 'object') {
           const eventJson = event.parsedJson as CircleCreatedEvent;
@@ -3927,7 +3928,7 @@ export default function Dashboard() {
       
       // Add members from MemberJoined events for fallback
       const fallbackMemberEvents: any[] = []; // Empty array for now - member counts will be fetched per circle as needed
-      console.log(`Processing ${fallbackMemberEvents.length} member join events for fallback member count`);
+      debugLog(`Processing ${fallbackMemberEvents.length} member join events for fallback member count`);
       for (const event of fallbackMemberEvents) {
         if (event.parsedJson && typeof event.parsedJson === 'object') {
           const eventJson = event.parsedJson as { circle_id?: string, member?: string };
@@ -3940,7 +3941,7 @@ export default function Dashboard() {
         }
       }
       
-      console.log(`Created fallback member count map for ${memberCountMap.size} circles`);
+      debugLog(`Created fallback member count map for ${memberCountMap.size} circles`);
       
       // Helper function to extract cycle_day from transaction inputs
       const extractCycleDayFromTransaction = (tx: any): number | undefined => {
@@ -3953,12 +3954,12 @@ export default function Dashboard() {
             // Try to find the cycle_day input (typically at index 6 for create_circle calls)
             if (inputs.length > 6 && inputs[6].type === 'pure' && inputs[6].valueType === 'u64') {
               const cycleDay = inputs[6].value;
-              console.log(`Found cycle_day ${cycleDay} from transaction inputs`);
+              debugLog(`Found cycle_day ${cycleDay} from transaction inputs`);
               return Number(cycleDay);
             }
           }
         } catch (error) {
-          console.log('Could not extract cycle_day from transaction inputs:', error);
+          debugLog('Could not extract cycle_day from transaction inputs:', error);
         }
         return undefined;
       };
@@ -4010,7 +4011,7 @@ export default function Dashboard() {
           surfaced += 1;
         }
         if (surfaced > 0) {
-          console.log(`🎟️ Membership receipts surfaced ${surfaced} verified circle(s) the event scan missed`);
+          debugLog(`🎟️ Membership receipts surfaced ${surfaced} verified circle(s) the event scan missed`);
         }
       } catch (membershipError) {
         // Circles known only by their receipt are missing from this pass, so
@@ -4035,25 +4036,25 @@ export default function Dashboard() {
           .map((circleId) => ({ packageId: currentPackageId, circleId }));
         setCirclesMissingReceipts(missing);
         if (missing.length > 0) {
-          console.log(`🎟️ ${missing.length} circle(s) have no membership receipt and depend on the event scan`);
+          debugLog(`🎟️ ${missing.length} circle(s) have no membership receipt and depend on the event scan`);
         }
       } catch {
         setCirclesMissingReceipts([]);
       }
 
-      console.log(`Found ${allUserCircleIds.size} unique circles for user:`, Array.from(allUserCircleIds));
+      debugLog(`Found ${allUserCircleIds.size} unique circles for user:`, Array.from(allUserCircleIds));
 
       setLoadingProgress({ stage: 'validating_circles', current: 2, total: 4, message: `Processing ${allUserCircleIds.size} circles on ${getCurrentNetwork()}...` });
 
       // Skip strict validation - circles from events are already valid
       // Validation was incorrectly filtering out circles from multiple package IDs
       const allCircleIds = Array.from(allUserCircleIds);
-      console.log(`✅ Processing ALL ${allCircleIds.length} circles found on ${getCurrentNetwork()} (skipping validation - circles from events are valid)`);
+      debugLog(`✅ Processing ALL ${allCircleIds.length} circles found on ${getCurrentNetwork()} (skipping validation - circles from events are valid)`);
       
       const circleIds = allCircleIds;
       setLoadingProgress({ stage: 'processing_circles', current: 3, total: 4, message: `Processing ${circleIds.length} validated circles...` });
 
-      console.log(`📦 OPTIMIZED: Batch fetching ${circleIds.length} circles using multiGetObjects...`);
+      debugLog(`📦 OPTIMIZED: Batch fetching ${circleIds.length} circles using multiGetObjects...`);
       // 50 is Sui's multiGetObjects cap — one round-trip covers up to 50
       // circles. The failover transport (cooldown + RPC fallback) now handles
       // the reliability concern that previously forced this down to 10, so most
@@ -4066,7 +4067,7 @@ export default function Dashboard() {
 
       for (let i = 0; i < circleIds.length; i += batchSize) {
         const batch = circleIds.slice(i, i + batchSize);
-        console.log(`📦 Fetching batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(circleIds.length / batchSize)} (${batch.length} circles)`);
+        debugLog(`📦 Fetching batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(circleIds.length / batchSize)} (${batch.length} circles)`);
         
         // **OPTIMIZATION 1**: Fetch ALL circles in this batch with ONE API call (with retry)
         let batchObjectsData;
@@ -4079,7 +4080,7 @@ export default function Dashboard() {
               ids: batch,
               options: circleObjectOptions,
             });
-            console.log(`✅ Fetched ${batch.length} circles in one call`);
+            debugLog(`✅ Fetched ${batch.length} circles in one call`);
             break; // Success, exit retry loop
           } catch (error) {
             retryCount++;
@@ -4101,7 +4102,7 @@ export default function Dashboard() {
                   return objectData && Object.keys(objectData).length > 0 ? objectData : null;
                 });
 
-                console.log(`✅ Fallback fetch completed for ${batch.length} circles`);
+                debugLog(`✅ Fallback fetch completed for ${batch.length} circles`);
               } catch (fallbackError) {
                 const fallbackErrorMsg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
                 console.warn(`⚠️ Fallback object fetch failed for batch: ${fallbackErrorMsg}`);
@@ -4111,7 +4112,7 @@ export default function Dashboard() {
             } else {
               // Exponential backoff: 1s, 2s, 4s
               const delayMs = Math.pow(2, retryCount - 1) * 1000;
-              console.log(`⏳ Retrying in ${delayMs}ms...`);
+              debugLog(`⏳ Retrying in ${delayMs}ms...`);
               await new Promise(resolve => setTimeout(resolve, delayMs));
             }
           }
@@ -4130,7 +4131,7 @@ export default function Dashboard() {
         const batchPromises = batch.map(async (circleId, batchIndex) => {
           const metadata = circleMetadata.get(circleId);
           if (!metadata) return null;
-          console.log(`⚡ Processing circle ${i + batchIndex + 1}/${circleIds.length}: ${circleId}`);
+          debugLog(`⚡ Processing circle ${i + batchIndex + 1}/${circleIds.length}: ${circleId}`);
           const card = await readCircleCard(circleId, metadata, batchObjectsData[batchIndex], {
             // Update with the actual member count from events (1: the admin alone)
             memberCount: memberCountMap.has(circleId) ? memberCountMap.get(circleId)!.size : 1,
@@ -4141,7 +4142,7 @@ export default function Dashboard() {
             case 'circle':
               return card.circle;
             case 'gone':
-              console.log(`Circle ${circleId} no longer exists, skipping...`);
+              debugLog(`Circle ${circleId} no longer exists, skipping...`);
               return null;
             case 'object-unreadable':
               console.warn(`Circle ${circleId} could not be read this time, keeping it out of this pass`);
@@ -4174,7 +4175,7 @@ export default function Dashboard() {
         // The failover client already backs off on rate limits, so the previous
         // fixed 1s wait was the dominant wall-clock cost for no added safety.
         if (i + batchSize < circleIds.length) {
-          console.log('Waiting between batches...');
+          debugLog('Waiting between batches...');
           await new Promise(resolve => setTimeout(resolve, 200));
         }
       }
@@ -4189,10 +4190,10 @@ export default function Dashboard() {
       loadCircleReads.close();
 
       // allProcessedCircles is already populated from batch processing above
-      console.log(`Successfully processed ${allProcessedCircles.length} circles`);
+      debugLog(`Successfully processed ${allProcessedCircles.length} circles`);
       
-      console.log(`Processed ${allProcessedCircles.length} circles before deduplication`);
-      console.log('Circle IDs before deduplication:', allProcessedCircles.map(c => c.id));
+      debugLog(`Processed ${allProcessedCircles.length} circles before deduplication`);
+      debugLog('Circle IDs before deduplication:', allProcessedCircles.map(c => c.id));
       
       // Implement robust deduplication using Map to ensure no duplicates
       const uniqueCirclesMap = new Map<string, Circle>();
@@ -4216,8 +4217,8 @@ export default function Dashboard() {
       // Convert to final array with no duplicates
       const freshCirclesArray = Array.from(uniqueCirclesMap.values());
       
-      console.log(`Final circles array after deduplication: ${freshCirclesArray.length} circles`);
-      console.log('Final circle IDs:', freshCirclesArray.map(c => c.id));
+      debugLog(`Final circles array after deduplication: ${freshCirclesArray.length} circles`);
+      debugLog('Final circle IDs:', freshCirclesArray.map(c => c.id));
 
       // A degraded scan that produced nothing is UNKNOWN, not "no circles".
       // Rendering it would show the Join/Create empty state to a member who
@@ -4267,7 +4268,7 @@ export default function Dashboard() {
           .filter(circle => circle.isAdmin)
           .map(circle => circle.id);
 
-        console.log('Storing admin circle IDs in localStorage:', adminCircleIds);
+        debugLog('Storing admin circle IDs in localStorage:', adminCircleIds);
         localStorage.setItem('adminCircles', JSON.stringify(adminCircleIds));
       }
       
@@ -4329,7 +4330,7 @@ export default function Dashboard() {
       
       // If fetch fails but we have cached circles, keep them and show appropriate messaging
       if (circles.length > 0) {
-        console.log('Keeping cached circles due to network error');
+        debugLog('Keeping cached circles due to network error');
         if (errorType === 'network_mismatch') {
           toast(`⚠️ Showing cached circles. ${userMessage}`, { duration: 4000, icon: '⚠️' });
         } else {
@@ -4395,7 +4396,7 @@ export default function Dashboard() {
         
         // Atomic cache clearing for network switch
         if (typeof window !== 'undefined') {
-          console.log(`🔄 Performing atomic cache clear for network switch: ${network} → ${newNetwork}`);
+          debugLog(`🔄 Performing atomic cache clear for network switch: ${network} → ${newNetwork}`);
           const startTime = Date.now();
           
           // Clear ALL njangi-related cache (more comprehensive)
@@ -4421,7 +4422,7 @@ export default function Dashboard() {
           clearStaleCache();
           
           const clearTime = Date.now() - startTime;
-          console.log(`✅ Atomic cache clear completed: ${keysToRemove.length} items removed in ${clearTime}ms`);
+          debugLog(`✅ Atomic cache clear completed: ${keysToRemove.length} items removed in ${clearTime}ms`);
         }
         
         // Reset all user state
@@ -4509,7 +4510,7 @@ export default function Dashboard() {
     }
 
     setIsLoadingMore(true);
-    console.log('📖 Loading more circles from server...');
+    debugLog('📖 Loading more circles from server...');
 
     try {
       const currentPackageId = getCurrentPackageId();
@@ -4527,7 +4528,7 @@ export default function Dashboard() {
       );
 
       if (moreResults.circles.length > 0) {
-        console.log(`📖 Found ${moreResults.circles.length} more circles from server`);
+        debugLog(`📖 Found ${moreResults.circles.length} more circles from server`);
 
         // Process new circles (simplified - just get the basic info)
         const processedNewCircles: Circle[] = [];
@@ -4626,7 +4627,7 @@ export default function Dashboard() {
     const currentNetwork = getCurrentNetwork();
     
     if (!currentRpcUrl || !currentPackageId) {
-      console.log('⏳ Network configuration not ready, waiting...', { 
+      debugLog('⏳ Network configuration not ready, waiting...', { 
         currentNetwork, 
         currentRpcUrl: currentRpcUrl || 'MISSING', 
         currentPackageId: currentPackageId || 'MISSING' 
@@ -4634,7 +4635,7 @@ export default function Dashboard() {
       return;
     }
     
-    console.log('✅ Network configuration ready, proceeding with circle fetch...', { 
+    debugLog('✅ Network configuration ready, proceeding with circle fetch...', { 
       currentNetwork, 
       currentRpcUrl, 
       currentPackageId 
@@ -4647,7 +4648,7 @@ export default function Dashboard() {
       router.replace('/dashboard', undefined, { shallow: true });
       
       // Force refresh with a small delay to ensure blockchain processing
-      console.log('Detected redirect from create-circle, forcing refresh with delay...');
+      debugLog('Detected redirect from create-circle, forcing refresh with delay...');
       setTimeout(() => {
         fetchUserCircles(true);
       }, 2000);
@@ -4658,7 +4659,7 @@ export default function Dashboard() {
     const hasCachedData = circles.length > 0;
     const cacheStale = isCacheStale(cacheKey, CACHE_CONFIG.CIRCLES_TTL);
     
-    console.log('Cache check:', { 
+    debugLog('Cache check:', { 
       userAddress: userAddress.slice(0, 6) + '...', 
       hasCachedData, 
       cacheStale,
@@ -4675,7 +4676,7 @@ export default function Dashboard() {
     }
     
     // Only fetch if we don't have cached data or cache is stale
-    console.log('Cache miss or stale, fetching circles...');
+    debugLog('Cache miss or stale, fetching circles...');
     fetchUserCircles(false);
   }, [userAddress, router, rpcUrl, packageId]); // Added network config dependencies
 
@@ -4780,7 +4781,7 @@ export default function Dashboard() {
   // Cache invalidation when user creates/joins circles
   const invalidateCirclesCache = useCallback(() => {
     if (userAddress) {
-      console.log('🗑️ Invalidating all circle-related caches');
+      debugLog('🗑️ Invalidating all circle-related caches');
       
       // Clear main circles cache
       const cacheKey = getCacheKey(userAddress, 'circles');
@@ -4808,17 +4809,17 @@ export default function Dashboard() {
       // Remove all identified cache keys
       keysToRemove.forEach(key => {
         localStorage.removeItem(key);
-        console.log(`🗑️ Removed cache key: ${key}`);
+        debugLog(`🗑️ Removed cache key: ${key}`);
       });
       
-      console.log(`🗑️ Invalidated ${keysToRemove.length} cache entries`);
+      debugLog(`🗑️ Invalidated ${keysToRemove.length} cache entries`);
     }
   }, [userAddress]);
 
   // Cache invalidation for a specific circle (more efficient than clearing all)
   const invalidateSpecificCircleCache = useCallback((circleId: string) => {
     if (userAddress) {
-      console.log(`🗑️ Invalidating cache for specific circle: ${circleId}`);
+      debugLog(`🗑️ Invalidating cache for specific circle: ${circleId}`);
       
       const keysToRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -4835,10 +4836,10 @@ export default function Dashboard() {
       // Remove all identified cache keys
       keysToRemove.forEach(key => {
         localStorage.removeItem(key);
-        console.log(`🗑️ Removed cache key for deleted circle: ${key}`);
+        debugLog(`🗑️ Removed cache key for deleted circle: ${key}`);
       });
       
-      console.log(`🗑️ Invalidated ${keysToRemove.length} cache entries for circle ${circleId}`);
+      debugLog(`🗑️ Invalidated ${keysToRemove.length} cache entries for circle ${circleId}`);
     }
   }, [userAddress]);
 
@@ -4878,7 +4879,7 @@ export default function Dashboard() {
     const checkWalletAvailability = async () => {
       // If using zkLogin, we don't need to check for wallet availability
       if (isAuthenticated && account) {
-        console.log("Using zkLogin authentication, skipping wallet check");
+        debugLog("Using zkLogin authentication, skipping wallet check");
         return;
       }
 
@@ -4893,7 +4894,7 @@ export default function Dashboard() {
       );
       
       if (!hasWallet) {
-        console.log("No wallet extension detected");
+        debugLog("No wallet extension detected");
         // We're primarily using zkLogin, so no need to show error about wallet extensions
         // Users will be directed to zkLogin flow instead
       }
@@ -4907,7 +4908,7 @@ export default function Dashboard() {
     // The actual deletion logic, to be called by the modal
     const performDeletion = async () => {
       try {
-        console.log("Deleting circle with zkLogin:", circleId);
+        debugLog("Deleting circle with zkLogin:", circleId);
         setIsDeleting(circleId); // Keep track of which circle is being deleted
 
         // Find the circle to get its wallet ID and package ID
@@ -4939,12 +4940,12 @@ export default function Dashboard() {
           return;
         }
         
-        console.log("🔍 DELETE DIAGNOSTICS:");
-        console.log("  Circle to delete:", circle);
-        console.log("  Circle ID:", circleId);
-        console.log("  Wallet ID:", walletId);
-        console.log("  Circle Package ID:", circlePackageId);
-        console.log("  Circle object keys:", circle ? Object.keys(circle) : 'circle not found');
+        debugLog("🔍 DELETE DIAGNOSTICS:");
+        debugLog("  Circle to delete:", circle);
+        debugLog("  Circle ID:", circleId);
+        debugLog("  Wallet ID:", walletId);
+        debugLog("  Circle Package ID:", circlePackageId);
+        debugLog("  Circle object keys:", circle ? Object.keys(circle) : 'circle not found');
         
         if (!circlePackageId) {
           console.warn("⚠️ WARNING: Circle package ID not found! This circle was loaded before the package ID extraction was implemented.");
@@ -4961,7 +4962,7 @@ export default function Dashboard() {
         
         // Check if deletion succeeded
         if (result.success) {
-          console.log("Delete successful with digest:", result.digest);
+          debugLog("Delete successful with digest:", result.digest);
           
           // Invalidate cache for this specific circle and refresh general cache
           invalidateSpecificCircleCache(circleId);
@@ -4970,7 +4971,7 @@ export default function Dashboard() {
           setCircles(prevCircles => prevCircles.filter(c => c.id !== circleId));
           
           // Fetch fresh data from blockchain to ensure consistency
-          console.log("🔄 Fetching fresh circles data after deletion");
+          debugLog("🔄 Fetching fresh circles data after deletion");
           setTimeout(() => {
             fetchUserCircles(true); // Force refresh from blockchain
           }, 1000); // Small delay to allow deletion to propagate
@@ -4979,7 +4980,7 @@ export default function Dashboard() {
         } else {
           // Handle wallet balance errors gracefully
           if (result.errorType === 'WALLET_HAS_BALANCE') {
-            console.log("Circle has funds, cannot delete:", result.error);
+            debugLog("Circle has funds, cannot delete:", result.error);
             
             // Show a user-friendly modal instead of a toast
             setConfirmModalProps({
@@ -4991,7 +4992,7 @@ export default function Dashboard() {
             });
             setIsConfirmModalOpen(true);
           } else if (result.errorType === 'OBJECT_ALREADY_DELETED') {
-            console.log("Circle already deleted:", result.error);
+            debugLog("Circle already deleted:", result.error);
             
             // Remove the circle from UI since it's already deleted
             setCircles(prevCircles => prevCircles.filter(c => c.id !== circleId));
@@ -5115,7 +5116,7 @@ export default function Dashboard() {
   };
   // --- Updated deleteCircle (non-zkLogin) to use the modal ---
   const deleteCircle = async (circleId: string) => {
-    console.log("deleteCircle function called with circleId:", circleId);
+    debugLog("deleteCircle function called with circleId:", circleId);
 
     // The actual deletion logic (for wallet extension), to be called by the modal
     const performWalletDeletion = async () => {
@@ -5128,7 +5129,7 @@ export default function Dashboard() {
         suiet: !!window.suiet,
         martian: !!window.martian
       };
-      console.log("Wallet detection results:", walletDetectionDetails);
+      debugLog("Wallet detection results:", walletDetectionDetails);
       
       // Try to find an available wallet
       let wallet = null;
@@ -5140,16 +5141,16 @@ export default function Dashboard() {
       else if (window.martian) wallet = window.martian;
       
       if (!wallet) {
-        console.log("No compatible SUI wallet found");
+        debugLog("No compatible SUI wallet found");
         toast.error('No wallet detected. Please install a SUI wallet extension.');
         return;
       }
       
-      console.log("Available wallet methods:", Object.keys(wallet));
-      console.log("Using packageId:", packageId);
+      debugLog("Available wallet methods:", Object.keys(wallet));
+      debugLog("Using packageId:", packageId);
       
       setIsDeleting(circleId);
-      console.log("Set isDeleting state to:", circleId);
+      debugLog("Set isDeleting state to:", circleId);
       
       try {
         // Check for wallet features/capabilities
@@ -5159,7 +5160,7 @@ export default function Dashboard() {
         const hasConstructTransaction = typeof wallet.constructTransaction === 'function';
         const hasSignAndExecuteTransactionV2 = typeof wallet.signAndExecuteTransaction === 'function';
         
-        console.log("Wallet capabilities:", {
+        debugLog("Wallet capabilities:", {
           signAndExecuteTransactionBlock: hasSignAndExecuteTransactionBlock,
           signTransactionBlock: hasSignTransactionBlock,
           signAndExecuteTransaction: hasSignAndExecuteTransaction,
@@ -5171,7 +5172,7 @@ export default function Dashboard() {
         
         // Try newer wallet API first (preferred)
         if (hasSignAndExecuteTransactionBlock && wallet.signAndExecuteTransactionBlock) {
-          console.log("Using signAndExecuteTransactionBlock API");
+          debugLog("Using signAndExecuteTransactionBlock API");
           
           // Create a transaction block for the newer API format
           const txb: TransactionBlockPayload = {
@@ -5193,12 +5194,12 @@ export default function Dashboard() {
             }
           };
           
-          console.log("Transaction block created:", txb);
+          debugLog("Transaction block created:", txb);
           result = await wallet.signAndExecuteTransactionBlock(txb);
         }
         // Try alternative format for signAndExecuteTransactionBlock
         else if (hasSignAndExecuteTransactionBlock && wallet.signAndExecuteTransactionBlock) {
-          console.log("Using alternative signAndExecuteTransactionBlock format");
+          debugLog("Using alternative signAndExecuteTransactionBlock format");
           
           const txb: TransactionBlockPayload = {
             transactionBlock: {
@@ -5217,13 +5218,13 @@ export default function Dashboard() {
             }
           };
           
-          console.log("Transaction block created (alternative format):", txb);
+          debugLog("Transaction block created (alternative format):", txb);
           result = await wallet.signAndExecuteTransactionBlock(txb);
         }
         // Fall back to older wallet API
         else if (hasConstructTransaction && hasSignAndExecuteTransaction && 
                  wallet.constructTransaction && wallet.signAndExecuteTransaction) {
-          console.log("Using legacy transaction flow");
+          debugLog("Using legacy transaction flow");
           const transaction = wallet.constructTransaction({
             kind: 'moveCall',
             data: {
@@ -5236,7 +5237,7 @@ export default function Dashboard() {
             }
           });
           
-          console.log("Transaction constructed:", transaction);
+          debugLog("Transaction constructed:", transaction);
           result = await wallet.signAndExecuteTransaction({
             transaction: transaction,
           });
@@ -5248,7 +5249,7 @@ export default function Dashboard() {
           return;
         }
 
-        console.log("Transaction execution result:", result);
+        debugLog("Transaction execution result:", result);
         
         if (result) {
           toast.success('Circle deleted successfully');
@@ -5281,7 +5282,7 @@ export default function Dashboard() {
 
     // Check if using zkLogin authentication
     if (isAuthenticated && account) {
-      console.log("Using zkLogin authentication for deletion");
+      debugLog("Using zkLogin authentication for deletion");
       // Call the zkLogin version which will handle the modal opening
       deleteCircleWithZkLogin(circleId);
     } else {
@@ -5342,7 +5343,7 @@ export default function Dashboard() {
   // Format cycle lengths and days for display
   const formatCycleInfo = (cycleLength: number, cycleDay: number) => {
     // Log the input values for debugging
-    console.log('[formatCycleInfo] Received:', { cycleLength, cycleDay });
+    debugLog('[formatCycleInfo] Received:', { cycleLength, cycleDay });
     
     // Cycle length: 0 = weekly, 1 = monthly, 2 = quarterly, 3 = bi-weekly
     let cyclePeriod = '';
@@ -6391,7 +6392,7 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => {
-                console.log("Delete button clicked for circle:", circle.id);
+                debugLog("Delete button clicked for circle:", circle.id);
                 try {
                   deleteCircle(circle.id);
                 } catch (e) {
