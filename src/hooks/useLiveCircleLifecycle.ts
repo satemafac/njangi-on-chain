@@ -18,6 +18,11 @@
 // corrected. A list that grows while it loads reads its new circles, not
 // every circle again; after its own update it finds nothing to read. A
 // circle that leaves the list is forgotten and read afresh if it comes back.
+//
+// 'read' means the list shows what was read. When a load puts an older copy
+// of a read circle back in the list, that circle is 'loading' again until
+// its re-read lands, so nothing (the saved list above all) takes the older
+// values for fresh ones.
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
@@ -25,6 +30,7 @@ import { getReadingSuiClient } from '@/lib/reading-sui-client';
 import {
   applyLifecycleReadings,
   lifecycleIdsToRead,
+  listedLifecycleStates,
   readLifecyclesWithOneRetry,
   type CircleLifecycleReading,
   type CircleLifecycleRecord,
@@ -108,10 +114,11 @@ export function useLiveCircleLifecycle<T extends CircleLifecycleRecord>(
   }, [idsKey, listedKey, network, setCircles]);
 
   return useMemo(() => {
-    const out: Record<string, LiveLifecycleState> = {};
-    for (const id of idsKey ? idsKey.split(',') : []) {
-      out[id] = (outcomes.network === network ? outcomes.byId[id] : undefined) ?? 'loading';
-    }
-    return out;
-  }, [idsKey, network, outcomes]);
+    const sameNetwork = outcomes.network === network && lastReadings.current.network === network;
+    return listedLifecycleStates(
+      circles,
+      sameNetwork ? outcomes.byId : {},
+      sameNetwork ? lastReadings.current.byId : new Map<string, CircleLifecycleReading | null>(),
+    );
+  }, [circles, network, outcomes]);
 }
