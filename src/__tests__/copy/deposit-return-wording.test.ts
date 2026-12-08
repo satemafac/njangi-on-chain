@@ -1,20 +1,26 @@
 /**
- * NJA-2847 — Deposit wording must name the three ways the deposit comes back.
+ * NJA-2847 — Deposit wording must name the ways the deposit comes back.
  *
  * The contract (move/sources/njangi_circles.move) returns a security deposit
- * only to the member who posted it, and only in three ways:
- *   1. the organizer removes the member while the circle is NOT active
+ * only to the member who posted it, and only in these ways:
+ *   1. the organizer closes the circle after everyone has had their turn
+ *      (complete_circle, testnet v12: admin only, the circle paused at the
+ *      end of a lap with no round open — 57 / 95 — then refund_asset<T> /
+ *      claim_own_refund<T> return every recorded deposit to its own member);
+ *   2. the organizer removes the member while the circle is NOT active
  *      (admin_remove_member / admin_remove_member_asset abort with
  *      ECircleIsActive on an active circle);
- *   2. the circle is stopped and the member claims their own refund
+ *   3. the circle is stopped and the member claims their own refund
  *      (claim_own_refund aborts with E_CIRCLE_NOT_STOPPED otherwise);
- *   3. a recovery is executed and refunds every member (execute_recovery).
+ *   4. a recovery is executed and refunds every member (execute_recovery).
  *
- * A member of a running circle cannot leave, and there is no "good
- * standing", so copy that calls the deposit "refundable" on leaving, in good
- * standing, or with no condition at all promises a return the contract never
- * makes. Each string checked here must say the deposit comes back, must name
- * all three ways, and must name no other (no planned close, no leaving).
+ * A member of a running circle cannot leave, there is no "good standing",
+ * and the close is the organizer's action, never something that happens by
+ * itself. So copy that calls the deposit "refundable" on leaving, in good
+ * standing, automatically or "when the circle ends", or with no condition at
+ * all promises a return the contract never makes. Each string checked here
+ * must say the deposit comes back, must name every way, and must name no
+ * other.
  *
  * The .tsx pages are checked as source text, the way
  * src/content/__tests__/whatsapp-updates.test.ts checks its components: jest
@@ -46,32 +52,41 @@ const MENTIONS_RETURN: Record<Lang, RegExp> = {
   fr: /\brembours\w*|\brestitu\w*|\brendu\w*|\brevien\w*|\bretourn\w*|\brécup\w*/i,
 };
 
-/** Returns the contract never makes: on leaving, in good standing, at a planned close. */
+/** Returns the contract never makes: on leaving, in good standing, by a close that happens by itself. */
 const FORBIDDEN: Record<Lang, Array<[string, RegExp]>> = {
   en: [
     ['a return on leaving', /\bleav(?:e|es|ing)\b|\bquit(?:s|ting)?\b/i],
     ['good standing', /\bgood standing\b/i],
     [
-      'a planned close',
-      /\bplanned close\b|\bclos(?:e|es|ed|ing)\b|\bwind[- ]?down\b|\bcomplet(?:e|es|ed|ion)\b|\bend of the circle\b/i,
+      'a close that happens by itself',
+      /\bautomatic\w*|\b(?:when|once|after|as soon as) the circle (?:ends|ended|is over|finishes|finished|completes|completed|is complete|is completed)\b|\bend of the circle\b/i,
     ],
   ],
   fr: [
     ['a return on leaving', /\bquitt\w*|\bpartir\b|\bdépart\b/i],
     ['good standing', /\ben règle\b|\bbonne (?:foi|conduite)\b/i],
-    ['a planned close', /\bclôtur\w*|\bfermeture\b|\btermin\w*|\bfin du cercle\b/i],
+    [
+      'a close that happens by itself',
+      /\bautomatique\w*|\b(?:quand|lorsque|dès que|une fois que|après que) le cercle (?:se )?termin\w*|\b(?:quand|lorsque|une fois que) le cercle est fini\w*|\bfin du cercle\b/i,
+    ],
   ],
 };
 
 /**
- * The three ways, each as a pattern wide enough for the request's own
- * example ("if the organizer removes you before the circle is running, or
- * when the circle is stopped or recovered") and its natural variants. The
- * removal way needs both the actor and the "before it runs" condition.
- * Accented endings carry no trailing \b: JS word boundaries are ASCII-only.
+ * The ways, each as a pattern wide enough for the request's own example
+ * ("when the organizer closes the circle after everyone has had their turn
+ * … if the organizer removes you before the circle starts, or if the circle
+ * is stopped or recovered") and its natural variants. The close and the
+ * removal each need the organizer as the actor, in the same sentence; the
+ * removal also needs the "before it runs" condition. Accented endings carry
+ * no trailing \b: JS word boundaries are ASCII-only.
  */
-const THREE_WAYS: Record<Lang, Array<[string, RegExp]>> = {
+const WAYS: Record<Lang, Array<[string, RegExp]>> = {
   en: [
+    [
+      'the organizer closes the circle',
+      /\b(?:organi[sz]er|admin\w*)\b[^.]*\bclos(?:e|es|ed|ing)\b|\bclos(?:e|es|ed|ing)\b[^.]*\b(?:organi[sz]er|admin\w*)\b/i,
+    ],
     [
       'the organizer removes the member',
       /\b(?:organi[sz]er|admin\w*)\b[^.]*\bremov\w*|\bremov\w*[^.]*\b(?:organi[sz]er|admin\w*)\b/i,
@@ -84,6 +99,10 @@ const THREE_WAYS: Record<Lang, Array<[string, RegExp]>> = {
     ['a recovery refunds everyone', /\brecover(?:y|ed|s|ies)?\b/i],
   ],
   fr: [
+    [
+      'l’organisateur clôture le cercle',
+      /\b(?:organisat(?:eur|rice)|administrat(?:eur|rice)|admin)\b[^.]*\b(?:clôtur\w*|ferm\w*)|\b(?:clôtur\w*|ferm\w*)[^.]*\b(?:organisat(?:eur|rice)|administrat(?:eur|rice)|admin)\b/i,
+    ],
     [
       'l’organisateur retire le membre',
       /\b(?:organisat(?:eur|rice)|administrat(?:eur|rice)|admin)\b[^.]*\b(?:retir\w*|exclu\w*|supprim\w*|enl[eè]v\w*)|\b(?:retir\w*|exclu\w*|supprim\w*)[^.]*\b(?:organisat(?:eur|rice)|administrat(?:eur|rice)|admin)\b/i,
@@ -102,7 +121,7 @@ interface Problems {
   saysNothingAboutAReturn: boolean;
   /** Promises a return the contract never makes. */
   namesAReturnTheContractNeverMakes: string[];
-  /** Of the three ways, the ones the string does not name. */
+  /** Of the ways, the ones the string does not name. */
   waysNotNamed: string[];
 }
 
@@ -116,7 +135,7 @@ function problems(text: string, lang: Lang): Problems {
   return {
     saysNothingAboutAReturn: !MENTIONS_RETURN[lang].test(text),
     namesAReturnTheContractNeverMakes: FORBIDDEN[lang].filter(([, re]) => re.test(text)).map(([what]) => what),
-    waysNotNamed: THREE_WAYS[lang].filter(([, re]) => !re.test(text)).map(([way]) => way),
+    waysNotNamed: WAYS[lang].filter(([, re]) => !re.test(text)).map(([way]) => way),
   };
 }
 
@@ -174,7 +193,7 @@ function dictionaryString(locale: Lang, key: string): string {
   return value as string;
 }
 
-describe('NJA-2847: deposit wording names the three ways the deposit comes back', () => {
+describe('NJA-2847: deposit wording names the ways the deposit comes back', () => {
   const strings: Array<[string, Lang, () => string]> = [
     ['create-circle.tsx invite email, "Security Deposit" bullet', 'en', inviteEmailDepositText],
     ['create-circle.tsx "Security Deposit" tooltip', 'en', securityDepositTooltipText],
@@ -196,17 +215,55 @@ describe('NJA-2847: deposit wording names the three ways the deposit comes back'
     // The rules pass a correct rewrite in both languages …
     expect(
       problems(
-        'The deposit comes back only if the organizer removes you before the circle is running, or when the circle is stopped or recovered.',
+        'You get it back when the organizer closes the circle after everyone has had their turn. It also comes back if the organizer removes you before the circle starts, or if the circle is stopped or recovered.',
         'en',
       ),
     ).toEqual(CLEAN);
     expect(
       problems(
-        'Le dépôt revient seulement si l’organisateur vous retire avant que le cercle démarre, ou lorsque le cercle est arrêté ou récupéré.',
+        'Il vous est rendu quand l’organisateur clôture le cercle, une fois que chacun a eu son tour. Il est aussi rendu si l’organisateur vous retire avant que le cercle démarre, ou si le cercle est arrêté ou récupéré.',
         'fr',
       ),
     ).toEqual(CLEAN);
-    // … and are not satisfied by the strings this ticket replaces.
+    // … and reject the pre-v12 wording for leaving out the organizer's close …
+    expect(
+      problems(
+        'The deposit comes back only if the organizer removes you before the circle is running, or when the circle is stopped or recovered.',
+        'en',
+      ),
+    ).toEqual({ ...CLEAN, waysNotNamed: ['the organizer closes the circle'] });
+    expect(
+      problems(
+        'Le dépôt revient seulement si l’organisateur vous retire avant que le cercle démarre, ou lorsque le cercle est arrêté ou récupéré.',
+        'fr',
+      ),
+    ).toEqual({ ...CLEAN, waysNotNamed: ['l’organisateur clôture le cercle'] });
+    // … and a close that happens by itself, even when every way is named …
+    const byItself: Array<[string, Lang]> = [
+      [
+        'It comes back automatically when the organizer closes the circle after everyone has had their turn, or if the organizer removes you before the circle starts, or if the circle is stopped or recovered.',
+        'en',
+      ],
+      [
+        'It comes back when the circle ends and the organizer closes it, or if the organizer removes you before the circle starts, or if the circle is stopped or recovered.',
+        'en',
+      ],
+      [
+        'Il est rendu automatiquement quand l’organisateur clôture le cercle, ou si l’organisateur vous retire avant que le cercle démarre, ou si le cercle est arrêté ou récupéré.',
+        'fr',
+      ],
+      [
+        'Il est rendu quand le cercle se termine et que l’organisateur le clôture, ou si l’organisateur vous retire avant que le cercle démarre, ou si le cercle est arrêté ou récupéré.',
+        'fr',
+      ],
+    ];
+    for (const [text, lang] of byItself) {
+      expect(problems(text, lang)).toEqual({
+        ...CLEAN,
+        namesAReturnTheContractNeverMakes: ['a close that happens by itself'],
+      });
+    }
+    // … and the older "refundable" promises this ticket replaced.
     const replaced: Array<[string, Lang]> = [
       ['(one-time, refundable)', 'en'],
       ['Refundable when leaving the circle in good standing', 'en'],
