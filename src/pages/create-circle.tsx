@@ -1237,7 +1237,7 @@ You've been invited to join "${formData.name}", a secure savings circle powered 
 
 Circle Details:
 • Contribution: ${SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} ${formData.contributionAmountLocal.toFixed(2)} per ${formData.cycleLength}
-• Security Deposit: ${SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} ${formData.securityDepositLocal.toFixed(2)} (one-time; it comes back only if the organizer removes you before the circle is running, or when the circle is stopped or recovered)
+• Security Deposit: ${SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} ${formData.securityDepositLocal.toFixed(2)} (one-time; you get it back when the organizer closes the circle after everyone has had their turn, or if the organizer removes you before the circle starts, or if the circle is stopped or recovered)
 • Members: ${formData.numberOfMembers} people
 • Schedule: ${formData.cycleLength} contributions
 
@@ -2234,8 +2234,9 @@ The Njangi On-Chain Team`;
                           : `Fixed in ${formData.selectedCurrency} value, paid in USDC (1 USDC ≈ US$1)`}
                       </p>
                       <p className="text-gray-300 text-xs mt-1">
-                        It comes back to the member who paid it only if the organizer removes them before the circle
-                        is running, or when the circle is stopped or recovered
+                        It comes back to the member who paid it when the organizer closes the circle after everyone
+                        has had their turn. It also comes back if the organizer removes them before the circle starts,
+                        or if the circle is stopped or recovered
                       </p>
                     </InfoTooltip>
                   </div>
