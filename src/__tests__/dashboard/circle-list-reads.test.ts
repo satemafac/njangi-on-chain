@@ -3,7 +3,7 @@
  * scan's pages and the per-package wallet lookups, run through a read limiter
  * instead of the page's request queue, and a rate-limited read that is still
  * refused after the limiter's waits ends as couldn't-read, never as an empty
- * answer.
+ * answer. A reload that shows the saved list keeps the scan's notice.
  *
  * The page is too large to mount here, so the wiring is checked in its
  * source, as history-and-scan-notices.test.ts does. The limiter itself is
@@ -66,6 +66,19 @@ describe('dashboard circle-list reads', () => {
   it('treat a saved list used after a failed load as partial, so it is merged, not taken as the answer', () => {
     expect(SOURCE).toMatch(/initialResults = \{ \.\.\.cachedData, degraded: true \};/);
     expect(SOURCE).not.toMatch(/initialResults = cachedData;/);
+  });
+});
+
+describe('a reload inside the circle list cache lifetime', () => {
+  it('keeps the scan notice, from the saved scan, on both fresh-cache returns', () => {
+    expect(SOURCE).toMatch(
+      /const savedCircleScanCoverage = \(userAddress: string\): TransactionScanCoverage \| null =>\s*savedScanCoverage\(getCacheItem\(getCacheKey\(userAddress, 'transactionCircleScan'\),/,
+    );
+    const restores = SOURCE.match(
+      /console\.log\('Using fresh cached data, skipping fetch'\);\s*const savedCoverage = savedCircleScanCoverage\(userAddress\);\s*if \(savedCoverage\) setCircleScanCoverage\(savedCoverage\);\s*setLoading\(false\);\s*return;/g,
+    );
+    expect(restores?.length).toBe(2);
+    expect(SOURCE.match(/Using fresh cached data, skipping fetch/g)?.length).toBe(2);
   });
 });
 

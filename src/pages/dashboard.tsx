@@ -41,6 +41,7 @@ import {
   historyTransactionFilter,
 } from '@/lib/transaction-history-notices';
 import {
+  savedScanCoverage,
   scanRecentTransactions,
   transactionScanNotice,
   type TransactionCircleScan,
@@ -1379,6 +1380,14 @@ const CIRCUIT_BREAKER_CONFIG = {
 };
 
 // Enhanced API response caching with 429-aware circuit breaker
+// NJA-4877: a reload inside the circle list's cache lifetime shows the saved
+// list without scanning, so circleScanCoverage was never set and a capped
+// account lost its "most recent N transactions" notice until the next fetch.
+// The coverage comes from the saved scan instead. It is read with twice the
+// list's lifetime: the scan is saved a moment before the list it fed.
+const savedCircleScanCoverage = (userAddress: string): TransactionScanCoverage | null =>
+  savedScanCoverage(getCacheItem(getCacheKey(userAddress, 'transactionCircleScan'), CACHE_CONFIG.CIRCLES_TTL * 2));
+
 const cachedApiCall = async (
   cacheKey: string,
   apiCall: () => Promise<any>,
@@ -3463,6 +3472,8 @@ export default function Dashboard() {
     // Early return if we have fresh cached data and not forcing refresh
     if (!forceRefresh && isInitialLoadWithCache && !cacheStale) {
       console.log('Using fresh cached data, skipping fetch');
+      const savedCoverage = savedCircleScanCoverage(userAddress);
+      if (savedCoverage) setCircleScanCoverage(savedCoverage);
       setLoading(false);
       return;
     }
@@ -4623,6 +4634,8 @@ export default function Dashboard() {
     // If we have cached data and it's fresh, don't fetch
     if (hasCachedData && !cacheStale) {
       console.log('Using fresh cached data, skipping fetch');
+      const savedCoverage = savedCircleScanCoverage(userAddress);
+      if (savedCoverage) setCircleScanCoverage(savedCoverage);
       setLoading(false);
       return;
     }

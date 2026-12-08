@@ -1,5 +1,6 @@
 import {
   TRANSACTION_SCAN_MAX_PAGES,
+  savedScanCoverage,
   scanRecentTransactions,
   transactionScanNotice,
   type TransactionScanPage,
@@ -94,5 +95,31 @@ describe('transactionScanNotice', () => {
       "We looked for circles in your 500 most recent transactions. A circle you haven't used since then might be missing from this list.",
     );
     expect(transactionScanNotice({ stoppedAtCap: true, transactionsChecked: 1500 })).toContain('your 1,500 most recent');
+  });
+});
+
+describe('savedScanCoverage', () => {
+  it('takes the coverage from a saved scan, leaving its events behind', () => {
+    expect(savedScanCoverage({ events: [{ type: 'x' }], stoppedAtCap: true, transactionsChecked: 500 })).toEqual({
+      stoppedAtCap: true,
+      transactionsChecked: 500,
+    });
+    expect(savedScanCoverage({ events: [], stoppedAtCap: false, transactionsChecked: 0 })).toEqual({
+      stoppedAtCap: false,
+      transactionsChecked: 0,
+    });
+  });
+
+  it('is null for anything that is not a saved scan', () => {
+    expect(savedScanCoverage(null)).toBeNull();
+    expect(savedScanCoverage(undefined)).toBeNull();
+    expect(savedScanCoverage('scan')).toBeNull();
+    // An older cache entry was a bare event list.
+    expect(savedScanCoverage([{ type: 'x' }])).toBeNull();
+    expect(savedScanCoverage({ stoppedAtCap: 'yes', transactionsChecked: 500 })).toBeNull();
+    expect(savedScanCoverage({ stoppedAtCap: true })).toBeNull();
+    expect(savedScanCoverage({ stoppedAtCap: true, transactionsChecked: -1 })).toBeNull();
+    expect(savedScanCoverage({ stoppedAtCap: true, transactionsChecked: 1.5 })).toBeNull();
+    expect(savedScanCoverage({ stoppedAtCap: true, transactionsChecked: Number.NaN })).toBeNull();
   });
 });
