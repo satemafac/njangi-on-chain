@@ -1,0 +1,150 @@
+// circle-list-status — one status for a circle in the dashboard's lists.
+//
+// The dashboard's circle card, phone row, phone sheet and "Jump to circle"
+// list all say whether a circle is running. They read the same circle record,
+// and that record can come from the saved circle list (localStorage, kept for
+// up to ten minutes, longer after a failed load), so a circle the admin just
+// activated could read "Inactive" everywhere on the list while the round
+// prompts, which read the chain, already asked members to pay.
+//
+// So the list's lifecycle fields are read again from the circle objects after
+// the list is on screen (readCircleLifecycles: one batched object read), and
+// laid over the record (applyLifecycleReadings). A circle whose object could
+// not be read is "Status unknown": the saved value is not shown as if it
+// were current, and the failed read never turns into "Inactive".
+// circleListStatus is the one label every list spot shows.
+
+import type { SuiClient } from '@mysten/sui/client';
+
+export interface CircleLifecycleReading {
+  isActive: boolean;
+  /** null: the field was not on the object as read; the list's value stays. */
+  isPausedAfterCycle: boolean | null;
+  /** null: the field was not on the object as read; the list's value stays. */
+  currentCycle: number | null;
+}
+
+export interface CircleLifecycleRecord {
+  id: string;
+  isActive: boolean;
+  isPausedAfterCycle?: boolean;
+  currentCycle?: number;
+}
+
+/**
+ * Where the fresh read of a listed circle stands: not back yet, read (the
+ * record now carries it), or failed.
+ */
+export type LiveLifecycleState = 'loading' | 'read' | 'unknown';
+
+export type CircleListStatusTone = 'active' | 'inactive' | 'unknown';
+
+export interface CircleListStatus {
+  label: 'Active' | 'Inactive' | 'Status unknown';
+  tone: CircleListStatusTone;
+}
+
+/**
+ * The status every list spot shows for a circle: its record, unless the
+ * fresh read of it failed. While that read is still out the record's own
+ * status shows (the list as last read), and is corrected when the read lands.
+ */
+export function circleListStatus(
+  circle: { isActive: boolean },
+  live?: LiveLifecycleState,
+): CircleListStatus {
+  if (live === 'unknown') return { label: 'Status unknown', tone: 'unknown' };
+  return circle.isActive ? { label: 'Active', tone: 'active' } : { label: 'Inactive', tone: 'inactive' };
+}
+
+function booleanField(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  return null;
+}
+
+function integerField(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return Math.trunc(parsed);
+  }
+  return null;
+}
+
+/**
+ * The lifecycle fields of a circle object's content fields, or null when
+ * is_active is not there to read (an unknown status is not a status).
+ */
+export function lifecycleFromFields(fields: unknown): CircleLifecycleReading | null {
+  if (!fields || typeof fields !== 'object') return null;
+  const record = fields as Record<string, unknown>;
+  const isActive = booleanField(record.is_active);
+  if (isActive === null) return null;
+  return {
+    isActive,
+    isPausedAfterCycle: booleanField(record.paused_after_cycle),
+    currentCycle: integerField(record.current_cycle),
+  };
+}
+
+type ObjectReader = Pick<SuiClient, 'getObject'>;
+
+/**
+ * Read each circle's lifecycle fields from its object. The reads are issued
+ * in one tick, so the reading client sends them as one batched object read
+ * (sui-read coalesces them into multiGetObjects), and each circle still gets
+ * its own outcome. Never throws: a circle whose read fails, whose object is
+ * gone, or whose object has no readable is_active, maps to null.
+ */
+export async function readCircleLifecycles(
+  circleIds: readonly string[],
+  client: ObjectReader,
+): Promise<Record<string, CircleLifecycleReading | null>> {
+  const ids = Array.from(new Set(circleIds));
+  const settled = await Promise.allSettled(
+    ids.map((id) => client.getObject({ id, options: { showContent: true } })),
+  );
+  const out: Record<string, CircleLifecycleReading | null> = {};
+  settled.forEach((result, index) => {
+    if (result.status !== 'fulfilled') {
+      out[ids[index]] = null;
+      return;
+    }
+    const content = result.value?.data?.content as { dataType?: string; fields?: unknown } | null | undefined;
+    out[ids[index]] = content && content.dataType === 'moveObject' ? lifecycleFromFields(content.fields) : null;
+  });
+  return out;
+}
+
+/**
+ * The circles with their lifecycle fields as read. Returns the same array
+ * when nothing changed, so a caller's state update is a no-op. A circle with
+ * no reading (null or missing) keeps its record as it is.
+ */
+export function applyLifecycleReadings<T extends CircleLifecycleRecord>(
+  circles: T[],
+  readings: Readonly<Record<string, CircleLifecycleReading | null | undefined>>,
+): T[] {
+  let changed = false;
+  const next = circles.map((circle) => {
+    const reading = readings[circle.id];
+    if (!reading) return circle;
+    const isPausedAfterCycle = reading.isPausedAfterCycle ?? circle.isPausedAfterCycle;
+    const currentCycle = reading.currentCycle ?? circle.currentCycle;
+    if (
+      circle.isActive === reading.isActive &&
+      circle.isPausedAfterCycle === isPausedAfterCycle &&
+      circle.currentCycle === currentCycle
+    ) {
+      return circle;
+    }
+    changed = true;
+    return { ...circle, isActive: reading.isActive, isPausedAfterCycle, currentCycle };
+  });
+  return changed ? next : circles;
+}

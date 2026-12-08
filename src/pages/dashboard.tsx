@@ -89,8 +89,10 @@ import {
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { isNetworkSwitchEnabled } from '@/config/feature-flags';
 import { useTranslation } from '@/hooks/useTranslation';
-import { 
-  getCurrentNetwork, 
+import { useLiveCircleLifecycle } from '@/hooks/useLiveCircleLifecycle';
+import { circleListStatus, type CircleListStatusTone } from '@/lib/circle-list-status';
+import {
+  getCurrentNetwork,
   getCurrentNetworkConfig, 
   getNetworkConfig,
   type NetworkConfig,
@@ -538,6 +540,14 @@ const retryApiCall = async (
   }
 
   throw lastError || new Error(`${operationName} failed after ${maxRetries} attempts`);
+};
+
+// Badge colours for circleListStatus's tones (here, not in src/lib, which
+// Tailwind does not scan).
+const CIRCLE_LIST_STATUS_CLASS: Record<CircleListStatusTone, string> = {
+  active: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  inactive: 'border-amber-200 bg-amber-50 text-amber-700',
+  unknown: 'border-stone-200 bg-stone-100 text-slate-600',
 };
 
 // Circle type definition
@@ -1804,7 +1814,16 @@ export default function Dashboard() {
     circleId: string;
   } | null>(null);
   const [highlightedCircleRefKey, setHighlightedCircleRefKey] = useState<string | null>(null);
-  const [selectedMobileCircle, setSelectedMobileCircle] = useState<Circle | null>(null);
+  const [selectedMobileCircleSnapshot, setSelectedMobileCircle] = useState<Circle | null>(null);
+  // The sheet shows the circle as the list has it now, not as it was when
+  // tapped, so its status changes with the card's.
+  const selectedMobileCircle = selectedMobileCircleSnapshot
+    ? circles.find((circle) => circle.id === selectedMobileCircleSnapshot.id) ?? selectedMobileCircleSnapshot
+    : null;
+  // The list may be a saved copy: read each circle's lifecycle again after
+  // paint, so the card, row, sheet and jump list say what the chain says.
+  // A circle whose read failed is 'unknown' here and shows "Status unknown".
+  const liveLifecycle = useLiveCircleLifecycle(circles, setCircles, network);
   const [isMobileWalletDetailsOpen, setIsMobileWalletDetailsOpen] = useState(false);
   const [isMobileWalletHoldingsOpen, setIsMobileWalletHoldingsOpen] = useState(false);
   const circleCardRefs = useRef(new Map<string, HTMLElement>());
@@ -6043,20 +6062,26 @@ export default function Dashboard() {
   // "Next payout" from chain state (next-payout.ts), never the circle's
   // next_payout_time, which the round model leaves weeks in the past. The
   // rounds are read after the cards paint, all at once (useCurrentRounds),
-  // and only for active circles not paused between laps.
+  // and only for active circles not paused between laps. Both use the
+  // lifecycle as read fresh (useLiveCircleLifecycle writes it into the list);
+  // a circle whose fresh read failed is "Couldn't read this circle's status".
   const currentRounds = useCurrentRounds(
-    circles.filter((circle) => circle.isActive && !circle.isPausedAfterCycle).map((circle) => circle.id),
+    circles
+      .filter((circle) => circle.isActive && !circle.isPausedAfterCycle && liveLifecycle[circle.id] !== 'unknown')
+      .map((circle) => circle.id),
     network,
   );
   const nextPayoutFor = useCallback(
-    (circle: Circle) =>
-      nextPayoutView({
-        isActive: circle.isActive,
-        pausedAfterCycle: circle.isPausedAfterCycle ?? null,
+    (circle: Circle) => {
+      const statusUnread = liveLifecycle[circle.id] === 'unknown';
+      return nextPayoutView({
+        isActive: statusUnread ? null : circle.isActive,
+        pausedAfterCycle: statusUnread ? null : circle.isPausedAfterCycle ?? null,
         started: circleStartedFromFields({ is_active: circle.isActive, current_cycle: circle.currentCycle }),
         round: currentRounds[circle.id] ?? 'loading',
-      }),
-    [currentRounds],
+      });
+    },
+    [currentRounds, liveLifecycle],
   );
 
   const getCircleMobileSummary = useCallback((circle: Circle) => {
@@ -6307,12 +6332,10 @@ export default function Dashboard() {
               </span>
               <span
                 className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${
-                  circle.isActive
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : 'border-amber-200 bg-amber-50 text-amber-700'
+                  CIRCLE_LIST_STATUS_CLASS[circleListStatus(circle, liveLifecycle[circle.id]).tone]
                 }`}
               >
-                {circle.isActive ? 'Active' : 'Inactive'}
+                {circleListStatus(circle, liveLifecycle[circle.id]).label}
               </span>
             </div>
             <h3 className="mt-4 truncate text-xl font-semibold tracking-tight text-slate-950">
@@ -6506,12 +6529,10 @@ export default function Dashboard() {
               </span>
               <span
                 className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                  circle.isActive
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : 'border-amber-200 bg-amber-50 text-amber-700'
+                  CIRCLE_LIST_STATUS_CLASS[circleListStatus(circle, liveLifecycle[circle.id]).tone]
                 }`}
               >
-                {circle.isActive ? 'Active' : 'Inactive'}
+                {circleListStatus(circle, liveLifecycle[circle.id]).label}
               </span>
             </div>
 
@@ -6695,8 +6716,7 @@ export default function Dashboard() {
                     <option value="">Choose a circle</option>
                     {sortedCircles.map((circle) => (
                       <option key={circle.id} value={circle.id}>
-                        {circle.name}
-                        {circle.isActive ? ' • Active' : ' • Inactive'}
+                        {`${circle.name} • ${circleListStatus(circle, liveLifecycle[circle.id]).label}`}
                       </option>
                     ))}
                   </select>
@@ -8161,12 +8181,12 @@ export default function Dashboard() {
                       </span>
                       <span
                         className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${
-                          selectedMobileCircle.isActive
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                            : 'border-amber-200 bg-amber-50 text-amber-700'
+                          CIRCLE_LIST_STATUS_CLASS[
+                            circleListStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).tone
+                          ]
                         }`}
                       >
-                        {selectedMobileCircle.isActive ? 'Active' : 'Inactive'}
+                        {circleListStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}
                       </span>
                     </div>
 
