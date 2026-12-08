@@ -112,7 +112,20 @@ describe('W15 item 5: the USDC payment card says it plainly', () => {
 
 describe('W15 item 7: money figures read whole at 375 px', () => {
   it('USDC amounts carry the coin name, not a dollar sign as well', () => {
-    expect(PAGE).toContain('return `${(cents / 100).toFixed(2)} USDC`;');
+    // The whole helper, pinned: cents to USDC through formatCoinAmount (two
+    // decimals at least, thousands grouped, no "$": unit-tested), with no
+    // dollar formatter and no price conversion anywhere in it.
+    const helper = PAGE.match(/const formatUsdCentsAsUsdc = [\s\S]*?\n\};/)?.[0];
+    expect(helper).toBe(
+      [
+        'const formatUsdCentsAsUsdc = (usdCents: number): string => {',
+        '  const cents = Number.isFinite(usdCents) ? usdCents : 0;',
+        "  return formatCoinAmount(cents / 100, 'USDC') ?? '-';",
+        '};',
+      ].join('\n'),
+    );
+    expect(helper).not.toContain('$');
+    expect(helper).not.toMatch(/\bformatUSD\(|\bformatCurrency\(|price|\bSUI\b/i);
     expect(PAGE).not.toContain('return `${formatUSD(cents / 100)} USDC`;');
   });
 

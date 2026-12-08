@@ -75,6 +75,12 @@ describe('formatCoinAmount: never more than the wallet holds', () => {
     expect(formatCoinAmount(0.000001, 'USDC')).toBe('0.000001 USDC');
   });
 
+  it('formats whole cents as the contribute page shows them (two decimals, grouped)', () => {
+    expect(formatCoinAmount(5 / 100, 'USDC')).toBe('0.05 USDC');
+    expect(formatCoinAmount(10 / 100, 'USDC')).toBe('0.10 USDC');
+    expect(formatCoinAmount(123450 / 100, 'USDC')).toBe('1,234.50 USDC');
+  });
+
   it('groups thousands', () => {
     expect(formatCoinAmount(1234.5, 'USDC')).toBe('1,234.50 USDC');
     expect(formatCoinAmount(1234567.891, 'SUI')).toBe('1,234,567.891 SUI');
