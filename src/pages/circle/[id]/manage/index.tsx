@@ -33,7 +33,7 @@ import { getRecoveryProposalUiState, getRecoveryDelegateCardCopy } from '@/lib/r
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { recoveryCoinTypeErrorMessage, resolveRecoveryCoinType } from '@/lib/recovery-coin-type';
 import { resolveStablecoinMetadata } from '@/lib/stablecoin-metadata';
-import { readCustodyBalances, type CustodyBalances } from '@/lib/custody-wallet-balance';
+import { readCustodyBalances, splitUsdcCustody, type CustodyBalances } from '@/lib/custody-wallet-balance';
 import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
 import { isCircleWindDownEnabled } from '@/config/feature-flags';
 import { waitForTxIndexed } from '@/lib/wait-for-tx-indexed';
@@ -709,12 +709,11 @@ export default function ManageCircle() {
   ) => {
     const suiDeposits = toDisplayAmount(balances.suiDeposits, 9);
     const suiContributions = toDisplayAmount(balances.suiMain, 9);
-    const usdcTotal = toDisplayAmount(balances.usdc, 6);
-    const usdcRecordDeposits = toDisplayAmount(balances.usdcDepositRecords, 6);
-    const usdcOlderStorage = Math.max(0, usdcTotal - usdcRecordDeposits);
-    const usdcDeposits =
-      usdcRecordDeposits + Math.min(toDisplayAmount(outstandingDepositRaw, 6), usdcOlderStorage);
-    const usdcContributions = Math.max(0, usdcTotal - usdcDeposits);
+    // One split for this page and the contribute page (splitUsdcCustody).
+    const usdcSplit = splitUsdcCustody(balances, outstandingDepositRaw);
+    const usdcTotal = toDisplayAmount(usdcSplit.total, 6);
+    const usdcDeposits = toDisplayAmount(usdcSplit.deposits, 6);
+    const usdcContributions = toDisplayAmount(usdcSplit.contributions, 6);
 
     setCustodyBalancesUnreadable(false);
     setSuiSecurityDepositBalance(suiDeposits);

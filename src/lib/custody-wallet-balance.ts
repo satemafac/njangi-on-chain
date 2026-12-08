@@ -244,3 +244,43 @@ export async function readCustodyBalances(
   });
   return { suiMain, suiDeposits, usdc, suiDepositRecords, usdcDepositRecords };
 }
+
+/** A custody wallet's USDC in base units, split by what it is held for. */
+export interface UsdcCustodySplit {
+  total: bigint;
+  /** Security deposits: the v11 deposit records, plus older storage's deposits. */
+  deposits: bigint;
+  /** What is left: contribution funds held in older storage. */
+  contributions: bigint;
+}
+
+/**
+ * Split the wallet's USDC into security deposits and contribution funds.
+ * The contribute page and the manage page both use this, so they can't
+ * show different splits.
+ *
+ * - v11 deposit records (`usdcDepositRecords`) hold security deposits only.
+ *   A circle created on v11 keeps its deposits only there, and its members'
+ *   `deposit_balance` stays 0, so the member records alone read as no
+ *   deposits at all.
+ * - Older storage (the typed Balance<USDC> field and legacy Coin<USDC>)
+ *   mixes deposits and contributions. Its deposits are the members'
+ *   outstanding `deposit_balance` total, capped at what that storage holds.
+ *   Converting a circle (adopt_asset_policy) moves its deposits into records
+ *   and zeroes those balances, so nothing is counted twice.
+ *
+ * Pure: the caller reads both inputs, and a failed read there is unknown,
+ * never a zero passed in here.
+ */
+export function splitUsdcCustody(
+  balances: Pick<CustodyBalances, 'usdc' | 'usdcDepositRecords'>,
+  outstandingMemberDepositsRaw: bigint,
+): UsdcCustodySplit {
+  const total = balances.usdc;
+  const records = balances.usdcDepositRecords < total ? balances.usdcDepositRecords : total;
+  const olderStorage = total - records;
+  const outstanding = outstandingMemberDepositsRaw > 0n ? outstandingMemberDepositsRaw : 0n;
+  const olderDeposits = outstanding < olderStorage ? outstanding : olderStorage;
+  const deposits = records + olderDeposits;
+  return { total, deposits, contributions: total - deposits };
+}
