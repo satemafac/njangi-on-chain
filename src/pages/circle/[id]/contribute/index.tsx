@@ -46,6 +46,7 @@ import { memberEventTimes, membershipFromEventTimes, readEveryEvent } from '@/li
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { lookupMemberNames } from '@/lib/member-name-lookup';
 import { roundMemberStatusCopy, type RoundMemberStatus } from '@/lib/round-member-status';
+import { walletBalanceLines } from '@/lib/wallet-balance-headline';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
   mapCurrencyCodeToIntent,
@@ -366,6 +367,10 @@ export default function ContributeToCircle() {
   // so the page says so instead of "Not Paid" (and offers no deposit payment).
   const [depositStatusUnreadable, setDepositStatusUnreadable] = useState(false);
   const [fetchingBalance, setFetchingBalance] = useState(false);
+  // The wallet's balances have been read at least once (each coin may still
+  // have failed, which leaves it null): until then the balance is loading,
+  // after that a null balance is "Couldn't check".
+  const [walletBalancesRead, setWalletBalancesRead] = useState(false);
   const [isPayingDeposit, setIsPayingDeposit] = useState(false);
 
   // Add state to track custody wallet stablecoin balance
@@ -381,7 +386,6 @@ export default function ContributeToCircle() {
   const [showDirectDepositOption, setShowDirectDepositOption] = useState<boolean>(false);
   const [directDepositProcessing, setDirectDepositProcessing] = useState<boolean>(false);
   const [convertedUserUsdcBalanceDisplay, setConvertedUserUsdcBalanceDisplay] = useState<string | null>(null);
-  const [totalSuiEquivalentDisplay, setTotalSuiEquivalentDisplay] = useState<string | null>(null);
   
   // State for local currency display of custody USDC balances
   const [custodyUsdcTotalLocalDisplay, setCustodyUsdcTotalLocalDisplay] = useState<string | null>(null);
@@ -733,61 +737,6 @@ export default function ContributeToCircle() {
     };
     convertBalance();
   }, [userUsdcBalance, circle?.currencyType]);
-
-  // Effect to calculate and format total SUI equivalent balance for display
-  useEffect(() => {
-    const calculateTotalDisplay = async () => {
-      if (userBalance !== null && suiPrice > 0) {
-        let currentTotalSuiEquivalent = userBalance;
-        if (userUsdcBalance !== null && userUsdcBalance > 0) {
-          currentTotalSuiEquivalent += userUsdcBalance / suiPrice; // Convert USDC to SUI and add
-        }
-
-        let displayString = `${currentTotalSuiEquivalent.toFixed(4)} SUI`;
-        const usdEquivalent = currentTotalSuiEquivalent * suiPrice;
-
-        if (circle?.currencyType && circle.currencyType !== 'USD') {
-          try {
-            const localEquivalent = await priceService.convertFromUSD(usdEquivalent, circle.currencyType);
-            // Ensure formatCurrency receives the amount in the primary unit of the currency, not cents
-            displayString += ` (≈ ${formatCurrency(localEquivalent, circle.currencyType)})`;
-          } catch (error) {
-            console.error('Error converting total SUI equivalent to local currency:', error);
-            displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Fallback to USD display
-          }
-        } else {
-          displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Default to USD display
-        }
-        setTotalSuiEquivalentDisplay(displayString);
-
-      } else if (userBalance !== null) {
-        // Only SUI balance is available, or SUI price is missing
-        let displayString = `${userBalance.toFixed(4)} SUI`;
-        if (suiPrice > 0) {
-          const usdEquivalent = userBalance * suiPrice;
-          if (circle?.currencyType && circle.currencyType !== 'USD') {
-            try {
-              const localEquivalent = await priceService.convertFromUSD(usdEquivalent, circle.currencyType);
-              displayString += ` (≈ ${formatCurrency(localEquivalent, circle.currencyType)})`;
-            } catch (error) {
-              console.error('Error converting SUI balance to local currency:', error);
-              displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Fallback to USD
-            }
-          } else {
-            displayString += ` (≈ ${formatUSD(usdEquivalent)})`; // Default to USD
-          }
-        } else {
-          // SUI price is not available, only show SUI amount
-        }
-        setTotalSuiEquivalentDisplay(displayString);
-
-      } else {
-        setTotalSuiEquivalentDisplay(null); // No balance to display
-      }
-    };
-
-    calculateTotalDisplay();
-  }, [userBalance, userUsdcBalance, suiPrice, circle?.currencyType]);
 
   // Effect to convert custody USDC balances to local currency for display
   useEffect(() => {
@@ -1716,6 +1665,7 @@ export default function ContributeToCircle() {
       setDepositStatusUnreadable(true);
     } finally {
       setFetchingBalance(false);
+      setWalletBalancesRead(true);
     }
   };
 
@@ -3127,6 +3077,13 @@ export default function ContributeToCircle() {
     ? "Couldn't check your deposit just now."
     : !userDepositPaid ? 'Deposit still required.' : roundStatusCopy.detail;
   const circleModeLabel = isSuiCircleModeEnabled ? 'SUI' : 'USDC';
+  // The wallet's balance in the circle's own coin, and the other coin on its
+  // own line: never one coin converted into the other (wallet-balance-headline.ts).
+  const walletBalance = walletBalanceLines({
+    circleCoin: circleModeLabel,
+    sui: userBalance,
+    usdc: userUsdcBalance,
+  });
   const walletSummaryLabel = fetchingBalance ? 'Refreshing' : userAddress ? 'Connected' : 'Not ready';
   const walletSummaryDetail = userAddress
     ? `${userAddress.substring(0, 6)}...${userAddress.substring(userAddress.length - 4)}`
@@ -4403,11 +4360,18 @@ export default function ContributeToCircle() {
 
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Available Balance</p>
-                      {fetchingBalance || totalSuiEquivalentDisplay === null ? (
+                      <p className={sectionEyebrowClass}>Your Balance</p>
+                      {fetchingBalance || !walletBalancesRead ? (
                         <div className="mt-3 h-7 w-44 animate-pulse rounded bg-stone-200"></div>
                       ) : (
-                        <p className="mt-3 text-lg font-semibold text-slate-950">{totalSuiEquivalentDisplay}</p>
+                        <>
+                          <p className="mt-3 text-lg font-semibold text-slate-950">
+                            {walletBalance.headline ?? "Couldn't check"}
+                          </p>
+                          {walletBalance.otherCoin && (
+                            <p className="mt-1 text-sm text-slate-500">{walletBalance.otherCoin}</p>
+                          )}
+                        </>
                       )}
                     </div>
                     <div className={mutedPanelClass}>

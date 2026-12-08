@@ -1,0 +1,37 @@
+/**
+ * W15 (phone re-walk, 375 px): the contribute page's money words.
+ *
+ * The page is too large to mount here (jest runs in node with no .tsx
+ * rendering), so these guards read its source with comments stripped. The
+ * headline itself is unit-tested in src/__tests__/lib/wallet-balance-headline.test.ts.
+ */
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+const PAGE = stripComments(
+  readFileSync(join(process.cwd(), 'src/pages/circle/[id]/contribute/index.tsx'), 'utf8'),
+);
+
+describe('W15: the balance headline is the circle coin, in that coin', () => {
+  it('builds the headline with walletBalanceLines from the circle coin and both raw balances', () => {
+    expect(PAGE).toMatch(
+      /const walletBalance = walletBalanceLines\(\{\s*circleCoin: circleModeLabel,\s*sui: userBalance,\s*usdc: userUsdcBalance,\s*\}\);/,
+    );
+    expect(PAGE).toContain('{walletBalance.headline ?? "Couldn\'t check"}');
+    expect(PAGE).toContain('{walletBalance.otherCoin}');
+  });
+
+  it('no longer converts the wallet into SUI at today\'s price', () => {
+    expect(PAGE).not.toContain('totalSuiEquivalentDisplay');
+    expect(PAGE).not.toMatch(/userUsdcBalance\s*\/\s*suiPrice/);
+  });
+
+  it('shows loading until the first read, then the reading or "Couldn\'t check", never 0', () => {
+    expect(PAGE).toMatch(/\{fetchingBalance \|\| !walletBalancesRead \? \(/);
+    expect(PAGE).toMatch(/finally \{\s*setFetchingBalance\(false\);\s*setWalletBalancesRead\(true\);\s*\}/);
+  });
+});
