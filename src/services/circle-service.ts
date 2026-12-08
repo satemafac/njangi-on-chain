@@ -16,6 +16,7 @@ import {
 import { getPooledSuiClient } from './sui-rpc-failover';
 import { readObject, queryEventsCached, IMMUTABLE_READ_TTL_MS, isGoneObjectResponse, isSuiReadError } from '@/lib/sui-read';
 import { appPackageIds, circleMoveTypes, KNOWN_PACKAGE_IDS } from '@/lib/app-packages';
+import { fetchSuiGraphql } from '@/lib/sui-graphql-request';
 
 export function getPackageId(): string {
   return getCurrentPackageId();
@@ -732,9 +733,7 @@ async function readCircleObjectsViaGraphql(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CIRCLE_OBJECTS_GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({
         query: CIRCLE_OBJECTS_GRAPHQL_QUERY,
         variables: { keys: Array.from(requested.keys(), (address) => ({ address })) },
@@ -946,6 +945,12 @@ export async function batchQueryEvents(
      * this: a rate-limited package otherwise reads as "no circles there".
      */
     throwOnFailure?: boolean;
+    /**
+     * Tries per package (default 3, 500 ms and 1 s apart). A caller whose
+     * client already retries with its own waits (the dashboard's read
+     * limiter) passes 1, so the two retries do not multiply.
+     */
+    maxAttempts?: number;
   } = {}
 ): Promise<Array<Record<string, unknown>>> {
   const {
@@ -955,6 +960,7 @@ export async function batchQueryEvents(
     maxPagesPerPackage = MAX_EVENT_QUERY_PAGES_PER_PACKAGE,
     onProgress,
     throwOnFailure = false,
+    maxAttempts = 3,
   } = options;
   
   const allEvents: Array<Record<string, unknown>> = [];
@@ -971,7 +977,7 @@ export async function batchQueryEvents(
       
       const createPromise = async (): Promise<void> => {
         let retryCount = 0;
-        const maxRetries = 3;
+        const maxRetries = Math.max(1, Math.floor(maxAttempts));
         
         while (retryCount < maxRetries) {
           try {

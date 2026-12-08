@@ -75,14 +75,42 @@ const RATE_LIMIT_PATTERNS: readonly RegExp[] = [
   /rate[- ]limit/i,
 ];
 
+// A browser's words for a fetch whose answer it could not read: Chrome,
+// Safari, Firefox. Node's own is "fetch failed", and an abort or a timeout
+// is an AbortError ("... aborted"), so neither matches.
+const HIDDEN_ANSWER_PATTERN = /\b(?:failed to fetch|load failed|networkerror when attempting to fetch)\b/i;
+
+function inBrowserOnline(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = (globalThis as { navigator?: { onLine?: boolean } }).navigator;
+  return nav?.onLine !== false;
+}
+
+/**
+ * Whether, in a browser, a read failed without an answer the page could read
+ * (NJA-4877). Sui GraphQL's 429 comes from Google's front end WITHOUT
+ * `access-control-allow-origin`, so the browser hides it: fetch rejects with
+ * "Failed to fetch" and no status. Such a failure may be a rate limit, so it
+ * gets the rate limit's longer waits rather than the short in-transit ones.
+ * Not when the browser says it is offline, and never in Node, which sees
+ * every status.
+ */
+export function isHiddenBrowserAnswer(error: unknown): boolean {
+  if (!inBrowserOnline()) return false;
+  return messagesOf(error).some((message) => HIDDEN_ANSWER_PATTERN.test(message));
+}
+
 /**
  * Whether a read failed on a rate limit, in any of the transports' words,
  * looking through the error's `cause` chain (a list read wraps the page that
  * failed). isRateLimitedSuiRpcError (sui-rpc-failover.ts) knows only the
  * JSON-RPC wording, so a GraphQL 429 ("answered 429") never counted as one.
+ * In a browser, an answer it could not read counts too (isHiddenBrowserAnswer).
  */
 export function isRateLimitedReadError(error: unknown): boolean {
-  return messagesOf(error).some((message) => RATE_LIMIT_PATTERNS.some((pattern) => pattern.test(message)));
+  const messages = messagesOf(error);
+  if (messages.some((message) => RATE_LIMIT_PATTERNS.some((pattern) => pattern.test(message)))) return true;
+  return isHiddenBrowserAnswer(error);
 }
 
 const TRANSIENT_PATTERNS: readonly RegExp[] = [

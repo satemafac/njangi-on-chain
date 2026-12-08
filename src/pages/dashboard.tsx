@@ -411,6 +411,18 @@ const circleListReads = createReadLimiter({
   transientBackoffMs: [1000, 3000],
 });
 
+// The first load's per-package event queries (CircleCreated, MemberJoined,
+// MemberRemoved over every package of the lineage) go through the same
+// limiter (NJA-4877). On their own they retried after 0.5 s and 1 s, shorter
+// than the GraphQL service's limit lasts, so a first load in a browser ended
+// with packages unread. batchQueryEvents is told to try once: the limiter
+// does the retrying.
+const withCircleListEventReads = (client: SuiClient): SuiClient =>
+  ({
+    queryEvents: (input: Parameters<SuiClient['queryEvents']>[0]) =>
+      circleListReads.run(() => client.queryEvents(input)),
+  }) as unknown as SuiClient;
+
 // Cache for getUserPackageIds to avoid repeated expensive queries
 const userPackageIdsCache = new Map<string, { 
   packageIds: string[], 
@@ -2787,6 +2799,7 @@ export default function Dashboard() {
       debugLog(`Found ${packageIdsToCheck.length} package IDs for user/network:`, packageIdsToCheck);
       
       // Collect all admin events across all package IDs
+      const eventClient = withCircleListEventReads(client);
       const allAdminEvents: any[] = [];
       const allMemberEvents: any[] = [];
       
@@ -2794,12 +2807,13 @@ export default function Dashboard() {
       const adminEventsData = await batchQueryEvents(
         packageIdsToCheck,
         'CircleCreated',
-        client,
+        eventClient,
         {
           maxConcurrent: 5,
           limit: 1000,
           order: 'descending',
           throwOnFailure: true,
+          maxAttempts: 1,
           onProgress: (processed, total) => {
             debugLog(`Admin events: ${processed}/${total} packages queried`);
           }
@@ -2819,12 +2833,13 @@ export default function Dashboard() {
       const memberEventsData = await batchQueryEvents(
         packageIdsToCheck,
         'MemberJoined',
-        client,
+        eventClient,
         {
           maxConcurrent: 5,
           limit: 1000,
           order: 'descending',
           throwOnFailure: true,
+          maxAttempts: 1,
         }
       );
 
@@ -2841,12 +2856,13 @@ export default function Dashboard() {
       const memberRemovedEventsData = await batchQueryEvents(
         packageIdsToCheck,
         'MemberRemoved',
-        client,
+        eventClient,
         {
           maxConcurrent: 5,
           limit: 1000,
           order: 'descending',
           throwOnFailure: true,
+          maxAttempts: 1,
         }
       );
 

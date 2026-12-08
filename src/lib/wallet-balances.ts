@@ -12,6 +12,7 @@
 // balance. No node is ever dropped and no balance is ever defaulted to '0'.
 
 import { getGraphqlUrlForNetwork, type NetworkType } from '@/services/network-config';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 const BALANCES_QUERY =
   'query WalletBalances($owner: SuiAddress!, $after: String) { address(address: $owner) { balances(first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { coinType { repr } totalBalance } } } }';
@@ -57,9 +58,7 @@ async function readBalancesPage(url: string, owner: string, after: string | null
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({ query: BALANCES_QUERY, variables: { owner, after } }),
       signal: controller.signal,
     });

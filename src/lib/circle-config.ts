@@ -7,6 +7,7 @@ import {
   type DynamicFieldReading,
   type DynamicFieldsJsonRpcClient,
 } from '@/lib/dynamic-fields-graphql';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 export type CircleConfigFields = Record<string, unknown>;
 
@@ -145,9 +146,7 @@ async function readCircleConfigFieldsViaGraphql(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CIRCLE_CONFIG_GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({
         query: CIRCLE_CONFIG_GRAPHQL_QUERY,
         variables: { address: objectId },
