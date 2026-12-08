@@ -113,7 +113,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.yourShare': 'Your share this round',
     // The recipient pays nothing into their own round (round-panel-labels.ts).
     'escrow.yourShare.nothingToPay': 'Nothing to pay',
-    'escrow.yourShare.recipientNote.open': 'The pot comes to you once everyone has paid.',
+    'escrow.yourShare.recipientNote.open': 'Once everyone has paid, the pot is yours to collect.',
     'escrow.yourShare.recipientNote.full': 'The pot is yours to collect.',
     'escrow.whoseTurn': 'Whose turn it is',
     'escrow.whoseTurn.you': 'You',
@@ -228,7 +228,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // Each provider is its own identity, so each opens its own wallet
     // (CLAUDE.md, "Address-affecting configuration"): say so before sign-in.
     'landing.signInBody':
-      'Sign in with Google, Facebook or Apple. We set up your wallet for you. Always pick the same option: each one opens its own wallet.',
+      'Sign in with Google, Facebook or Apple. Your wallet is set up when you sign in. Always pick the same option: each one opens its own wallet.',
     'landing.networkSwitchTitle': 'Switch to {network}?',
     'landing.networkSwitchBody':
       'Network environments use different wallet addresses. Switching clears the active zkLogin session so balances, circles, and history stay aligned to the environment you selected.',
@@ -686,7 +686,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.onlyAdminOpens': "Seul l'administrateur du cercle peut ouvrir le tour.",
     'escrow.yourShare': 'Votre part ce tour',
     'escrow.yourShare.nothingToPay': 'Rien à payer',
-    'escrow.yourShare.recipientNote.open': 'La cagnotte vous revient une fois que tout le monde a payé.',
+    'escrow.yourShare.recipientNote.open': 'Une fois que tout le monde a payé, vous pourrez récupérer la cagnotte.',
     'escrow.yourShare.recipientNote.full': 'La cagnotte est à vous : vous pouvez la récupérer.',
     'escrow.whoseTurn': "C'est le tour de",
     'escrow.whoseTurn.you': 'Vous',
@@ -800,7 +800,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Aussi appelé njangi, esusu, stokvel, tontine et bien d'autres noms.",
     'landing.signInTitle': 'Connectez-vous avec un compte familier',
     'landing.signInBody':
-      'Connectez-vous avec Google, Facebook ou Apple. Nous créons votre portefeuille pour vous. Choisissez toujours la même option : chacune ouvre son propre portefeuille.',
+      'Connectez-vous avec Google, Facebook ou Apple. Votre portefeuille est créé à la connexion. Choisissez toujours la même option : chacune ouvre son propre portefeuille.',
     'landing.networkSwitchTitle': 'Passer sur {network} ?',
     'landing.networkSwitchBody':
       "Les environnements réseau utilisent des adresses de portefeuille différentes. Le changement efface la session zkLogin active afin que vos soldes, cercles et historique restent alignés sur l'environnement choisi.",

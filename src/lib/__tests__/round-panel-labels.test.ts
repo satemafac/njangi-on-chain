@@ -92,6 +92,24 @@ describe('the wording', () => {
     expect(DICTIONARIES.en['escrow.whoseTurn.organizer']).toBe('The organizer');
   });
 
+  // The payout is never sent by itself: the recipient collects it, and an
+  // uncollected pot goes back to the members after its window. So the
+  // note says the pot is theirs to collect, never that it "comes to" them.
+  it('says the recipient collects the pot, never that it comes to them by itself', () => {
+    const open = {
+      en: DICTIONARIES.en['escrow.yourShare.recipientNote.open'],
+      fr: DICTIONARIES.fr['escrow.yourShare.recipientNote.open'],
+    };
+    expect(open.en).toBe('Once everyone has paid, the pot is yours to collect.');
+    expect(open.fr).toBe('Une fois que tout le monde a payé, vous pourrez récupérer la cagnotte.');
+    for (const key of ['escrow.yourShare.recipientNote.open', 'escrow.yourShare.recipientNote.full']) {
+      expect(DICTIONARIES.en[key]).toMatch(/\bcollect\b/);
+      expect(DICTIONARIES.fr[key]).toMatch(/récupérer/);
+      expect(DICTIONARIES.en[key]).not.toMatch(/comes to you|sent to you|paid out to you|automatic/i);
+      expect(DICTIONARIES.fr[key]).not.toMatch(/vous revient|vous est versée|automatique/i);
+    }
+  });
+
   it("the recipient's payment tag says there is nothing to pay", () => {
     const copy = roundMemberStatusCopy('recipient');
     expect(copy.label).not.toBe('Recipient');
