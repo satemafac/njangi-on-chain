@@ -68,6 +68,8 @@ import { recoveryCoinTypeErrorMessage, resolveRecoveryCoinType } from '@/lib/rec
 import { readCircleCompletion, type CircleCompletionRecord } from '@/lib/v11-circle-tx';
 import { circleStatusBadge, recoveryStateCardLabel, type CircleStatusTone } from '@/lib/circle-status-badge';
 import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
+import { nextPayoutView } from '@/lib/next-payout';
+import { useCurrentRounds } from '@/hooks/useCurrentRounds';
 import { logSuiReadError } from '@/services/sui-rpc-failover';
 import { ZkLoginClient, ZkLoginError } from '../../../services/zkLoginClient';
 import { getCurrentCoinTypes, getCurrentNetwork, getCurrentRpcUrl } from '../../../services/network-config';
@@ -89,11 +91,12 @@ interface Circle {
   maxMembers: number;
   /** The circle's own member count; null when it could not be read (shown as unknown, never 0). */
   currentMembers: number | null;
-  nextPayoutTime: number;
   /** Null when neither the circle's is_active field nor its activation events could be read. */
   isActive: boolean | null;
   /** From the same object read as isActive (circleStartedFromFields): never-started, started, or unknown. */
   started: 'never-started' | 'started' | 'unknown';
+  /** The circle's paused_after_cycle; null when it could not be read. */
+  pausedAfterCycle: boolean | null;
   custody?: {
     walletId: string;
   };
@@ -744,9 +747,9 @@ export default function CircleDetails() {
         cycleDay: configValues.cycleDay,
         maxMembers: configValues.maxMembers,
           currentMembers: actualMemberCount,
-        nextPayoutTime: Number(fields.next_payout_time || 0),
           isActive: isActive,
         started: circleStartedFromFields(fields),
+        pausedAfterCycle: typeof fields.paused_after_cycle === 'boolean' ? fields.paused_after_cycle : null,
         custody: custodyWalletId ? { walletId: custodyWalletId } : undefined,
         });
 
@@ -1195,96 +1198,14 @@ export default function CircleDetails() {
     return `${day}${suffix}`;
   };
 
-  // Add the missing function to calculate potential next payout date
-  const calculatePotentialNextPayoutDate = (cycleLength: number, cycleDay: number): number => {
-    try {
-      // Get the current date
-      const now = new Date();
-      
-      // Create a new date for the potential payout
-      const potentialDate = new Date();
-      
-      // Set to beginning of day
-      potentialDate.setHours(0, 0, 0, 0);
-      
-      // Handle different cycle types
-      switch (cycleLength) {
-        case 0: // Weekly
-          // Adjust day of week (0-6, with 0 being Sunday)
-          // Convert our day (0-6, with 0 being Monday) to JavaScript's day of week
-          const targetDay = cycleDay === 6 ? 0 : cycleDay + 1; // Convert from Mon-Sun (0-6) to Sun-Sat (0-6)
-          const currentDay = potentialDate.getDay(); // Sunday = 0, Monday = 1, etc.
-          
-          // Calculate days to add
-          let daysToAdd = targetDay - currentDay;
-          if (daysToAdd <= 0) {
-            daysToAdd += 7; // Go to next week if the day has passed or is today
-          }
-          
-          potentialDate.setDate(potentialDate.getDate() + daysToAdd);
-          break;
-          
-        case 1: // Monthly
-          // Set to the specified day of the current month
-          potentialDate.setDate(cycleDay);
-          
-          // If that day has passed this month, go to next month
-          if (potentialDate.getTime() <= now.getTime()) {
-            potentialDate.setMonth(potentialDate.getMonth() + 1);
-          }
-          
-          // Handle invalid dates (e.g., Feb 30 becomes Mar 2)
-          // If the day changed, it means we hit an invalid date
-          if (potentialDate.getDate() !== cycleDay) {
-            // Go back to the last day of the previous month
-            potentialDate.setDate(0);
-          }
-          break;
-          
-        case 2: // Quarterly
-          // Start with current month
-          const currentMonth = now.getMonth();
-          
-          // Determine which quarter we're in
-          const currentQuarter = Math.floor(currentMonth / 3);
-          
-          // Calculate the month of the next quarter
-          let nextQuarterMonth = (currentQuarter + 1) * 3;
-          
-          // If we're at Q4, wrap around to Q1 of next year
-          if (nextQuarterMonth >= 12) {
-            nextQuarterMonth = 0;
-            potentialDate.setFullYear(potentialDate.getFullYear() + 1);
-          }
-          
-          // Set to the first month of the next quarter
-          potentialDate.setMonth(nextQuarterMonth);
-          
-          // Set the day
-          potentialDate.setDate(cycleDay);
-          
-          // Handle invalid dates (e.g., Feb 30)
-          if (potentialDate.getDate() !== cycleDay) {
-            // Go back to the last day of the previous month
-            potentialDate.setDate(0);
-          }
-          break;
-          
-        default:
-          console.error('Unknown cycle length:', cycleLength);
-          return now.getTime();
-      }
-      
-      // Set payout time to 12 PM UTC
-      potentialDate.setUTCHours(12, 0, 0, 0);
-      
-      // Return timestamp in milliseconds
-      return potentialDate.getTime();
-    } catch (error) {
-      console.error('Error calculating potential next payout date:', error);
-      return new Date().getTime(); // Fallback to current time
-    }
-  };
+  // The current round, read after the circle (useCurrentRounds), for the
+  // "Next payout" card. Only an active circle between laps' ends has one
+  // that matters; for any other the lifecycle alone answers.
+  const currentRounds = useCurrentRounds(
+    circle && circle.isActive === true && circle.pausedAfterCycle !== true ? [circle.id] : [],
+    getCurrentNetwork() as NetworkType,
+    circle,
+  );
 
   if (authLoading || !isAuthenticated || !account) {
     return null;
@@ -1347,9 +1268,16 @@ export default function CircleDetails() {
         closedByOrganizer: completionRecord !== null ? true : completionReadFailed ? null : false,
       })
     : null;
-  const estimatedNextPayout = circle
-    ? calculatePotentialNextPayoutDate(circle.cycleLength, circle.cycleDay)
-    : 0;
+  // "Next payout" from the chain state read (next-payout.ts), never the
+  // circle object's next_payout_time, which the round model leaves behind.
+  const nextPayout = circle
+    ? nextPayoutView({
+        isActive: circle.isActive,
+        pausedAfterCycle: circle.pausedAfterCycle,
+        started: circle.started,
+        round: currentRounds[circle.id] ?? 'loading',
+      })
+    : null;
   const pageSurfaceClass =
     'rounded-[30px] border border-[#ddd5c9] bg-white/88 shadow-[0_30px_90px_-62px_rgba(15,23,42,0.42)] backdrop-blur';
   const detailCardClass =
@@ -1709,41 +1637,16 @@ export default function CircleDetails() {
                     </div>
 
                     <div className={`${detailCardClass} w-full max-w-sm p-5`}>
-                      <p className={detailLabelClass}>
-                        {circle.isActive === null ? 'Payout' : circle.isActive ? 'Next payout' : 'Projected first payout'}
-                      </p>
+                      <p className={detailLabelClass}>Next payout</p>
                       <div className="mt-4 flex items-start gap-3">
                         <CalendarDays className="mt-1 h-5 w-5 text-[#70819a]" />
                         <div>
-                          {circle.isActive === null ? (
-                            <>
-                              <p className="text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                                Status unknown
-                              </p>
-                              <p className="mt-2 text-sm leading-6 text-[#5f6674]">
-                                We couldn&apos;t read whether this circle is active. Refresh to try again.
-                              </p>
-                            </>
-                          ) : circle.isActive ? (
-                            <>
-                              <p className="text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                                {formatDate(circle.nextPayoutTime)}
-                              </p>
-                              <p className="mt-2 text-sm leading-6 text-[#5f6674]">
-                                The current cycle is active and payout timing is
-                                already scheduled on-chain.
-                              </p>
-                            </>
-                          ) : (
-                            <>
-                              <p className="text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                                Activate circle to start
-                              </p>
-                              <p className="mt-2 text-sm leading-6 text-[#5f6674]">
-                                Estimated first payout: {formatDate(estimatedNextPayout)}
-                              </p>
-                            </>
-                          )}
+                          <p className="text-lg font-semibold tracking-[-0.03em] text-[#171923]">
+                            {nextPayout?.headline}
+                          </p>
+                          {nextPayout?.detail ? (
+                            <p className="mt-2 text-sm leading-6 text-[#5f6674]">{nextPayout.detail}</p>
+                          ) : null}
                         </div>
                       </div>
                     </div>

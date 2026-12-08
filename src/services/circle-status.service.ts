@@ -13,6 +13,8 @@ import { circleMoveTypes } from '@/lib/app-packages';
 import { resolveCircleLifecycleState } from '@/lib/circle-chain';
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { circleRoundNumber } from '@/lib/round-number';
+import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
+import { nextPayoutView, readCurrentRound, type NextPayoutView } from '@/lib/next-payout';
 
 export interface CircleStatusData {
   name: string;
@@ -35,7 +37,17 @@ export interface CircleStatusData {
   cycleLength: number; // days (0 = weekly)
   cycleDay: number; // day of week (0-6) for weekly, day of month (1-31) for monthly
   payoutDayType: number; // 0 = day of week, 1 = day of month
+  /**
+   * The circle object's next_payout_time. Never shown: the round model does
+   * not advance it, so it reads weeks in the past (NJA-4811). `nextPayout`
+   * is what the reply says.
+   */
   nextPayoutTime: number; // timestamp
+  /**
+   * What the reply says under "Next Payout", from the circle's lifecycle and
+   * current round (next-payout.ts). Absent when it was not built.
+   */
+  nextPayout?: NextPayoutView;
   members: {
     address: string;
     position?: number;
@@ -401,7 +413,21 @@ export async function getCircleStatus(circleId: string, network?: 'testnet' | 'm
       { activationEventFound, defaultCurrentCycle: currentCycle },
     );
     const isActive = lifecycle.isActive;
-    
+
+    // "Next Payout" from the current round, never next_payout_time. The
+    // round is read only for an active circle not paused between laps; for
+    // any other the lifecycle alone answers and the round is not consulted.
+    const pausedAfterCycle = lifecycle.isPausedAfterCycle ?? null;
+    const nextPayout = nextPayoutView({
+      isActive,
+      pausedAfterCycle,
+      started: circleStartedFromFields(fields),
+      round:
+        isActive && pausedAfterCycle !== true
+          ? await readCurrentRound(targetNetwork, circleId, client)
+          : { status: 'none' },
+    });
+
     return {
       name: typeof fields.name === 'string' ? fields.name : 'Unknown Circle',
       admin: typeof fields.admin === 'string' ? fields.admin : '',
@@ -419,6 +445,7 @@ export async function getCircleStatus(circleId: string, network?: 'testnet' | 'm
       cycleDay,
       payoutDayType,
       nextPayoutTime: Number(fields.next_payout_time || 0),
+      nextPayout,
       members,
       rotationOrder,
       currentBeneficiary,
@@ -449,6 +476,16 @@ export function formatRoundLine(status: Pick<CircleStatusData, 'currentCycle' | 
   return status.currentRound !== null
     ? `*Round:* ${status.currentRound} (lap ${status.currentCycle})`
     : `*Lap:* ${status.currentCycle}`;
+}
+
+/**
+ * The status reply's "Next Payout" line (next-payout.ts), never a date read
+ * from next_payout_time. A status built without one says it couldn't check.
+ */
+export function formatNextPayoutLine(status: Pick<CircleStatusData, 'nextPayout'>): string {
+  if (!status.nextPayout) return "• Next Payout: couldn't check right now";
+  const { headline, detail } = status.nextPayout;
+  return detail ? `• Next Payout: ${headline}\n   ${detail}` : `• Next Payout: ${headline}`;
 }
 
 /**
@@ -488,18 +525,6 @@ export async function formatCircleStatusForWhatsAppWithNames(status: CircleStatu
     if (currency === 'GHS') return `GH₵${amount.toFixed(2)}`;
     if (currency === 'ZAR') return `R${amount.toFixed(2)}`;
     return `${amount.toFixed(2)} ${currency}`;
-  };
-  
-  // Format date
-  const formatDate = (timestamp: number) => {
-    if (!timestamp || timestamp === 0) return 'Not set';
-    const date = new Date(timestamp);
-    return date.toLocaleDateString('en-US', { 
-      weekday: 'short', 
-      month: 'short', 
-      day: 'numeric',
-      year: 'numeric'
-    });
   };
   
   // Get cycle day suffix
@@ -600,7 +625,7 @@ ${status.totalCollected && status.totalCollected > 0 ? `• Est. Total Collected
 ━━━━━━━━━━━━━━━━━━
 • Cycle Length: ${formatCycleLength()}
 • Payout Day: ${formatPayoutSchedule()}
-• Next Payout: ${formatDate(status.nextPayoutTime)}
+${formatNextPayoutLine(status)}
 
 🔗 *View Full Details:*
 https://njangionchain.com/circle/${circleId}`;
@@ -624,18 +649,6 @@ export function formatCircleStatusForWhatsApp(status: CircleStatusData, circleId
     if (currency === 'GHS') return `GH₵${amount.toFixed(2)}`;
     if (currency === 'ZAR') return `R${amount.toFixed(2)}`;
     return `${amount.toFixed(2)} ${currency}`;
-  };
-  
-  // Format date
-  const formatDate = (timestamp: number) => {
-    if (!timestamp || timestamp === 0) return 'Not set';
-    const date = new Date(timestamp);
-    return date.toLocaleDateString('en-US', { 
-      weekday: 'short', 
-      month: 'short', 
-      day: 'numeric',
-      year: 'numeric'
-    });
   };
   
   // Get cycle day suffix
@@ -723,7 +736,7 @@ ${status.totalCollected && status.totalCollected > 0 ? `• Est. Total Collected
 ━━━━━━━━━━━━━━━━━━
 • Cycle Length: ${formatCycleLength()}
 • Payout Day: ${formatPayoutSchedule()}
-• Next Payout: ${formatDate(status.nextPayoutTime)}
+${formatNextPayoutLine(status)}
 
 🔗 *View Full Details:*
 https://njangionchain.com/circle/${circleId}`;
