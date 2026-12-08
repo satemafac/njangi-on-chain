@@ -33,6 +33,19 @@ import { RAMP_PROVIDER_LABELS, type RampProviderId } from '@/lib/ramp-geo';
 import { resolveCircleLifecycleState } from '@/lib/circle-chain';
 import { discoverMemberCircleIds, isCurrentMemberOrAdmin } from '@/lib/membership-discovery';
 import { isGoneObjectResponse } from '@/lib/sui-read';
+import {
+  HISTORY_DESCRIPTION,
+  HISTORY_EMPTY_TITLE,
+  HISTORY_LOAD_FAILED,
+  HISTORY_RECEIVED_NOT_SHOWN,
+  historyTransactionFilter,
+} from '@/lib/transaction-history-notices';
+import {
+  scanRecentTransactions,
+  transactionScanNotice,
+  type TransactionCircleScan,
+  type TransactionScanCoverage,
+} from '@/lib/transaction-circle-scan';
 import { readObjects } from '@/lib/sui-read';
 import { cetusService } from '@/lib/cetus-service';
 import { ZkLoginClient } from '@/services/zkLoginClient';
@@ -1717,6 +1730,8 @@ export default function Dashboard() {
   const [showToast, setShowToast] = useState(false);
   
   // Enhanced circles state with caching
+  // How much of the user's own history the transaction scan read (NJA-4876).
+  const [circleScanCoverage, setCircleScanCoverage] = useState<TransactionScanCoverage | null>(null);
   const [circles, setCircles] = useState<Circle[]>(() => {
     if (typeof window !== 'undefined' && userAddress) {
       const cacheKey = getCacheKey(userAddress, 'circles');
@@ -3185,7 +3200,7 @@ export default function Dashboard() {
     
     try {
       const queryHistoryWithFallback = async (
-        filter: { FromAddress: string } | { ToAddress: string },
+        filter: { FromAddress: string },
         operationName: string,
       ): Promise<{ data: any[]; failed: boolean }> => {
         let lastErrorMessage = 'Unknown error';
@@ -3238,23 +3253,23 @@ export default function Dashboard() {
         return { data: [], failed: true };
       };
 
+      // NJA-4876: only the transactions this address made can be read. The
+      // reads serve `FromAddress` alone; the received-transactions query this
+      // made too threw every time, silently. The dialog says what the list
+      // leaves out (transaction-history-notices.ts).
       const sentResponse = await queryHistoryWithFallback(
-        { FromAddress: userAddress },
+        historyTransactionFilter(userAddress),
         'fetchSentTransactionHistory',
       );
-      const receivedResponse = await queryHistoryWithFallback(
-        { ToAddress: userAddress },
-        'fetchReceivedTransactionHistory',
-      );
 
-      if (sentResponse.failed && receivedResponse.failed) {
+      if (sentResponse.failed) {
         setTransactionHistory([]);
-        setHistoryError(`Failed to load transaction history on ${currentHistoryNetwork}`);
+        setHistoryError(HISTORY_LOAD_FAILED);
         return [];
       }
 
       const mergedTransactions = new Map<string, any>();
-      for (const tx of [...sentResponse.data, ...receivedResponse.data]) {
+      for (const tx of sentResponse.data) {
         if (!mergedTransactions.has(tx.digest)) {
           mergedTransactions.set(tx.digest, tx);
         }
@@ -3298,7 +3313,7 @@ export default function Dashboard() {
     } catch (error) {
       console.error('Error fetching transaction history:', error);
       setTransactionHistory([]);
-      setHistoryError('Failed to load transaction history');
+      setHistoryError(HISTORY_LOAD_FAILED);
       return [];
     } finally {
       setIsLoadingHistory(false);
@@ -3365,18 +3380,15 @@ export default function Dashboard() {
     };
   }, []);
 
+  // NJA-4876: the scan stops after a fixed number of pages and now says so
+  // (stoppedAtCap, transactionsChecked) instead of only warning in the
+  // console; the circle list shows it (transaction-circle-scan.ts).
   const queryUserCircleEventsFromTransactions = useCallback(async (
     client: SuiClient,
     userAddress: string
-  ): Promise<any[]> => {
-    const relevantTransactions: any[] = [];
-    let cursor: string | undefined;
-    let pageCount = 0;
-    let hasNextPage = true;
-    const maxPages = 10;
-
-    while (hasNextPage && pageCount < maxPages) {
-      const response = await retryApiCall(
+  ): Promise<TransactionCircleScan<any>> => {
+    const scan = await scanRecentTransactions<any>((cursor, pageNumber) =>
+      retryApiCall(
         () => client.queryTransactionBlocks({
           filter: { FromAddress: userAddress },
           cursor,
@@ -3386,30 +3398,23 @@ export default function Dashboard() {
         }),
         2,
         1000,
-        `queryUserCircleTransactions page ${pageCount + 1}`,
+        `queryUserCircleTransactions page ${pageNumber}`,
         3,
         undefined,
         true
-      );
+      ),
+    );
 
-      const transactions = response?.data ?? [];
-      relevantTransactions.push(
-        ...transactions.filter((tx: any) =>
-          Array.isArray(tx?.events) &&
-          tx.events.some((event: any) =>
-            typeof event?.type === 'string' &&
-            event.type.includes('::njangi_circles::')
-          )
-        )
-      );
+    const relevantTransactions = scan.transactions.filter((tx: any) =>
+      Array.isArray(tx?.events) &&
+      tx.events.some((event: any) =>
+        typeof event?.type === 'string' &&
+        event.type.includes('::njangi_circles::')
+      )
+    );
 
-      pageCount += 1;
-      hasNextPage = Boolean(response?.hasNextPage);
-      cursor = response?.nextCursor ?? undefined;
-    }
-
-    if (hasNextPage) {
-      console.warn(`Stopped transaction-based circle discovery after ${maxPages} pages for ${userAddress}`);
+    if (scan.stoppedAtCap) {
+      console.warn(`Stopped transaction-based circle discovery after ${scan.transactionsChecked} transactions for ${userAddress}`);
     }
 
     const { circleEvents, memberEvents } = await extractCircleEventsFromTransactions(
@@ -3417,7 +3422,11 @@ export default function Dashboard() {
       userAddress,
     );
 
-    return mergeDiscoveredCircleEvents(circleEvents, memberEvents);
+    return {
+      events: mergeDiscoveredCircleEvents(circleEvents, memberEvents),
+      stoppedAtCap: scan.stoppedAtCap,
+      transactionsChecked: scan.transactionsChecked,
+    };
   }, [extractCircleEventsFromTransactions]);
   // Helper function to get all user addresses (current implementation returns single address)
   // TODO: Extend this to support multiple addresses per user across different OAuth providers
@@ -3719,8 +3728,10 @@ export default function Dashboard() {
         // transaction-derived events) are independent, so run them concurrently
         // instead of one-after-the-other. Both are cached via cachedApiCall.
         const initialCacheKey = getCacheKey(userAddress, 'initialCircles');
-        const transactionDiscoveryCacheKey = getCacheKey(userAddress, 'transactionCircleEvents');
-        const [initialResultsFromScan, transactionDiscoveredEvents] = await Promise.all([
+        // The scan's result carries its coverage now, so it is cached under a
+        // new key: an older entry (a bare event list) is never read as one.
+        const transactionDiscoveryCacheKey = getCacheKey(userAddress, 'transactionCircleScan');
+        const [initialResultsFromScan, transactionScan] = await Promise.all([
           cachedApiCall(
             initialCacheKey,
             async () => {
@@ -3747,6 +3758,11 @@ export default function Dashboard() {
           }),
         ]);
         initialResults = initialResultsFromScan;
+        const transactionDiscoveredEvents = transactionScan.events;
+        setCircleScanCoverage({
+          stoppedAtCap: transactionScan.stoppedAtCap,
+          transactionsChecked: transactionScan.transactionsChecked,
+        });
 
         if (transactionDiscoveredEvents.length > 0) {
           initialResults = {
@@ -4439,6 +4455,7 @@ export default function Dashboard() {
         unconfirmedCircleCards.current = false;
         setCircleListStopped(false);
         setCircles([]);
+        setCircleScanCoverage(null);
         setBalance('0');
         setAllCoins([]);
         setWalletBalanceStatus('loading');
@@ -5849,6 +5866,8 @@ export default function Dashboard() {
   const circleListStatus = circleListLoadStatus(loading, circles.length, circleListStopped);
   const fundedTokens = allCoins.filter((coin) => Number(coin.balance) > 0);
   const networkLabel = network === 'mainnet' ? 'Mainnet' : 'Testnet';
+  // Says when the transaction scan stopped at its cap (NJA-4876).
+  const circleScanNoticeText = transactionScanNotice(circleScanCoverage);
   const walletValueDisplay = !walletBalanceKnown
     ? '—'
     : balanceVisible
@@ -8121,6 +8140,11 @@ export default function Dashboard() {
                     </div>
                   </div>
                 )}
+                {circleScanNoticeText && !loading && !circlesUnknown && (
+                  <p role="note" className="mt-4 text-sm text-slate-500">
+                    {circleScanNoticeText}
+                  </p>
+                )}
               </div>
             </div>
           </section>
@@ -9082,7 +9106,7 @@ export default function Dashboard() {
                     Transaction history
                   </Dialog.Title>
                   <Dialog.Description className="mt-1 text-sm text-slate-500">
-                    Recent transactions from your wallet.
+                    {HISTORY_DESCRIPTION}
                   </Dialog.Description>
                 </div>
               </div>
@@ -9126,12 +9150,13 @@ export default function Dashboard() {
                     <svg className="mx-auto mb-4 h-12 w-12 text-stone-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
-                    <p className="text-slate-500">No transactions found</p>
-                    <p className="mt-1 text-sm text-slate-400">Your transaction history will appear here.</p>
+                    <p className="text-slate-500">{HISTORY_EMPTY_TITLE}</p>
+                    <p className="mx-auto mt-1 max-w-sm text-sm text-slate-400">{HISTORY_RECEIVED_NOT_SHOWN}</p>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-3">
+                  <p role="note" className="text-sm text-slate-500">{HISTORY_RECEIVED_NOT_SHOWN}</p>
                   {transactionHistory.map((tx) => {
                     // "< 0.0001 SUI" carries no sign: the colour gives the direction.
                     const signFor = (amount: { formattedAmount: string }, sign: string) =>
