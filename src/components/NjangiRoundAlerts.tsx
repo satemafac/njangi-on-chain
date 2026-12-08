@@ -57,6 +57,13 @@ interface NjangiRoundAlertsProps {
    * failed is never in it.
    */
   onYourTurnChange?: (circleIds: string[]) => void;
+  /**
+   * Bumped by the page each time it reads the circle list again (a refresh,
+   * a retry). The scan runs again then, even when the circles are the same
+   * ones, so a pot that filled since the last scan shows up. It must change
+   * once per read, never per render.
+   */
+  refreshToken?: number;
 }
 
 // A scan's findings carry no circle name: names are display-only and are
@@ -83,7 +90,7 @@ type ActionableAlert = MemberAlert | AdminOpenRoundAlert;
  * the circle's contribute page where the CycleEscrowPanel handles the
  * actual signing flow.
  */
-export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [], onYourTurnChange }: NjangiRoundAlertsProps) {
+export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [], onYourTurnChange, refreshToken = 0 }: NjangiRoundAlertsProps) {
   const { t } = useTranslation();
   const [alerts, setAlerts] = useState<ActionableAlert[]>([]);
   const [loading, setLoading] = useState(false);
@@ -104,10 +111,11 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
     onYourTurnChangeRef.current?.(key ? key.split(',') : []);
   }, []);
 
-  // The scan hangs on what it reads (each circle's id and admin), not on the
-  // `circles` array: the dashboard builds a new one on every render, and each
-  // new array restarted the scan and threw away the one in flight
-  // (round-scan-key.ts).
+  // The scan hangs on what it reads (each circle's id and admin) and on the
+  // page's refreshToken, not on the `circles` array: the dashboard builds a
+  // new one on every render, and each new array restarted the scan and threw
+  // away the one in flight (round-scan-key.ts). A refresh of the same
+  // circles still scans again, through refreshToken.
   const scanKey = roundScanKey(circles);
   const scanCircles = useMemo(() => roundScanCircles(scanKey), [scanKey]);
 
@@ -243,7 +251,7 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
     return () => {
       cancelled = true;
     };
-  }, [scanCircles, userAddress, network, t, reportYourTurn]);
+  }, [scanCircles, refreshToken, userAddress, network, t, reportYourTurn]);
 
   // Names as the page shows them now. A finding for a circle the page no
   // longer lists is dropped until the next scan settles.

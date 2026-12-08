@@ -12,6 +12,12 @@
  * The scan now hangs on `roundScanKey` (each circle's id and admin, the only
  * fields it reads), stops reading once a newer scan replaces it, and the
  * strip looks names up when it draws.
+ *
+ * A refresh of the same circles must still scan again: before, it did by
+ * accident (a new array), so a member who tapped Refresh after the pot
+ * filled saw "Collect". The dashboard counts its finished reads of the
+ * circle list and passes the count as `refreshToken`: one scan per read,
+ * never one per render.
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -66,8 +72,8 @@ describe('the round strip scans on the key, not on the circles array', () => {
     expect(alerts).toMatch(/const scanCircles = useMemo\(\(\) => roundScanCircles\(scanKey\), \[scanKey\]\);/);
   });
 
-  it('re-runs the scan only when that list, the account or the network changes', () => {
-    expect(alerts).toContain('}, [scanCircles, userAddress, network, t, reportYourTurn]);');
+  it('re-runs the scan only when that list, a refresh, the account or the network changes', () => {
+    expect(alerts).toContain('}, [scanCircles, refreshToken, userAddress, network, t, reportYourTurn]);');
     expect(alerts).not.toMatch(/\}, \[circles[,\]]/);
     expect(alerts).toMatch(/for \(const circle of scanCircles\)/);
     expect(alerts).not.toMatch(/for \(const circle of circles\)/);
@@ -82,5 +88,32 @@ describe('the round strip scans on the key, not on the circles array', () => {
     expect(alerts).not.toMatch(/a\.circleName/);
     expect(alerts).toMatch(/const circleNames = new Map\(circles\.map\(\(c\) => \[c\.id, c\.name\]\)\);/);
     expect(alerts.match(/circleNameOf\(a\.circleId\)/g)?.length).toBe(4);
+  });
+});
+
+describe('a refresh of the circle list scans the strip again, once', () => {
+  const alerts = code('src/components/NjangiRoundAlerts.tsx');
+  const dashboard = code('src/pages/dashboard.tsx');
+
+  it('the strip takes a refresh token, defaulting to 0 for other callers', () => {
+    expect(alerts).toMatch(/refreshToken\?: number;/);
+    expect(alerts).toMatch(/onYourTurnChange, refreshToken = 0 \}: NjangiRoundAlertsProps/);
+  });
+
+  it('the dashboard passes the count of finished circle-list reads, not a per-render value', () => {
+    expect(dashboard).toMatch(/const \[circlesReadCount, setCirclesReadCount\] = useState\(0\);/);
+    expect(dashboard).toMatch(/<NjangiRoundAlerts[\s\S]*?refreshToken=\{circlesReadCount\}[\s\S]*?\/>/);
+  });
+
+  it('the count goes up exactly where a read of the list finishes with circles', () => {
+    const bumps = dashboard.match(/setCirclesReadCount\(\(count\) => count \+ 1\);/g) ?? [];
+    expect(bumps).toHaveLength(2);
+    // The full list, and a partial (degraded) read merged into what was shown.
+    expect(dashboard).toMatch(
+      /setCircles\(freshCirclesArray\);\s*setCircleListStopped\(false\);\s*setCirclesReadCount\(\(count\) => count \+ 1\);/,
+    );
+    expect(dashboard).toMatch(
+      /return Array\.from\(byId\.values\(\)\);\s*\}\);\s*setCircleListStopped\(false\);\s*setCirclesReadCount\(\(count\) => count \+ 1\);/,
+    );
   });
 });
