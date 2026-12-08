@@ -30,7 +30,7 @@ import {
   mapCurrencyCodeToIntent,
   normalizeOnrampProviderFlag,
 } from '@/lib/onramp-provider';
-import { RAMP_PROVIDER_LABELS, type RampProviderId } from '@/lib/ramp-geo';
+import { RAMP_PROVIDER_LABELS, anyRampProviderEnabled, type RampProviderId } from '@/lib/ramp-geo';
 import { resolveCircleLifecycleState } from '@/lib/circle-chain';
 import { discoverMemberCircleIds, isCurrentMemberOrAdmin } from '@/lib/membership-discovery';
 import { isGoneObjectResponse } from '@/lib/sui-read';
@@ -1740,6 +1740,11 @@ const onrampProviderFlag = normalizeOnrampProviderFlag(
   process.env.NEXT_PUBLIC_ONRAMP_PROVIDER,
 );
 
+// NJA-4877: with every ramp provider off (production funds by exchange
+// transfer only), "Buy crypto" led to a picker with nothing in it. Every
+// buy entry point then offers "Add funds", the exchange-transfer sheet.
+const BUY_CRYPTO_OFFERED = anyRampProviderEnabled();
+
 type SwapDirection = 'SUI_TO_USDC' | 'USDC_TO_SUI';
 
 const MANUAL_SWAP_SLIPPAGE = 0.5;
@@ -2084,9 +2089,21 @@ export default function Dashboard() {
       return;
     }
 
+    if (!BUY_CRYPTO_OFFERED) {
+      setIsReceiveOpen(true);
+      return;
+    }
+
     debugLog('Buy button clicked', { currencyCode, assetIntent });
     setCoinbaseAssetIntent(assetIntent);
     setIsCoinbaseLauncherOpen(true);
+  };
+
+  // From the picker when it has no provider for this region: the
+  // exchange-transfer sheet instead of a dead end.
+  const openAddFundsFromPicker = () => {
+    closeCoinbaseLauncher();
+    setIsReceiveOpen(true);
   };
 
   const handleRampLaunched = (provider: RampProviderId) => {
@@ -6266,7 +6283,7 @@ export default function Dashboard() {
                         : formatBalanceDisplay(tokenBalance)}
                   </div>
                 </div>
-                {coin.supported && (
+                {coin.supported && BUY_CRYPTO_OFFERED && (
                   <button
                     type="button"
                     onClick={() => {
@@ -7819,7 +7836,9 @@ export default function Dashboard() {
                           You need more {sourceSymbol} for this swap.
                         </p>
                         <p className="mt-1 text-sm text-blue-800">
-                          Buy the token you want to spend, then come back and keep the same amount.
+                          {BUY_CRYPTO_OFFERED
+                            ? 'Buy the token you want to spend, then come back and keep the same amount.'
+                            : `Add ${sourceSymbol} to your wallet from an exchange, then come back and keep the same amount.`}
                         </p>
                         <button
                           type="button"
@@ -7827,7 +7846,7 @@ export default function Dashboard() {
                           className="mt-3 inline-flex items-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
                         >
                           <CreditCard className="mr-2 h-4 w-4" />
-                          Buy {sourceSymbol}
+                          {BUY_CRYPTO_OFFERED ? `Buy ${sourceSymbol}` : 'Add funds'}
                         </button>
                       </div>
                     )}
@@ -8482,7 +8501,7 @@ export default function Dashboard() {
                     className={secondaryActionClass}
                   >
                     <CreditCard className="mr-2 h-4 w-4" />
-                    Buy crypto
+                    {BUY_CRYPTO_OFFERED ? 'Buy crypto' : 'Add funds'}
                   </button>
                   {network === 'testnet' && (
                     <a
@@ -9327,6 +9346,7 @@ export default function Dashboard() {
                   }}
                   onLaunched={handleRampLaunched}
                   onProviderError={handleRampProviderError}
+                  onAddFunds={openAddFundsFromPicker}
                 />
               </div>
             </div>

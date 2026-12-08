@@ -18,6 +18,11 @@ import {
   setStoredCountryOverride,
 } from '@/lib/ramp-geo';
 
+/** The picker with no provider to offer (NJA-4877): plain words, and the way on. */
+export const NO_RAMP_AVAILABLE_TEXT =
+  "Buying crypto here isn't available right now. You can add funds to this wallet from an exchange instead.";
+export const ADD_FUNDS_FROM_EXCHANGE_LABEL = 'Add funds from an exchange';
+
 export interface RampPickerProps {
   walletAddress: string;
   preferredAssetIntent: CoinbaseAssetIntent;
@@ -38,7 +43,36 @@ export interface RampPickerProps {
   onLaunched?: (provider: RampProviderId) => void;
   /** Fired when a provider fails to create a session (before failover). */
   onProviderError?: (provider: RampProviderId, error: Error) => void;
+  /**
+   * Opens the exchange-transfer "Add funds" sheet. With no provider to offer,
+   * the picker shows a button for it; without this prop it shows the words only.
+   */
+  onAddFunds?: () => void;
 }
+
+/** What the picker shows when no provider can be offered. */
+export const NoRampAvailable: React.FC<{
+  onAddFunds?: () => void;
+  children?: React.ReactNode;
+}> = ({ onAddFunds, children }) => (
+  <div className="mb-2 flex flex-col gap-3">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+      <p className="text-sm text-gray-600" role="status">
+        {NO_RAMP_AVAILABLE_TEXT}
+      </p>
+      {children}
+    </div>
+    {onAddFunds ? (
+      <button
+        type="button"
+        onClick={onAddFunds}
+        className="inline-flex w-fit items-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+      >
+        {ADD_FUNDS_FROM_EXCHANGE_LABEL}
+      </button>
+    ) : null}
+  </div>
+);
 
 const REGION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'auto', label: 'Detect automatically' },
@@ -96,6 +130,7 @@ export const RampPicker: React.FC<RampPickerProps> = ({
   coinbase,
   onLaunched,
   onProviderError,
+  onAddFunds,
 }) => {
   const [geo, setGeo] = useState<RampGeoResponse | null>(null);
   const [geoChecked, setGeoChecked] = useState(false);
@@ -195,13 +230,7 @@ export const RampPicker: React.FC<RampPickerProps> = ({
   if (ordered.length === 0) {
     return (
       <div className={className} data-testid="ramp-picker">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="text-sm text-gray-600">
-            No fiat on-ramp is currently available for your region. Please fund
-            this wallet from another exchange.
-          </p>
-          {regionSelect}
-        </div>
+        <NoRampAvailable onAddFunds={onAddFunds}>{regionSelect}</NoRampAvailable>
       </div>
     );
   }
