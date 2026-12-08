@@ -6,6 +6,7 @@ import { GripVertical, User, Info, Shuffle } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { shuffleDistinct } from '@/lib/rotation-shuffle';
 import { rotationMemberLabel } from '@/lib/rotation-member-label';
+import { organizerRowLabel, organizerTagShown } from '@/lib/member-list-label';
 
 interface Member {
   address: string;
@@ -22,6 +23,8 @@ interface SortableMemberProps {
   shortenAddress: (address: string) => string;
   memberNames?: Record<string, string>;
   isAdmin: boolean;
+  viewerIsOrganizer: boolean;
+  viewerName?: string | null;
 }
 
 interface RotationOrderListProps {
@@ -35,6 +38,12 @@ interface RotationOrderListProps {
    * missing from it is shown by address alone.
    */
   memberNames?: Record<string, string>;
+  /**
+   * The signed-in person's own name, from their sign-in. Used only for the
+   * organizer's row when the organizer is the one looking (the organizer
+   * files no join request, so `memberNames` never names them).
+   */
+  currentUserName?: string | null;
   onSaveOrder: (newOrder: string[]) => void;
   onCancelEdit: () => void;
 }
@@ -47,8 +56,13 @@ const SortableMember: React.FC<SortableMemberProps> = ({
   shortenAddress,
   memberNames,
   isAdmin,
+  viewerIsOrganizer,
+  viewerName,
 }) => {
-  const label = rotationMemberLabel(member.address, memberNames, shortenAddress);
+  const label = organizerRowLabel(
+    rotationMemberLabel(member.address, memberNames, shortenAddress),
+    { isOrganizer: isAdmin, viewerIsOrganizer, viewerName },
+  );
   const {
     attributes,
     listeners,
@@ -82,9 +96,9 @@ const SortableMember: React.FC<SortableMemberProps> = ({
         <div className="min-w-0">
           <div className="font-medium text-gray-900 break-words">
             {label.primary}
-            {isAdmin && (
+            {organizerTagShown(isAdmin, label) && (
               <span className="text-xs bg-purple-100 text-purple-700 rounded-full px-2 py-0.5 ml-2">
-                Admin
+                Organizer
               </span>
             )}
           </div>
@@ -111,6 +125,7 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
   currentUserAddress,
   shortenAddress,
   memberNames,
+  currentUserName,
   onSaveOrder,
   onCancelEdit,
 }) => {
@@ -180,8 +195,8 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
                 className="bg-gray-900 text-white px-3 py-2 rounded text-sm max-w-xs"
                 sideOffset={5}
               >
-                <p className="font-medium">Admin can be in any position</p>
-                <p className="mt-1">Unlike previous versions, you can now place the admin in any position in the rotation order.</p>
+                <p className="font-medium">The organizer can take any turn</p>
+                <p className="mt-1">Put the organizer anywhere in the payout order, like any other member.</p>
                 <Tooltip.Arrow className="fill-gray-900" />
               </Tooltip.Content>
             </Tooltip.Portal>
@@ -213,6 +228,8 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
                 shortenAddress={shortenAddress}
                 memberNames={memberNames}
                 isAdmin={member.address === adminAddress}
+                viewerIsOrganizer={isCurrentUserAdmin}
+                viewerName={currentUserName}
               />
             ))}
           </div>

@@ -391,13 +391,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // Join / discovery
     'join.eyebrow': 'Join circle',
     'join.reviewTerms':
-      'Review the contribution terms, send a join request, and wait for approval from the circle admin before you participate.',
+      'Review the contribution terms, send a join request, and wait for approval from the organizer before you participate.',
     'join.members': '{current} of {max} members',
     'join.requestsOpen': 'Requests open',
     'join.requestsPaused': 'Requests paused',
     'join.contribution': 'Contribution',
     'join.securityDeposit': 'Security deposit',
-    'join.circleAdmin': 'Circle admin',
+    'join.paysIn': 'Pays in {coin}',
     'join.requestToJoin': 'Request to join circle',
     'join.submitting': 'Submitting request...',
     'join.alreadyMember': 'Already a member',
@@ -965,13 +965,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // Adhésion / découverte
     'join.eyebrow': 'Rejoindre le cercle',
     'join.reviewTerms':
-      "Examinez les conditions de versement, envoyez une demande d'adhésion et attendez l'approbation de l'administrateur du cercle avant de participer.",
+      "Examinez les conditions de versement, envoyez une demande d'adhésion et attendez l'approbation de l'organisateur avant de participer.",
     'join.members': '{current} membres sur {max}',
     'join.requestsOpen': 'Demandes ouvertes',
     'join.requestsPaused': 'Demandes en pause',
     'join.contribution': 'Versement',
     'join.securityDeposit': 'Dépôt de garantie',
-    'join.circleAdmin': 'Administrateur du cercle',
+    'join.paysIn': 'Paiements en {coin}',
     'join.requestToJoin': 'Demander à rejoindre le cercle',
     'join.submitting': 'Envoi de la demande...',
     'join.alreadyMember': 'Déjà membre',

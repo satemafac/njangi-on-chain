@@ -56,6 +56,16 @@ import BillingUpsellModal, {
 import { humanizeErrorMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
 import { JOIN_REQUESTS_LOAD_FAILED, joinRequestAccessMessage } from '@/lib/join-request-access-copy';
 import { JOIN_REQUEST_TIME_UNKNOWN, formatJoinRequestTime } from '@/lib/join-request-time';
+import { ADVANCED_TILE, MANAGE_PAGE_EYEBROW, MANAGE_PAGE_INTRO, safetyTile } from '@/lib/manage-page-copy';
+import {
+  ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER,
+  STOP_PATH_LABEL,
+  awayDelegateState,
+  organizerAwayIntroForOrganizer,
+  organizerAwayTitleForOrganizer,
+  plainDelegateProblem,
+} from '@/lib/organizer-away-copy';
+import { memberListLabel, memberListText, organizerTagShown } from '@/lib/member-list-label';
 import {
   ZkLoginClient,
   ZkLoginError,
@@ -399,7 +409,7 @@ const parseMoveError = (error: string): { code: number; message: string } => {
                 case 22: return { code, message: 'Circle activation failed: The circle needs to have at least 3 members before activation.' }; // Updated based on Move code
                 case 54: return { code, message: 'Circle activation failed: The circle is already active.' }; // ECircleNotActive
                 case 55: return { code, message: 'Circle activation failed: The circle is already active.' }; // ECircleIsActive
-                case 71: return { code, message: 'Circle activation failed: Next in command must be an active non-admin member before the circle goes live.' };
+                case 71: return { code, message: 'Circle activation failed: your delegate must be a member of the circle other than you before it starts.' };
                 case 79: return { code, message: 'Circle activation failed: Every member must confirm where this circle currently stands before it can start.' };
                 default: return { code, message: `Activation Error ${code}: Operation failed.` };
             }
@@ -459,12 +469,12 @@ const parseMoveError = (error: string): { code: number; message: string } => {
             case 65: return { code, message: 'The emergency stop proposal has expired and needs to be proposed again.' };
             case 66: return { code, message: 'Voting is already closed for this emergency stop proposal.' };
             case 67: return { code, message: 'No emergency stop proposal is currently active for this circle.' };
-            case 68: return { code, message: 'Recovery execution is not ready yet. Wait for majority approval or the auto-release deadline.' };
+            case 68: return { code, message: 'The circle can’t be stopped yet. Wait for the members’ vote to pass or for the away period to run out.' };
             case 69: return { code, message: 'The custody wallet does not hold enough funds to complete recovery refunds.' };
             case 70: return { code, message: 'Recovery member snapshot is inconsistent with the circle roster. Refresh and try again.' };
-            case 71: return { code, message: 'The next in command must be a different wallet from the admin.' };
-            case 72: return { code, message: 'Delegate updates are locked once recovery has left the active state.' };
-            case 73: return { code, message: 'This wallet is not currently authorized to trigger auto-release. The delegate keeps exclusive authority for the first 24 hours after heartbeat expiry.' };
+            case 71: return { code, message: 'Your delegate must be someone other than you.' };
+            case 72: return { code, message: 'The delegate can’t be changed while a stop vote is open or after the circle has stopped.' };
+            case 73: return { code, message: 'This account can’t stop the circle right now. When the away period runs out, the delegate goes first for 24 hours; then other members can.' };
             default: return { code, message: `Emergency stop error ${code}: Operation failed.` };
           }
         }
@@ -475,7 +485,7 @@ const parseMoveError = (error: string): { code: number; message: string } => {
             case 65: return { code, message: 'Recovery proposal data is missing for this circle.' };
             case 66: return { code, message: 'The recovery deadline is invalid.' };
             case 67: return { code, message: 'This recovery state transition is not allowed.' };
-            case 68: return { code, message: 'Auto-release circles need a next-in-command before activation and while active.' };
+            case 68: return { code, message: 'This circle needs a delegate before it starts and for as long as it runs.' };
             default:
               break;
           }
@@ -2308,6 +2318,19 @@ export default function ManageCircle() {
     return `${address.slice(0, 6)}...${address.slice(-6)}`;
   };
 
+  // Names for the member lists: the join-request name with the short address
+  // under it, the organizer named too (member-list-label.ts). Addresses
+  // without a name read stay as the short address.
+  const memberLabel = (address: string) =>
+    memberListLabel(address, {
+      memberNames: memberNameMap,
+      organizerAddress: circle?.admin,
+      viewerAddress: userAddress,
+      viewerName: account?.name,
+      shortenAddress,
+    });
+  const memberText = (address: string) => memberListText(memberLabel(address));
+
   // Format USD value
   const formatUSD = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -3339,7 +3362,7 @@ export default function ManageCircle() {
         <div className="space-y-3">
           <p>
             You are recording that this circle has already been running, and that{' '}
-            {nextRecipient ? shortenAddress(nextRecipient.address) : 'the next member'} is
+            {nextRecipient ? memberText(nextRecipient.address) : 'the next member'} is
             next to collect.
           </p>
           {alreadyCollected.length > 0 && (
@@ -3349,7 +3372,7 @@ export default function ManageCircle() {
               </p>
               <ul className="mt-2 list-disc pl-5">
                 {alreadyCollected.map((member) => (
-                  <li key={member.address}>{shortenAddress(member.address)}</li>
+                  <li key={member.address}>{memberText(member.address)}</li>
                 ))}
               </ul>
               <p className="mt-2">
@@ -4278,7 +4301,7 @@ export default function ManageCircle() {
     const toastId = 'update-recovery-delegate';
 
     try {
-      toast.loading('Updating next in command...', { id: toastId });
+      toast.loading('Saving your delegate…', { id: toastId });
 
       const zkLoginClient = ZkLoginClient.getInstance();
       const { digest } = await zkLoginClient.updateNextInCommand(account, {
@@ -4287,7 +4310,7 @@ export default function ManageCircle() {
         network: getCurrentNetwork(),
       });
 
-      toast.success('Next in command updated.', { id: toastId });
+      toast.success('Delegate saved.', { id: toastId });
 
       setRecoveryStatus((previous) => previous
         ? { ...previous, nextInCommand }
@@ -4331,33 +4354,35 @@ export default function ManageCircle() {
       required: recoveryStatus?.autoReleaseEnabled === true,
     });
     if (validationError) {
-      toast.error(validationError);
+      toast.error(plainDelegateProblem(recoveryDelegateDraft));
       return;
     }
 
     const normalizedNextInCommand = normalizeRecoveryDelegateAddress(recoveryDelegateDraft);
     if (!normalizedNextInCommand) {
-      toast.error('A valid next-in-command wallet is required for auto-release circles.');
+      toast.error('Choose a member of the circle as your delegate.');
       return;
     }
 
     setConfirmationModal({
       isOpen: true,
-      title: 'Update Next in Command',
+      title: 'Change your delegate',
       message: (
         <div className="space-y-3">
           <p>
-            This will replace the designated next in command for admin-liveness recovery.
+            Your delegate is the member who can stop the circle and give everyone their security
+            deposit back if you&apos;re away.
           </p>
           <div className="rounded-[16px] border border-stone-200 bg-stone-50 p-3 text-sm text-slate-700">
-            <p className="font-medium text-slate-900">New recovery trigger order</p>
-            <p className="mt-2">Next in command: {normalizedNextInCommand}</p>
+            <p className="font-medium text-slate-900">New delegate</p>
+            <p className="mt-2">{memberLabel(normalizedNextInCommand).primary}</p>
+            <p className="mt-1 break-all font-mono text-xs text-slate-500">{normalizedNextInCommand}</p>
             <p className="mt-2">
-              If your heartbeat expires, this wallet gets the first 24 hours of exclusive trigger authority before eligible active members inherit fallback rights.
+              If your away period runs out, they get the first 24 hours to act. After that, any other member can.
             </p>
           </div>
           <p className="rounded-[16px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            This only works while the circle is healthy. Once recovery is pending or active, delegate updates are locked.
+            You can change this only while no stop vote is open and the circle hasn&apos;t been stopped.
           </p>
         </div>
       ),
@@ -4438,6 +4463,20 @@ export default function ManageCircle() {
   const currentUserVote = recoveryProposalUi?.currentUserVote ?? null;
   const canCurrentUserVote = recoveryProposalUi?.canVote ?? false;
   const recoveryVoteProgress = recoveryProposalUi?.progressPercent ?? 0;
+  // The phone shortcut tile for the safety section (manage-page-copy.ts).
+  const safetyTileCopy = safetyTile({
+    statusKnown: recoveryStatus !== null,
+    loadError: recoveryStatusError,
+    rawState: recoveryStatus?.rawState ?? null,
+    proposal:
+      recoveryProposal && recoveryProposalUi
+        ? {
+            yesVotes: recoveryProposal.yesVotes,
+            majorityThreshold: recoveryProposal.majorityThreshold,
+            phase: recoveryProposalUi.phase,
+          }
+        : null,
+  });
   const recoveryStablecoinMeta = resolveStablecoinMetadata(
     circle?.custody?.stablecoinCoinType || circle?.custody?.stablecoinType || null,
   );
@@ -4456,6 +4495,9 @@ export default function ManageCircle() {
     delegateIsEligibleActiveMember: recoveryDelegateIsEligibleActiveMember,
     now,
   });
+  // The member list is read with the circle, so an empty list means "not read
+  // yet": only then is a delegate missing from it unknown rather than gone.
+  const awayDelegate = awayDelegateState(autoReleaseUi.delegateStatus, members.length > 0);
   const autoReleaseRemainingMs = autoReleaseUi.remainingMs;
   const autoReleaseReady = autoReleaseUi.ready;
   // Single source of truth for the admin-liveness card's wording. `statusKnown`
@@ -4504,9 +4546,9 @@ export default function ManageCircle() {
     !recoveryStatus
       ? delegateCopy.delegateHint
       : !recoveryStatus.autoReleaseEnabled
-        ? 'Auto-release was not configured for this circle at creation.'
+        ? 'This circle was set up without a delegate, and that can’t be changed.'
         : recoveryStatus.rawState !== 0
-          ? 'Delegate updates are locked once emergency recovery leaves the active state.'
+          ? 'The delegate can’t be changed while a stop vote is open or after the circle has stopped.'
           : null;
   const recoveryExecutionStarted = Boolean(recoveryExecution?.startedAt);
   const recoveryExecutionCompleted = Boolean(recoveryExecution?.completedAt) || recoveryStatus?.rawState === 3;
@@ -4552,24 +4594,24 @@ export default function ManageCircle() {
       );
 
       if (!normalizedConfiguredDelegate) {
-        return 'Admin liveness fallback is enabled. Set a next in command before activation.';
+        return 'Choose a delegate before you start the circle.';
       }
 
       if (!delegateIsEligibleMember) {
         return (
           <div>
-            <p>The next in command must be an active non-admin member before activation.</p>
+            <p>Your delegate must be a member of the circle, not you, before you start it.</p>
             {eligibleRecoveryDelegateMembers.length > 0 ? (
               <>
-                <p className="mt-2 font-medium">Eligible members:</p>
+                <p className="mt-2 font-medium">Members you can choose:</p>
                 <ul className="mt-1 list-disc pl-5 text-xs">
                   {eligibleRecoveryDelegateMembers.map((member) => (
-                    <li key={member.address}>{shortenAddress(member.address)}</li>
+                    <li key={member.address}>{memberText(member.address)}</li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p className="mt-2 text-xs">Approve members first, then assign one as next in command.</p>
+              <p className="mt-2 text-xs">Approve members first, then choose one as your delegate.</p>
             )}
           </div>
         );
@@ -4586,7 +4628,7 @@ export default function ManageCircle() {
           <p className="mt-2 font-medium">Members missing security deposit:</p>
           <ul className="mt-1 list-disc pl-5 text-xs">
             {unpaidMembers.map(member => (
-              <li key={member.address}>{shortenAddress(member.address)}</li>
+              <li key={member.address}>{memberText(member.address)}</li>
             ))}
           </ul>
         </div>
@@ -4605,7 +4647,7 @@ export default function ManageCircle() {
               <p className="mt-2 font-medium">Members without position:</p>
               <ul className="mt-1 list-disc pl-5 text-xs">
                 {unpositionedMembers.map(member => (
-                  <li key={member.address}>{shortenAddress(member.address)}</li>
+                  <li key={member.address}>{memberText(member.address)}</li>
                 ))}
               </ul>
             </>
@@ -4640,7 +4682,7 @@ export default function ManageCircle() {
           <p className="mt-2 font-medium">Still to confirm:</p>
           <ul className="mt-1 list-disc pl-5 text-xs">
             {migrationRatification.pending.map((address) => (
-              <li key={address}>{shortenAddress(address)}</li>
+              <li key={address}>{memberText(address)}</li>
             ))}
           </ul>
           <p className="mt-2 text-xs">
@@ -4761,7 +4803,7 @@ export default function ManageCircle() {
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
-                  <p className={sectionEyebrowClass}>Admin Workspace</p>
+                  <p className={sectionEyebrowClass}>{MANAGE_PAGE_EYEBROW}</p>
                   <h2 className="mt-3 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
                 {!loading && circle ? circle.name : 'Manage Circle'}
                 {!loading && circle && (
@@ -4771,7 +4813,7 @@ export default function ManageCircle() {
                 )}
               </h2>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    Control membership, deposits, payout flow, and token routing from one place.
+                    {MANAGE_PAGE_INTRO}
                   </p>
                 </div>
               {!loading && circle && (
@@ -4868,13 +4910,13 @@ export default function ManageCircle() {
                           className={mobileWorkspaceButtonClass}
                         >
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Recovery
+                            {safetyTileCopy.eyebrow}
                           </p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {recoveryStatus?.stateLabel || 'Active'}
+                            {safetyTileCopy.title}
                           </p>
                           <p className="mt-1 text-xs text-slate-500">
-                            {recoveryProposal ? `${recoveryProposal.yesVotes}/${recoveryProposal.majorityThreshold} approvals` : 'Emergency stop controls'}
+                            {safetyTileCopy.detail}
                           </p>
                         </button>
                         <button
@@ -4943,10 +4985,10 @@ export default function ManageCircle() {
                           className={mobileWorkspaceButtonClass}
                         >
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Tools
+                            {ADVANCED_TILE.eyebrow}
                           </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">Token routing</p>
-                          <p className="mt-1 text-xs text-slate-500">Advanced admin setup</p>
+                          <p className="mt-2 text-sm font-semibold text-slate-950">{ADVANCED_TILE.title}</p>
+                          <p className="mt-1 text-xs text-slate-500">{ADVANCED_TILE.detail}</p>
                         </button>
                       </div>
                     </div>
@@ -5438,8 +5480,9 @@ export default function ManageCircle() {
                       <p className={sectionEyebrowClass}>Recovery</p>
                       <h3 className={`${sectionTitleClass} mt-2`}>Emergency Stop</h3>
                       <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-                        Use this flow only for worst-case recovery. A member-majority vote can stop the circle and prepare
-                        funds for return to their recorded owners.
+                        Use this only if something has gone badly wrong. You can ask the members to vote on stopping the
+                        circle. If a majority vote yes, the circle can be stopped and the money it holds returned to the
+                        members it was recorded for.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -5706,64 +5749,73 @@ export default function ManageCircle() {
                     </div>
 
                     <div className={panelCardClass}>
-                      <p className={sectionEyebrowClass}>Admin liveness fallback</p>
+                      <p className={sectionEyebrowClass}>{ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER}</p>
                       <h4 className="mt-2 text-lg font-semibold text-slate-950">
-                        {recoveryStatus?.autoReleaseEnabled ? 'Heartbeat-based recovery enabled' : 'Auto-release disabled'}
+                        {!recoveryStatus
+                          ? delegateCopy.summaryTitle
+                          : recoveryStatus.autoReleaseEnabled
+                            ? organizerAwayTitleForOrganizer(awayDelegate)
+                            : 'No delegate for this circle'}
                       </h4>
                       <p className="mt-2 text-sm leading-6 text-slate-500">
-                        The heartbeat timer refreshes whenever you sign meaningful circle actions. If it expires, the
-                        designated next in command gets 24 hours of exclusive recovery authority before eligible active
-                        non-admin members can step in.
+                        {!recoveryStatus
+                          ? delegateCopy.summaryBody
+                          : recoveryStatus.autoReleaseEnabled
+                            ? organizerAwayIntroForOrganizer(recoveryStatus.autoReleaseDelayMs, awayDelegate)
+                            : delegateCopy.summaryBody}
                       </p>
 
                       <div className="mt-5 grid gap-3 sm:grid-cols-2">
                         <div className={mutedPanelClass}>
-                          <p className={sectionEyebrowClass}>Last admin heartbeat</p>
+                          <p className={sectionEyebrowClass}>Your last organizer step</p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {recoveryStatus?.autoReleaseEnabled ? formatDate(recoveryStatus.lastAdminHeartbeatAt) : 'Not configured'}
+                            {recoveryStatus?.autoReleaseEnabled ? formatDate(recoveryStatus.lastAdminHeartbeatAt) : 'Not set up'}
                           </p>
                           <p className="mt-1 text-xs text-slate-500">
                             {recoveryStatus?.autoReleaseEnabled
                               ? autoReleaseReady
-                                ? 'The configured liveness window has expired.'
-                                : `${formatRelativeDuration(autoReleaseRemainingMs)} until expiry`
-                              : 'This circle does not have an admin-liveness timer.'}
+                                ? 'Your away period has run out.'
+                                : `${formatRelativeDuration(autoReleaseRemainingMs)} left in your away period`
+                              : 'This circle has no away period.'}
                           </p>
                         </div>
                         <div className={mutedPanelClass}>
-                          <p className={sectionEyebrowClass}>Delegate window starts</p>
+                          <p className={sectionEyebrowClass}>Circle can be stopped from</p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {recoveryStatus?.autoReleaseTriggerTime ? formatDate(recoveryStatus.autoReleaseTriggerTime) : 'Not configured'}
+                            {recoveryStatus?.autoReleaseTriggerTime ? formatDate(recoveryStatus.autoReleaseTriggerTime) : 'Not set up'}
                           </p>
                           <p className="mt-1 text-xs text-slate-500">
                             {recoveryStatus?.autoReleaseEnabled
                               ? autoReleaseReady
-                                ? 'The delegate-exclusive recovery window is now open onchain.'
-                                : `${formatRelativeDuration(autoReleaseRemainingMs)} remaining`
-                              : 'This fallback was not configured for the circle.'}
+                                ? 'That time has come. Your next organizer step starts a new away period.'
+                                : `${formatRelativeDuration(autoReleaseRemainingMs)} from now, unless you take an organizer step first`
+                              : 'This circle has no away period.'}
                           </p>
                         </div>
                         <div className={mutedPanelClass}>
-                          <p className={sectionEyebrowClass}>Trigger authority</p>
+                          <p className={sectionEyebrowClass}>Who can stop it</p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
                             {delegateCopy.authorityModeLabel}
                           </p>
                           <p className="mt-1 text-xs text-slate-500">
                             {autoReleaseUi.delegateStatus === 'valid'
                               ? autoReleaseUi.memberFallbackReady
-                                ? `Eligible active members can now trigger. The delegate-exclusive window ended ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : 'recently'}.`
-                                : `Next in command ${shortenAddress(autoReleaseUi.validDelegate || '')} has exclusive trigger rights until ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : 'the 24-hour grace deadline'}.`
+                                ? `Your delegate's 24 hours ended ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : 'recently'}, so any other member can stop the circle now.`
+                                : `Your delegate, ${memberText(autoReleaseUi.validDelegate || '')}, goes first: only they can act until ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : '24 hours after your away period runs out'}. Then any other member can.`
                               : autoReleaseUi.delegateStatus === 'invalid'
-                                ? 'The configured delegate is no longer an eligible active member, so active members become the fallback as soon as the heartbeat expires.'
+                                ? 'Your delegate is no longer a member here, so any other member can act as soon as your away period runs out.'
                                 : delegateCopy.authorityModeHint}
                           </p>
                         </div>
                         <div className={mutedPanelClass}>
                           <p className={sectionEyebrowClass}>Your role</p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">Admin heartbeat owner</p>
+                          <p className="mt-2 text-sm font-semibold text-slate-950">Organizer</p>
                           <p className="mt-1 text-xs text-slate-500">
-                            Admins refresh the timer through signed circle actions, but admins cannot use the
-                            auto-release trigger themselves.
+                            {!recoveryStatus
+                              ? 'Checking…'
+                              : recoveryStatus.autoReleaseEnabled
+                                ? 'Your organizer steps here start the away period again. You can’t use this stop yourself.'
+                                : 'This circle has no away period, so there’s nothing to keep up here.'}
                           </p>
                         </div>
                       </div>
@@ -5775,40 +5827,50 @@ export default function ManageCircle() {
                             : 'border-stone-200 bg-white text-slate-600'
                         }`}>
                           <p className="font-medium">
-                            {autoReleaseReady ? 'Heartbeat window expired.' : 'Heartbeat is still healthy.'}
+                            {!recoveryStatus
+                              ? delegateCopy.summaryTitle
+                              : !recoveryStatus.autoReleaseEnabled
+                                ? 'No away period for this circle.'
+                                : autoReleaseReady
+                                  ? 'Your away period has run out.'
+                                  : 'Your away period is still running.'}
                           </p>
                           <p className="mt-2 leading-6">
                             {recoveryStatus?.rawState === 2 || recoveryStatus?.rawState === 3
-                                ? 'This circle is already in a terminal recovery state.'
+                                ? 'This circle has already been stopped.'
                                 : recoveryProposalPassed
-                                ? 'Majority approval already exists. You can execute vote-based recovery, while the fallback path still follows the delegate-first 24-hour grace window if the heartbeat expires.'
-                                : autoReleaseReady
-                                  ? autoReleaseUi.delegateStatus === 'valid' && !autoReleaseUi.memberFallbackReady
-                                    ? 'If you remain unavailable, the designated delegate now has 24 hours of exclusive authority to trigger the stop-and-refund path before eligible active members inherit fallback rights.'
-                                    : 'If you remain unavailable, eligible active members can now trigger the stop-and-refund path without waiting for a vote.'
-                                  : 'Your next signed admin action will refresh this timer. If you go missing, the delegate window opens automatically when the expiry timestamp is reached.'}
+                                ? 'The members’ vote to stop the circle has passed, so it can be stopped now.'
+                                : !recoveryStatus
+                                  ? delegateCopy.summaryBody
+                                  : !recoveryStatus.autoReleaseEnabled
+                                    ? 'Without a delegate, this circle can be stopped only if you call a stop vote and a majority of members vote yes. Nothing here needs you.'
+                                    : autoReleaseReady
+                                      ? autoReleaseUi.delegateStatus === 'valid' && !autoReleaseUi.memberFallbackReady
+                                        ? 'Until you take an organizer step, your delegate can stop the circle and give everyone their security deposit back. They have the first 24 hours; after that, any other member can.'
+                                        : 'Until you take an organizer step, any other member can stop the circle and give everyone their security deposit back, without a vote.'
+                                      : autoReleaseUi.delegateStatus === 'valid'
+                                        ? 'Your next organizer step here starts the away period again. If it runs out, your delegate can step in without you doing anything.'
+                                        : 'Your next organizer step here starts the away period again. If it runs out, any other member can stop the circle.'}
                           </p>
                         </div>
 
                         <div className="rounded-[18px] border border-stone-200 bg-white p-4">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
-                              <p className={sectionEyebrowClass}>Next in command</p>
+                              <p className={sectionEyebrowClass}>Your delegate</p>
                               <p className="mt-2 text-sm font-semibold text-slate-950">
                                 {autoReleaseUi.configuredDelegate
-                                  ? shortenAddress(autoReleaseUi.configuredDelegate)
+                                  ? memberText(autoReleaseUi.configuredDelegate)
                                   : delegateCopy.delegateValueFallback}
                               </p>
                               <p className="mt-1 text-xs text-slate-500">
                                 {recoveryDelegateFormDisabledReason
                                   ? recoveryDelegateFormDisabledReason
                                   : autoReleaseUi.delegateStatus === 'valid'
-                                    ? 'This wallet gets a 24-hour exclusive response window after heartbeat expiry before member fallback opens.'
+                                    ? 'Gets the first 24 hours to act once your away period runs out. Then any other member can.'
                                     : autoReleaseUi.delegateStatus === 'invalid'
-                                      ? 'This wallet is configured but is no longer an eligible active member.'
-                                      : circle?.isActive
-                                        ? 'Active auto-release circles must keep a valid next-in-command wallet configured.'
-                                        : 'Set a valid next-in-command before activating the circle.'}
+                                      ? 'This person is no longer a member of the circle. Choose another member.'
+                                      : delegateCopy.delegateHint}
                               </p>
                             </div>
                             {!isEditingRecoveryDelegate && (
@@ -5831,7 +5893,7 @@ export default function ManageCircle() {
                                   htmlFor="manage-recovery-delegate"
                                   className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500"
                                 >
-                                  Delegate wallet
+                                  Delegate
                                 </label>
                                 <select
                                   id="manage-recovery-delegate"
@@ -5842,31 +5904,31 @@ export default function ManageCircle() {
                                 >
                                   <option value="">
                                     {eligibleRecoveryDelegateMembers.length > 0
-                                      ? 'Select an active member wallet'
-                                      : 'No eligible member wallets yet'}
+                                      ? 'Choose a member'
+                                      : 'No members to choose yet'}
                                   </option>
                                   {showIneligibleRecoveryDelegateOption && normalizedRecoveryDelegateDraft && (
                                     <option value={normalizedRecoveryDelegateDraft}>
-                                      {`Currently configured (not eligible): ${normalizedRecoveryDelegateDraft}`}
+                                      {`Current delegate (no longer a member): ${normalizedRecoveryDelegateDraft}`}
                                     </option>
                                   )}
                                   {eligibleRecoveryDelegateMembers.map((member) => (
                                     <option key={member.address} value={member.address}>
-                                      {member.address}
+                                      {memberText(member.address)}
                                     </option>
                                   ))}
                                 </select>
                                 <p className={`mt-2 text-xs ${
-                                  recoveryDelegateValidationError ? 'text-red-600' : 'text-slate-500'
+                                  recoveryDelegateValidationError && normalizedRecoveryDelegateDraft ? 'text-red-600' : 'text-slate-500'
                                 }`}>
-                                  {recoveryDelegateValidationError
-                                    ? recoveryDelegateValidationError
+                                  {recoveryDelegateValidationError && normalizedRecoveryDelegateDraft
+                                    ? plainDelegateProblem(recoveryDelegateDraft)
                                     : normalizedRecoveryDelegateDraft
                                       ? recoveryDelegateDraftIsEligibleMember
-                                        ? `Selected member wallet: ${normalizedRecoveryDelegateDraft}`
-                                        : `Currently configured wallet: ${normalizedRecoveryDelegateDraft}`
+                                        ? `Selected: ${memberText(normalizedRecoveryDelegateDraft)}`
+                                        : `Current delegate: ${memberText(normalizedRecoveryDelegateDraft)}`
                                       : circle?.isActive
-                                        ? 'Required: active auto-release circles must keep a valid next-in-command wallet configured.'
+                                        ? 'Required: this circle must always have a delegate.'
                                         : delegateCopy.formHint}
                                 </p>
                               </div>
@@ -5906,8 +5968,8 @@ export default function ManageCircle() {
                               <p className="mt-2 leading-6">
                                 {autoReleaseUi.configuredDelegate
                                   ? autoReleaseUi.delegateStatus === 'valid'
-                                    ? 'If your heartbeat expires, this wallet gets a 24-hour exclusive recovery window before eligible active members can trigger.'
-                                    : 'Because this delegate is no longer eligible, active non-admin members will become the fallback once the heartbeat expires.'
+                                    ? 'If your away period runs out, this person gets the first 24 hours to act. Then any other member can.'
+                                    : 'This delegate is no longer a member here, so any other member can act as soon as your away period runs out.'
                                   : delegateCopy.summaryBody}
                               </p>
                             </div>
@@ -5956,7 +6018,7 @@ export default function ManageCircle() {
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Path</p>
                               <p className="mt-2 text-sm font-semibold text-slate-950">
-                                {recoveryExecution.usedAutoRelease ? 'Auto-release fallback' : 'Member-vote execution'}
+                                {recoveryExecution.usedAutoRelease ? STOP_PATH_LABEL.organizerAway : STOP_PATH_LABEL.memberVote}
                               </p>
                               <p className="mt-1 text-xs text-slate-500">
                                 {recoveryExecutionCompleted ? 'Execution finalized onchain' : 'Awaiting completion signal'}
@@ -6185,6 +6247,7 @@ export default function ManageCircle() {
                         currentUserAddress={userAddress || ''}
                         shortenAddress={shortenAddress}
                         memberNames={memberNameMap}
+                        currentUserName={account?.name}
                         onSaveOrder={saveRotationOrder}
                         onCancelEdit={() => setIsEditingRotation(false)}
                       />
@@ -6195,6 +6258,8 @@ export default function ManageCircle() {
                       {members.map((member) => {
                         const contributionState = getMemberContributionState(member);
                         const memberManagementAction = getMemberManagementAction(member);
+                        const label = memberLabel(member.address);
+                        const isOrganizerRow = member.address === circle?.admin;
 
                         return (
                           <div
@@ -6204,15 +6269,18 @@ export default function ManageCircle() {
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <p className="font-mono text-sm font-medium text-slate-950">
-                                    {shortenAddress(member.address)}
+                                  <p className={`${label.secondary ? 'break-words' : 'font-mono'} text-sm font-medium text-slate-950`}>
+                                    {label.primary}
                                   </p>
-                                  {member.address === circle?.admin && (
+                                  {organizerTagShown(isOrganizerRow, label) && (
                                     <span className="inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700">
-                                      Admin
+                                      Organizer
                                     </span>
                                   )}
                                 </div>
+                                {label.secondary && (
+                                  <p className="mt-0.5 font-mono text-xs text-slate-500">{label.secondary}</p>
+                                )}
                                 <p className="mt-1 text-xs text-slate-500">
                                   Joined {member.joinDate ? formatDate(member.joinDate) : 'Unknown'}
                                 </p>
@@ -6315,17 +6383,22 @@ export default function ManageCircle() {
                                                              contributionStatus.activeMembersInRotation[contributionStatus.currentPosition] === member.address &&
                                                              contributionStatus.currentCycle > 0;
                                 const memberManagementAction = getMemberManagementAction(member);
+                                const label = memberLabel(member.address);
+                                const isOrganizerRow = member.address === circle?.admin;
 
                                 return (
                                   <tr key={member.address} className="transition-colors hover:bg-stone-50/70">
                                     <td className="whitespace-nowrap py-3 pl-4 pr-3 text-xs font-medium text-slate-900 sm:pl-6 sm:text-sm">
                                       <span className="flex flex-col">
                                         <span className="flex flex-col sm:flex-row sm:items-center">
-                                          <span className="font-mono text-xs truncate max-w-[100px] sm:max-w-none">{shortenAddress(member.address)}</span>
-                                          {member.address === circle?.admin && (
-                                            <span className="ml-0 mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 sm:ml-2 sm:mt-0">Admin</span>
+                                          <span className={label.secondary ? 'whitespace-normal break-words' : 'font-mono text-xs truncate max-w-[100px] sm:max-w-none'}>{label.primary}</span>
+                                          {organizerTagShown(isOrganizerRow, label) && (
+                                            <span className="ml-0 mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 sm:ml-2 sm:mt-0">Organizer</span>
                                           )}
                                         </span>
+                                        {label.secondary && (
+                                          <span className="mt-0.5 font-mono text-[11px] font-normal text-slate-500">{label.secondary}</span>
+                                        )}
                                         {member.memberObjectId && (
                                           <button
                                             type="button"
@@ -6807,15 +6880,14 @@ export default function ManageCircle() {
                   />}
                 </div>
 
-                {/* Smart Goals Section */}
+                {/* Smart Goals Section: renders only for a circle with a goal */}
                 {circle && typeof id === 'string' && (
-                  <div className={sectionCardClass}>
-                    <MilestonesManageCard
-                      circleId={id}
-                      network={getCurrentNetwork() as NetworkType}
-                      isAdmin={Boolean(userAddress && circle.admin === userAddress)}
-                    />
-                  </div>
+                  <MilestonesManageCard
+                    className={sectionCardClass}
+                    circleId={id}
+                    network={getCurrentNetwork() as NetworkType}
+                    isAdmin={Boolean(userAddress && circle.admin === userAddress)}
+                  />
                 )}
 
                 {/* WhatsApp Integration Section */}
@@ -7135,9 +7207,12 @@ export default function ManageCircle() {
                 <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      {selectedMobileMember.address === circle?.admin && (
+                      {organizerTagShown(
+                        selectedMobileMember.address === circle?.admin,
+                        memberLabel(selectedMobileMember.address),
+                      ) && (
                         <span className="inline-flex rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-700">
-                          Admin
+                          Organizer
                         </span>
                       )}
                       <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
@@ -7150,8 +7225,8 @@ export default function ManageCircle() {
                         {selectedMobileMember.status.charAt(0).toUpperCase() + selectedMobileMember.status.slice(1)}
                       </span>
                     </div>
-                    <Dialog.Title className="mt-3 font-mono text-base font-semibold tracking-tight text-slate-950">
-                      {shortenAddress(selectedMobileMember.address)}
+                    <Dialog.Title className={`mt-3 ${memberLabel(selectedMobileMember.address).secondary ? 'break-words' : 'font-mono'} text-base font-semibold tracking-tight text-slate-950`}>
+                      {memberLabel(selectedMobileMember.address).primary}
                     </Dialog.Title>
                     <Dialog.Description className="mt-2 text-sm text-slate-500">
                       Member details, contribution state, and available admin action.

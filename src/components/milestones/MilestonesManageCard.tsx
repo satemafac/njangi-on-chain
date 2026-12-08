@@ -3,6 +3,10 @@
 // the circle's smart-goal config and tracker status itself and links the
 // admin to the dedicated goals page where milestones are defined and
 // celebrated. Viewing status here is never premium-gated.
+//
+// It renders nothing (not even its section frame, passed in as
+// `className`) unless the circle has a goal: see
+// src/lib/smart-goals-card-visibility.ts.
 
 import React, { useEffect, useMemo, useState } from 'react';
 import NextLink from 'next/link';
@@ -13,11 +17,14 @@ import {
   type CircleGoalContext,
 } from '@/lib/milestone-discovery';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
+import { shouldShowSmartGoalsCard } from '@/lib/smart-goals-card-visibility';
 
 export interface MilestonesManageCardProps {
   circleId: string;
   network: NetworkType;
   isAdmin: boolean;
+  /** The section frame; applied only when the card shows. */
+  className?: string;
 }
 
 const eyebrowClass =
@@ -28,6 +35,7 @@ export function MilestonesManageCard({
   circleId,
   network,
   isAdmin,
+  className,
 }: MilestonesManageCardProps) {
   const [goalContext, setGoalContext] = useState<CircleGoalContext | null>(null);
   const [contextLoaded, setContextLoaded] = useState(false);
@@ -83,8 +91,12 @@ export function MilestonesManageCard({
 
   const showGoalsLink = !goalContext || goalContext.hasGoal || Boolean(summary);
 
+  if (!shouldShowSmartGoalsCard({ hasGoal: goalContext?.hasGoal, hasTracker: Boolean(summary) })) {
+    return null;
+  }
+
   return (
-    <>
+    <div className={className}>
       <div className="mb-5">
         <p className={eyebrowClass}>Community Goal</p>
         <h3 className={`${titleClass} mt-2`}>Smart Goals</h3>
@@ -109,7 +121,7 @@ export function MilestonesManageCard({
           </NextLink>
         ) : null}
       </div>
-    </>
+    </div>
   );
 }
 

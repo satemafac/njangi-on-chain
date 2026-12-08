@@ -23,7 +23,7 @@ const TOPICS = [
     points: [
       'Nobody holds the pot \u2014 not even us',
       'Every contribution visible to every member',
-      'Members vote on stopping a circle',
+      'Members decide any stop vote the organizer calls',
       'No seed phrase to write down',
     ],
   },

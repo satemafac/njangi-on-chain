@@ -33,6 +33,14 @@ import {
   type RecoveryExecutionStatus,
 } from '@/lib/recovery-execution';
 import { getRecoveryProposalUiState } from '@/lib/recovery-ui';
+import {
+  AWAY_SETTINGS_LOADING,
+  NO_AWAY_PERIOD_INTRO,
+  ORGANIZER_AWAY_EYEBROW,
+  STOP_PATH_LABEL,
+  awayDelegateState,
+  organizerAwayIntro,
+} from '@/lib/organizer-away-copy';
 import { resolveStablecoinMetadata } from '@/lib/stablecoin-metadata';
 import { UNSUPPORTED_COIN_LABEL } from '@/lib/supported-coins';
 import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
@@ -265,6 +273,10 @@ export default function CircleDetails() {
   } | null>(null);
   const [viewerCanAutoReleaseFallback, setViewerCanAutoReleaseFallback] = useState(false);
   const [delegateCanAutoReleaseFallback, setDelegateCanAutoReleaseFallback] = useState(false);
+  // The delegate whose membership was last read successfully ('' for "no
+  // delegate"), null before any read. Until it matches the current delegate,
+  // "not eligible" means "not read", never "gone".
+  const [delegateMembershipReadFor, setDelegateMembershipReadFor] = useState<string | null>(null);
   const [loadingRecoveryLiveness, setLoadingRecoveryLiveness] = useState(false);
   const [isSubmittingRecoveryVote, setIsSubmittingRecoveryVote] = useState(false);
   const [isSubmittingAutoRelease, setIsSubmittingAutoRelease] = useState(false);
@@ -872,6 +884,7 @@ export default function CircleDetails() {
     if (!membersTableId || !userAddress) {
       setViewerCanAutoReleaseFallback(false);
       setDelegateCanAutoReleaseFallback(false);
+      setDelegateMembershipReadFor(null);
       return;
     }
 
@@ -921,6 +934,7 @@ export default function CircleDetails() {
 
       setViewerCanAutoReleaseFallback(viewerEligible);
       setDelegateCanAutoReleaseFallback(delegateEligible);
+      setDelegateMembershipReadFor(normalizeAddress(configuredDelegate) ?? '');
     } catch (error) {
       // Do NOT clobber to false. These flags gate the recovery
       // auto-release control; setting them false on a failed read hides
@@ -1232,6 +1246,11 @@ export default function CircleDetails() {
     viewerIsEligibleActiveMember: viewerCanAutoReleaseFallback,
     delegateIsEligibleActiveMember: delegateCanAutoReleaseFallback,
   });
+  const awayDelegate = awayDelegateState(
+    autoReleaseUi.delegateStatus,
+    delegateMembershipReadFor !== null
+      && delegateMembershipReadFor === (normalizeAddress(recoveryStatus?.nextInCommand) ?? ''),
+  );
   const recoveryStablecoinMeta = resolveStablecoinMetadata(recoveryStablecoinType);
   const canTriggerAutoRelease = autoReleaseUi.viewerCanTrigger;
   const recoveryExecutionStarted = Boolean(recoveryExecution?.startedAt);
@@ -1380,18 +1399,18 @@ export default function CircleDetails() {
     if (recoveryInFlightRef.current.autoRelease) return;
 
     setRecoveryConfirmation({
-      title: 'Trigger the admin-liveness fallback now?',
-      message: 'This stops the circle and returns tracked funds to their recorded owners.',
-      confirmText: 'Trigger auto-release',
+      title: 'Stop the circle now?',
+      message: 'This stops the circle and gives every member their recorded security deposit back.',
+      confirmText: 'Stop the circle',
       confirmButtonVariant: 'warning',
       onConfirm: async () => {
         if (recoveryInFlightRef.current.autoRelease) return;
         recoveryInFlightRef.current.autoRelease = true;
         setIsSubmittingAutoRelease(true);
-        const toastId = 'trigger-auto-release';
+        const toastId = 'stop-circle-organizer-away';
 
         try {
-          toast.loading('Triggering auto-release recovery...', { id: toastId });
+          toast.loading('Stopping the circle…', { id: toastId });
           const zkLoginClient = ZkLoginClient.getInstance();
           await zkLoginClient.triggerAutoRelease(account, {
             circleId: circle.id,
@@ -1400,7 +1419,7 @@ export default function CircleDetails() {
             network: getCurrentNetwork(),
           });
 
-          toast.success('Auto-release recovery submitted.', { id: toastId });
+          toast.success('The circle is stopped.', { id: toastId });
           await Promise.all([
             fetchCircleDetails(),
             fetchRecoveryStatus(),
@@ -1413,7 +1432,7 @@ export default function CircleDetails() {
             router.push('/');
             return;
           }
-          toast.error(error instanceof Error ? error.message : 'Failed to trigger auto-release', { id: toastId });
+          toast.error(error instanceof Error ? error.message : 'Couldn’t stop the circle', { id: toastId });
         } finally {
           recoveryInFlightRef.current.autoRelease = false;
           setIsSubmittingAutoRelease(false);
@@ -1778,7 +1797,7 @@ export default function CircleDetails() {
                             : recoveryProposal
                               ? `Member vote ${recoveryProposalUi?.titleLabel || 'in progress'}`
                               : recoveryStatus?.autoReleaseEnabled
-                                ? 'Admin liveness fallback'
+                                ? ORGANIZER_AWAY_EYEBROW
                                 : 'Recovery status'}
                       </h2>
                       <p className="mt-3 text-sm leading-7 text-[#5f6674]">
@@ -1792,7 +1811,11 @@ export default function CircleDetails() {
                                 ? 'This emergency stop proposal closed without majority approval. The vote path is no longer active.'
                                 : recoveryProposal
                                   ? 'An emergency stop proposal is active for this circle. Eligible members can cast one vote to approve or reject the stop-and-refund action.'
-                                  : 'This circle has a heartbeat-based fallback. If the admin disappears long enough, the designated delegate gets the first 24 hours to trigger the stop-and-refund path before eligible active members inherit fallback rights.'}
+                                  : !recoveryStatus
+                                    ? AWAY_SETTINGS_LOADING
+                                    : !recoveryStatus.autoReleaseEnabled
+                                      ? NO_AWAY_PERIOD_INTRO
+                                      : organizerAwayIntro(recoveryStatus.autoReleaseDelayMs, awayDelegate)}
                       </p>
                     </div>
 
@@ -1827,7 +1850,7 @@ export default function CircleDetails() {
                           : recoveryExecution?.startedAt
                             ? `Execution started: ${formatDate(recoveryExecution.startedAt, true)}`
                             : recoveryStatus?.autoReleaseEnabled
-                              ? `Heartbeat expiry: ${recoveryStatus.autoReleaseTriggerTime ? formatDate(recoveryStatus.autoReleaseTriggerTime, true) : 'Not configured'}`
+                              ? `Away period runs out: ${recoveryStatus.autoReleaseTriggerTime ? formatDate(recoveryStatus.autoReleaseTriggerTime, true) : 'Not set up'}`
                               : 'No emergency recovery proposal is active right now.'}
                       </p>
                       <p className="mt-1 text-sm leading-6 text-[#5f6674]">
@@ -1841,8 +1864,8 @@ export default function CircleDetails() {
                                 ? 'Refund execution is still in progress.'
                                 : recoveryStatus?.autoReleaseEnabled
                                   ? autoReleaseUi.ready
-                                    ? 'The heartbeat window has expired and the fallback path is open.'
-                                    : `${formatRelativeDuration(autoReleaseUi.remainingMs)} until the fallback opens.`
+                                    ? 'The away period has run out, so the circle can be stopped.'
+                                    : `${formatRelativeDuration(autoReleaseUi.remainingMs)} left in the away period.`
                                   : 'Refresh this card to pull the latest onchain recovery events.'}
                       </p>
                     </div>
@@ -2009,14 +2032,14 @@ export default function CircleDetails() {
                   <div className={`${detailCardClass} mt-6 p-5`}>
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div>
-                        <p className={detailLabelClass}>Admin liveness fallback</p>
+                        <p className={detailLabelClass}>{ORGANIZER_AWAY_EYEBROW}</p>
                         <h3 className="mt-2 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
-                          {recoveryStatus?.autoReleaseEnabled ? 'Delegate and member fallback' : 'Fallback not configured'}
+                          {recoveryStatus?.autoReleaseEnabled ? 'Delegate first, then members' : 'No delegate for this circle'}
                         </h3>
                         <p className="mt-2 text-sm leading-6 text-[#5f6674]">
                           {recoveryStatus?.autoReleaseEnabled
-                            ? 'Heartbeat expiry opens a delegate-exclusive recovery window first. If the delegate is invalid at expiry or does not act within 24 hours, eligible active non-admin members become the fallback.'
-                            : 'This circle was created without the admin-liveness fallback, so the vote path is the only recovery path available here.'}
+                            ? 'When the away period runs out, the delegate gets the first 24 hours to stop the circle. If the delegate is no longer a member by then, or doesn’t act within 24 hours, any other member can.'
+                            : 'This circle was set up without a delegate, so stopping it needs the organizer to call a stop vote and a majority of members to vote yes.'}
                         </p>
                       </div>
                       {canTriggerAutoRelease && (
@@ -2027,90 +2050,98 @@ export default function CircleDetails() {
                           className="inline-flex items-center gap-2 rounded-2xl bg-[#d28a2d] px-4 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#b97721] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <AlertTriangle className="h-4 w-4" />
-                          {isSubmittingAutoRelease ? 'Triggering...' : 'Trigger Auto-Release'}
+                          {isSubmittingAutoRelease ? 'Stopping…' : 'Stop the circle'}
                         </button>
                       )}
                     </div>
 
                     <div className="mt-5 grid gap-3 sm:grid-cols-2">
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
-                        <p className={detailLabelClass}>Last admin heartbeat</p>
+                        <p className={detailLabelClass}>Organizer last active</p>
                         <p className="mt-2 text-sm font-semibold text-[#171923]">
                           {recoveryStatus?.autoReleaseEnabled
                             ? formatDate(recoveryStatus.lastAdminHeartbeatAt, true)
-                            : 'Not configured'}
+                            : 'Not set up'}
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
                           {recoveryStatus?.autoReleaseEnabled
                             ? autoReleaseUi.ready
-                              ? 'The liveness window has expired.'
-                              : `${formatRelativeDuration(autoReleaseUi.remainingMs)} until expiry`
-                            : 'No heartbeat window exists for this circle.'}
+                              ? 'The away period has run out.'
+                              : `${formatRelativeDuration(autoReleaseUi.remainingMs)} left in the away period`
+                            : 'This circle has no away period.'}
                         </p>
                       </div>
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
-                        <p className={detailLabelClass}>Member fallback unlocks</p>
+                        <p className={detailLabelClass}>Members can act from</p>
                         <p className="mt-2 text-sm font-semibold text-[#171923]">
-                          {autoReleaseUi.memberFallbackUnlockTime
-                            ? formatDate(autoReleaseUi.memberFallbackUnlockTime, true)
-                            : 'Not configured'}
+                          {recoveryStatus?.autoReleaseEnabled && awayDelegate === 'unknown'
+                            ? 'Checking…'
+                            : autoReleaseUi.memberFallbackUnlockTime
+                              ? formatDate(autoReleaseUi.memberFallbackUnlockTime, true)
+                              : 'Not set up'}
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
                           {recoveryStatus?.autoReleaseEnabled
-                            ? autoReleaseUi.memberFallbackReady
-                              ? 'Eligible active members can use the fallback now.'
-                              : autoReleaseUi.delegateStatus === 'valid'
-                                ? 'Members inherit trigger rights only after the 24-hour delegate window ends.'
-                                : 'If the delegate is invalid at expiry, member fallback opens immediately.'
-                            : 'No fallback trigger timestamp exists.'}
+                            ? awayDelegate === 'unknown'
+                              ? 'Checking whether the delegate is still a member.'
+                              : autoReleaseUi.memberFallbackReady
+                                ? 'Members can stop the circle now.'
+                                : awayDelegate === 'valid'
+                                  ? 'Members can act only after the delegate’s 24 hours.'
+                                  : 'With no delegate, members can act as soon as the away period runs out.'
+                            : 'This circle has no away period.'}
                         </p>
                       </div>
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
-                        <p className={detailLabelClass}>Next in command</p>
+                        <p className={detailLabelClass}>Delegate</p>
                         <p className="mt-2 break-all font-mono text-sm font-semibold text-[#171923]">
-                          {autoReleaseUi.configuredDelegate ? autoReleaseUi.configuredDelegate : 'Not configured'}
+                          {autoReleaseUi.configuredDelegate ? autoReleaseUi.configuredDelegate : 'None set'}
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
-                          {autoReleaseUi.delegateStatus === 'valid'
-                            ? 'This wallet is currently active and gets the first 24 hours of trigger authority after heartbeat expiry.'
-                            : autoReleaseUi.delegateStatus === 'invalid'
-                              ? 'A delegate is configured, but that wallet is no longer an eligible active member.'
-                              : 'Auto-release now requires a valid delegate wallet to be configured.'}
+                          {awayDelegate === 'valid'
+                            ? 'Gets the first 24 hours to act once the away period runs out.'
+                            : awayDelegate === 'unknown'
+                              ? 'Checking whether they’re still a member.'
+                              : awayDelegate === 'invalid'
+                                ? 'This person is no longer a member of the circle.'
+                                : 'This circle needs a delegate, and none is set.'}
                         </p>
                       </div>
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
                         <p className={detailLabelClass}>Your role</p>
                         <p className="mt-2 text-sm font-semibold text-[#171923]">
                           {autoReleaseUi.viewerRole === 'admin'
-                            ? 'Admin'
+                            ? 'Organizer'
                             : autoReleaseUi.viewerRole === 'delegate'
-                              ? 'Designated delegate'
+                              ? 'Delegate'
                               : autoReleaseUi.viewerRole === 'member_fallback'
-                                ? 'Active-member fallback'
+                                ? 'Member'
                                 : autoReleaseUi.viewerRole === 'member_waiting_delegate'
-                                  ? 'Active member, delegate ahead'
-                                  : 'Not eligible'}
+                                  ? 'Member, after the delegate'
+                                  : 'Can’t use this'}
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
                           {autoReleaseUi.viewerRole === 'admin'
-                            ? 'Admins refresh the heartbeat through signed circle actions, but admins cannot trigger auto-release themselves.'
+                            ? recoveryStatus?.autoReleaseEnabled
+                              ? 'Your organizer steps here start the away period again. You can’t use this stop yourself.'
+                              : 'This circle has no away period, so there’s nothing to keep up here.'
                             : autoReleaseUi.viewerRole === 'delegate'
                               ? autoReleaseUi.ready
                                 ? autoReleaseUi.memberFallbackReady
-                                  ? 'The delegate-exclusive window has ended, but you can still trigger recovery as an eligible active member.'
-                                  : 'You are in the delegate-exclusive recovery window right now.'
-                                : 'You become the first authorized fallback caller once the heartbeat expires.'
+                                  ? 'Your 24 hours are over, but you can still stop the circle as a member.'
+                                  : 'Your 24 hours have started. Only you can stop the circle right now.'
+                                : 'You go first, for 24 hours, once the away period runs out.'
                               : autoReleaseUi.viewerRole === 'member_fallback'
                                 ? autoReleaseUi.ready
                                   ? autoReleaseUi.delegateStatus === 'valid'
-                                    ? 'The 24-hour delegate window has ended, so you can now trigger recovery as an eligible active member.'
-                                    : 'No valid delegate exists, so you can trigger recovery now as an active non-admin member.'
+                                    ? 'The delegate’s 24 hours are over, so you can stop the circle now.'
+                                    : 'There’s no delegate, so you can stop the circle now.'
                                   : autoReleaseUi.delegateStatus === 'valid'
-                                    ? 'You can trigger recovery if the delegate does not respond within 24 hours after heartbeat expiry.'
-                                    : 'If no valid delegate exists when the heartbeat expires, you will be eligible to trigger recovery.'
+                                    ? 'If the delegate doesn’t act within 24 hours after the away period runs out, you can stop the circle.'
+                                    : 'With no delegate, you can stop the circle as soon as the away period runs out.'
                                 : autoReleaseUi.viewerRole === 'member_waiting_delegate'
-                                  ? 'A valid delegate exists, so active members stay blocked until the 24-hour delegate window ends unless that delegate becomes invalid first.'
-                                  : 'Only eligible active members can use this fallback path.'}
+                                  ? 'The delegate goes first, for 24 hours. Members can act after that, or sooner if the delegate leaves the circle.'
+                                  : 'Only members of the circle can use this.'}
                         </p>
                       </div>
                     </div>
@@ -2123,19 +2154,19 @@ export default function CircleDetails() {
                           : 'border-[#e9e1d6] bg-white text-[#5f6674]'
                     }`}>
                       {recoveryStatus?.rawState === 2 || recoveryStatus?.rawState === 3 ? (
-                        'The circle is already in the recovery lifecycle, so the heartbeat fallback is no longer the active control path.'
+                        'This circle has already been stopped.'
                       ) : !recoveryStatus?.autoReleaseEnabled ? (
-                        'No auto-release fallback is configured for this circle.'
+                        'This circle has no delegate and no away period.'
                       ) : canTriggerAutoRelease ? (
-                        'You satisfy the current onchain authorization rules and can trigger the stop-and-refund recovery path now.'
+                        'You can stop the circle now and give everyone their security deposit back.'
                       ) : autoReleaseUi.viewerRole === 'admin' ? (
-                        'Admins cannot use the fallback trigger. If recovery is needed now and the vote has passed, use the admin execution path instead.'
+                        'As the organizer, you can’t use this stop. If the members’ vote to stop the circle has passed, stop it from the vote instead.'
                       ) : autoReleaseUi.viewerRole === 'member_waiting_delegate' ? (
-                        'The heartbeat may expire, but the designated delegate keeps exclusive authority for the first 24 hours while they remain valid.'
+                        'When the away period runs out, the delegate goes first for 24 hours, as long as they’re still a member.'
                       ) : autoReleaseUi.ready ? (
-                        'The fallback window is open, but your wallet is not eligible to trigger it.'
+                        'The away period has run out, but this account can’t stop the circle.'
                       ) : (
-                        'The heartbeat window is still active. This card will switch to a triggerable state automatically when the expiry time is reached for the correct caller.'
+                        'The away period is still running. A stop button shows here if it runs out and it’s your turn.'
                       )}
                     </div>
                   </div>
@@ -2178,7 +2209,7 @@ export default function CircleDetails() {
                             <div className={`${detailCardClass} p-5`}>
                               <p className={detailLabelClass}>Path</p>
                               <p className="mt-3 text-sm font-semibold text-[#171923]">
-                                {recoveryExecution.usedAutoRelease ? 'Auto-release fallback' : 'Member-vote execution'}
+                                {recoveryExecution.usedAutoRelease ? STOP_PATH_LABEL.organizerAway : STOP_PATH_LABEL.memberVote}
                               </p>
                               <p className="mt-1 text-sm text-[#5f6674]">
                                 {recoveryExecutionCompleted ? 'Execution finalized onchain' : 'Awaiting completion signal'}

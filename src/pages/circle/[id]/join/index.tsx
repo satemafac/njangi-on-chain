@@ -41,6 +41,7 @@ import {
 } from '@/lib/invite-preview';
 import { getCurrentNetwork } from '@/services/network-config';
 import { circleCoinFromConfig, formatUsdcFromCents, type CircleCoin } from '@/lib/circle-coin-display';
+import { JOIN_CLOSED_COPY, joinPaysInCoin } from '@/lib/join-page-labels';
 import { CIRCLE_READ_RETRY_WAITS_MS, isRetryableCircleReadFailure } from '@/lib/circle-read-retry';
 
 // Define Circle type
@@ -491,7 +492,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
         // Show toast and redirect IF user is authenticated AND is admin/member
         if (isUserAdmin) {
           console.log('Join - User is the admin of this circle');
-          toast('You are the admin of this circle.');
+          toast('You’re the organizer of this circle.');
           router.push(`/circle/${id}`); // Redirect admin
           return; // Exit early
         } else if (isUserMember) {
@@ -619,7 +620,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
     }
 
     if (circle?.isActive && !circle.paused) {
-      toast.error('This circle is currently active. New members can only join when the circle is paused between cycles or inactive.');
+      toast.error(JOIN_CLOSED_COPY.toast);
       return;
     }
 
@@ -774,12 +775,6 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
       minimumFractionDigits: currencyType === 'USD' ? 2 : 0, 
       maximumFractionDigits: currencyType === 'USD' ? 2 : 0 
     })}`;
-  };
-
-  const formatAddress = (address: string) => {
-    if (!address) return 'Unknown';
-    if (address.length <= 14) return address;
-    return `${address.slice(0, 6)}...${address.slice(-4)}`;
   };
 
   // The amount in the circle's currency, and below it in the coin members
@@ -1091,9 +1086,11 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                       <span className={badgeClass}>
                         {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
                       </span>
-                      <span className={badgeClass}>
-                        {circle.currencyType || 'USD'} settlement
-                      </span>
+                      {joinPaysInCoin(circle.coin) && (
+                        <span className={badgeClass}>
+                          {t('join.paysIn', { coin: joinPaysInCoin(circle.coin) as string })}
+                        </span>
+                      )}
                       <span className={badgeClass}>
                         {joinRequestsOpen ? t('join.requestsOpen') : t('join.requestsPaused')}
                       </span>
@@ -1133,20 +1130,12 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                           />
                         </dd>
                       </div>
-                      <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
+                      <div className="flex items-start justify-between gap-4">
                         <dt className="text-sm font-medium text-[#667085]">
                           Contribution cadence
                         </dt>
                         <dd className="text-right text-sm font-semibold text-[#171923]">
                           {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
-                        </dd>
-                      </div>
-                      <div className="flex items-start justify-between gap-4">
-                        <dt className="text-sm font-medium text-[#667085]">
-                          {t('join.circleAdmin')}
-                        </dt>
-                        <dd className="text-sm font-semibold text-[#171923]">
-                          {formatAddress(circle.admin)}
                         </dd>
                       </div>
                     </dl>
@@ -1233,7 +1222,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                             Send your request
                           </p>
                           <p className="mt-3 text-sm leading-6 text-[#667085]">
-                            Your request is sent to the admin for review. No contribution
+                            Your request goes to the organizer to review. No contribution
                             is taken at this stage.
                           </p>
                         </div>
@@ -1311,17 +1300,15 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                           <div>
                             <span className={eyebrowClass}>Request status</span>
                             <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                              Joining is temporarily closed
+                              {JOIN_CLOSED_COPY.title}
                             </h3>
                             <p className="mt-4 text-sm leading-7 text-[#667085]">
-                              New members can only join when the current cycle is paused
-                              between rounds or when the circle is inactive.
+                              {JOIN_CLOSED_COPY.body}
                             </p>
                           </div>
                         </div>
                         <div className="mt-6 rounded-[20px] border border-[#e8dfd2] bg-white px-4 py-4 text-sm leading-7 text-[#455468]">
-                          Join requests reopen automatically once the active cycle is
-                          paused or the circle becomes inactive.
+                          {JOIN_CLOSED_COPY.reopen}
                         </div>
                       </section>
                     ) : !isAuthenticated ? (
@@ -1357,7 +1344,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                               Request sent
                             </h3>
                             <p className="mt-4 text-sm leading-7 text-[#667085]">
-                              Your request is already with the circle admin. You&apos;ll
+                              Your request is already with the organizer. You&apos;ll
                               be able to join once it has been approved.
                             </p>
                           </div>
@@ -1401,7 +1388,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                           Send your request
                         </h3>
                         <p className="mt-4 text-sm leading-7 text-[#667085]">
-                          The admin will review your request before you can access the
+                          The organizer will review your request before you can access the
                           circle and begin contributing.
                         </p>
                         <div className="mt-6 rounded-[20px] border border-[#e8dfd2] bg-white px-4 py-4 text-sm leading-7 text-[#455468]">
@@ -1443,7 +1430,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                   Circle not found
                 </h1>
                 <p className="mx-auto mt-4 max-w-xl text-base leading-8 text-[#5f6b7f]">
-                  The network says this circle no longer exists. Ask the admin for
+                  The network says this circle no longer exists. Ask the organizer for
                   a new invitation link.
                 </p>
                 <div className="mt-8 flex justify-center">

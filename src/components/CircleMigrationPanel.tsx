@@ -115,10 +115,10 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
             <div>
               <p className="font-medium">Assign the payout order first</p>
               <p className="mt-1">
-                Everyone is in — now give each member a place in the rotation
-                using Edit Rotation Order above. History points at those
-                positions, so it can only be recorded once the order is set.
-                Security deposits are not required for this step.
+                Everyone is in. Now give each member their turn with the Edit
+                Rotation Order button above. Circle history says whose turn
+                comes next, so the payout order has to be set first. Nobody has
+                to pay a security deposit for this step.
               </p>
             </div>
           )}
