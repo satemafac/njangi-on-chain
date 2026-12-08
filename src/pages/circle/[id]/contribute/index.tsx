@@ -97,11 +97,11 @@ const formatUSD = (amount: number): string => {
 
 type PaymentCurrency = 'USDC' | 'SUI';
 
-// "0.10 USDC", not "$0.10 USDC": the coin's name carries the unit. Cents are
-// whole numbers, so two decimals are exact.
+// "0.10 USDC", not "$0.10 USDC": the coin's name carries the unit. Thousands
+// are grouped ("1,234.50 USDC") by the same formatter as the balance headline.
 const formatUsdCentsAsUsdc = (usdCents: number): string => {
   const cents = Number.isFinite(usdCents) ? usdCents : 0;
-  return `${(cents / 100).toFixed(2)} USDC`;
+  return formatCoinAmount(cents / 100, 'USDC') ?? '-';
 };
 
 // Format currency value based on currency type - MOVED TO MODULE SCOPE
