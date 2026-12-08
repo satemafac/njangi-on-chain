@@ -35,3 +35,22 @@ describe('W15: the balance headline is the circle coin, in that coin', () => {
     expect(PAGE).toMatch(/finally \{\s*setFetchingBalance\(false\);\s*setWalletBalancesRead\(true\);\s*\}/);
   });
 });
+
+describe('W15 item 2: the circle wallet section speaks plainly', () => {
+  it('heads the section with the money in this circle\'s wallet', () => {
+    expect(PAGE).toContain('Money in this circle&apos;s wallet');
+    expect(PAGE).toContain('What each member pays, and the money in this circle&apos;s wallet.');
+  });
+
+  it('drops the custody wording from this section and the wallet-loading notice', () => {
+    expect(PAGE).not.toContain('Custody Wallet Balances');
+    expect(PAGE).not.toContain('Custody Balances');
+    expect(PAGE).not.toContain('live custody balances');
+    expect(PAGE).not.toContain('Could not fetch custody wallet balances.');
+    expect(PAGE).not.toContain('custody wallet finishes loading');
+  });
+
+  it('a failed wallet read says it could not be read', () => {
+    expect(PAGE).toContain('Couldn&apos;t read this circle&apos;s wallet just now.');
+  });
+});

@@ -3439,7 +3439,7 @@ export default function ContributeToCircle() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">Circle Wallet</p>
             <h4 className="mt-2 font-semibold text-amber-950">Still loading this circle&apos;s wallet</h4>
             <p className="mt-2 text-sm leading-6 text-amber-900/80">
-              Payments stay disabled until the circle&apos;s custody wallet finishes loading. This usually clears in a
+              Payments stay disabled until the circle&apos;s wallet finishes loading. This usually clears in a
               moment; if it persists, refresh the status below.
             </p>
             <button
@@ -4395,7 +4395,7 @@ export default function ContributeToCircle() {
                     <p className={sectionEyebrowClass}>Circle Overview</p>
                     <h3 className={`${sectionTitleClass} mt-2`}>Circle Details</h3>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
-                      Contribution rules, current cycle progress, and live custody balances for this circle.
+                      What each member pays, and the money in this circle&apos;s wallet.
                     </p>
                   </div>
 
@@ -4447,8 +4447,8 @@ export default function ContributeToCircle() {
                     <div className={`${mutedPanelClass} md:col-span-2`}>
                       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <p className={sectionEyebrowClass}>Custody Balances</p>
-                          <h4 className="mt-2 text-lg font-semibold text-slate-950">Custody Wallet Balances</h4>
+                          <p className={sectionEyebrowClass}>Circle Wallet</p>
+                          <h4 className="mt-2 text-lg font-semibold text-slate-950">Money in this circle&apos;s wallet</h4>
                         </div>
                         <button
                           onClick={refreshData}
@@ -4537,7 +4537,7 @@ export default function ContributeToCircle() {
                       </div>
 
                       {!fetchingSuiBalance && custodySuiBalance === null && !loadingStablecoinBalance && custodyStablecoinBalance === null && (
-                        <p className="py-4 text-center text-sm text-slate-500">Could not fetch custody wallet balances.</p>
+                        <p className="py-4 text-center text-sm text-slate-500">Couldn&apos;t read this circle&apos;s wallet just now.</p>
                       )}
                     </div>
                   </div>
