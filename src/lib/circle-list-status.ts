@@ -190,3 +190,55 @@ export function applyLifecycleReadings<T extends CircleLifecycleRecord>(
   });
   return changed ? next : circles;
 }
+
+/**
+ * Which listed circles the fresh read must read (NJA-4877): one not read yet,
+ * one whose read failed (null), and one listed with a lifecycle other than
+ * its last reading, because the list was replaced by an older saved copy or
+ * by a newer load the chain should confirm. A circle listed as last read
+ * needs no read, so a list that grows reads only its new circles. A reading
+ * field that was not on the object (null) is not compared.
+ */
+export function lifecycleIdsToRead(
+  listed: readonly CircleLifecycleRecord[],
+  lastReadings: ReadonlyMap<string, CircleLifecycleReading | null>,
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const circle of listed) {
+    if (seen.has(circle.id)) continue;
+    seen.add(circle.id);
+    const reading = lastReadings.get(circle.id);
+    if (
+      !reading ||
+      reading.isActive !== circle.isActive ||
+      (reading.isPausedAfterCycle !== null && reading.isPausedAfterCycle !== circle.isPausedAfterCycle) ||
+      (reading.currentCycle !== null && reading.currentCycle !== circle.currentCycle)
+    ) {
+      ids.push(circle.id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * The saved circles with the lifecycle of each fresh circle laid over them
+ * (NJA-4877): the dashboard writes what it read into the saved list, so a
+ * reload inside the list's lifetime paints the status as last read, not as
+ * saved. Only circles already saved change, and only their lifecycle fields.
+ * Returns the same array when nothing changed.
+ */
+export function withFreshLifecycles<T extends CircleLifecycleRecord>(
+  saved: T[],
+  fresh: readonly CircleLifecycleRecord[],
+): T[] {
+  const readings: Record<string, CircleLifecycleReading> = {};
+  for (const circle of fresh) {
+    readings[circle.id] = {
+      isActive: circle.isActive,
+      isPausedAfterCycle: circle.isPausedAfterCycle ?? null,
+      currentCycle: circle.currentCycle ?? null,
+    };
+  }
+  return applyLifecycleReadings(saved, readings);
+}

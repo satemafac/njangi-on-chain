@@ -2,24 +2,31 @@
 // from the chain after the list is on screen.
 //
 // The list may come from the saved copy (see circle-list-status.ts), so a
-// circle's Active/Inactive can be minutes old. This reads every listed
-// circle's object in one batched read, in an effect (never before the first
-// paint), and lays is_active / paused_after_cycle / current_cycle over the
-// list. Nothing changes when the reading matches. Circles whose read failed
-// are read once more a few seconds later (readLifecyclesWithOneRetry).
+// circle's Active/Inactive can be minutes old. This reads the listed circles'
+// objects in one batched read, in an effect (never before the first paint),
+// and lays is_active / paused_after_cycle / current_cycle over the list.
+// Nothing changes when the reading matches. Circles whose read failed are
+// read once more a few seconds later (readLifecyclesWithOneRetry).
 //
 // It returns where each listed circle's read stands ('loading', 'read' or
 // 'unknown'), so a circle whose read failed shows "Status unknown" instead of
-// the saved value. It reads again whenever the listed ids or their lifecycle
-// values change, so a list replaced by an older saved copy is corrected too;
-// after its own update it reads once more and finds nothing to change.
+// the saved value.
+//
+// It reads only the circles that need it (lifecycleIdsToRead, NJA-4877): one
+// not read yet, one whose read failed, and one listed with a lifecycle other
+// than its last reading, so a list replaced by an older saved copy is still
+// corrected. A list that grows while it loads reads its new circles, not
+// every circle again; after its own update it finds nothing to read. A
+// circle that leaves the list is forgotten and read afresh if it comes back.
 
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { getReadingSuiClient } from '@/lib/reading-sui-client';
 import {
   applyLifecycleReadings,
+  lifecycleIdsToRead,
   readLifecyclesWithOneRetry,
+  type CircleLifecycleReading,
   type CircleLifecycleRecord,
   type LiveLifecycleState,
 } from '@/lib/circle-list-status';
@@ -41,11 +48,49 @@ export function useLiveCircleLifecycle<T extends CircleLifecycleRecord>(
     byId: {},
   });
 
+  // The list as rendered, for the effect below (it runs on its keys).
+  const listed = useRef(circles);
   useEffect(() => {
-    const ids = idsKey ? idsKey.split(',') : [];
+    listed.current = circles;
+  });
+  // Each listed circle's last reading on this network; null when it failed.
+  const lastReadings = useRef<{ network: NetworkType; byId: Map<string, CircleLifecycleReading | null> }>({
+    network,
+    byId: new Map(),
+  });
+
+  useEffect(() => {
+    if (lastReadings.current.network !== network) {
+      lastReadings.current = { network, byId: new Map() };
+    }
+    const known = lastReadings.current.byId;
+    const listedIds = new Set(idsKey ? idsKey.split(',') : []);
+    let forgot = false;
+    for (const id of Array.from(known.keys())) {
+      if (!listedIds.has(id)) {
+        known.delete(id);
+        forgot = true;
+      }
+    }
+    if (forgot) {
+      setOutcomes((current) => {
+        if (current.network !== network) return current;
+        const byId: Record<string, ReadOutcome> = {};
+        for (const [id, outcome] of Object.entries(current.byId)) {
+          if (listedIds.has(id)) byId[id] = outcome;
+        }
+        return { network, byId };
+      });
+    }
+    const ids = lifecycleIdsToRead(
+      listed.current.filter((circle) => listedIds.has(circle.id)),
+      known,
+    );
     if (ids.length === 0) return;
-    // Cancels the read and its retry on unmount and whenever the list changes.
+    // Cancels the read and its retry on unmount and whenever the list
+    // changes; a circle whose answer did not land is read with the next list.
     return readLifecyclesWithOneRetry(ids, getReadingSuiClient(network), (readIds, readings) => {
+      for (const id of readIds) known.set(id, readings[id] ?? null);
       setCircles((current) => applyLifecycleReadings(current, readings));
       setOutcomes((current) => {
         const base = current.network === network ? current.byId : {};

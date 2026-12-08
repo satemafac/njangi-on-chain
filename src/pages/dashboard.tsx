@@ -57,6 +57,7 @@ import type { CircleCoinTerms } from '@/lib/circle-coin-terms';
 import { nextPayoutView } from '@/lib/next-payout';
 import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
 import { useCurrentRounds } from '@/hooks/useCurrentRounds';
+import { useIdKeyedReadings } from '@/hooks/useIdKeyedReadings';
 import {
   circleAmountView,
   readCircleCoinTerms,
@@ -104,7 +105,7 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { isNetworkSwitchEnabled } from '@/config/feature-flags';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLiveCircleLifecycle } from '@/hooks/useLiveCircleLifecycle';
-import { listedCircleStatus, type ListedCircleStatusTone } from '@/lib/circle-list-status';
+import { listedCircleStatus, withFreshLifecycles, type ListedCircleStatusTone } from '@/lib/circle-list-status';
 import {
   getCurrentNetwork,
   getCurrentNetworkConfig, 
@@ -1265,6 +1266,23 @@ const setCacheItem = (key: string, data: any) => {
   }
 };
 
+// Rewrites a saved entry's data and keeps its time and version: for a
+// correction to part of what was saved, which must not make the rest of the
+// entry look newer than it is (NJA-4877).
+const updateCachedData = <T,>(key: string, update: (data: T) => T): void => {
+  try {
+    const cached = localStorage.getItem(key);
+    if (!cached) return;
+    const cacheItem: CachedData<T> = JSON.parse(cached);
+    if (cacheItem.version !== CACHE_CONFIG.VERSION) return;
+    const data = update(cacheItem.data);
+    if (data === cacheItem.data) return;
+    localStorage.setItem(key, JSON.stringify({ ...cacheItem, data }));
+  } catch (error) {
+    console.warn('Failed to update cached data:', error);
+  }
+};
+
 const getCacheItem = (key: string, ttl: number = CACHE_CONFIG.CIRCLES_TTL): any | null => {
   try {
     const cached = localStorage.getItem(key);
@@ -1863,6 +1881,18 @@ export default function Dashboard() {
   // paint, so the card, row, sheet and jump list say what the chain says.
   // A circle whose read failed is 'unknown' here and shows "Status unknown".
   const liveLifecycle = useLiveCircleLifecycle(circles, setCircles, network);
+  // NJA-4877: what the fresh read found goes into the saved list too, so a
+  // reload inside the list's lifetime paints the status as last read, not
+  // as saved. Only circles already saved change, only their lifecycle
+  // fields, and the entry keeps its time: the rest of it is as old as it was.
+  useEffect(() => {
+    if (!userAddress) return;
+    const freshlyRead = circles.filter((circle) => liveLifecycle[circle.id] === 'read');
+    if (freshlyRead.length === 0) return;
+    updateCachedData<Circle[]>(getCacheKey(userAddress, 'circles'), (saved) =>
+      Array.isArray(saved) ? withFreshLifecycles(saved, freshlyRead) : saved,
+    );
+  }, [circles, liveLifecycle, userAddress]);
   const [isMobileWalletDetailsOpen, setIsMobileWalletDetailsOpen] = useState(false);
   const [isMobileWalletHoldingsOpen, setIsMobileWalletHoldingsOpen] = useState(false);
   const circleCardRefs = useRef(new Map<string, HTMLElement>());
@@ -5802,8 +5832,13 @@ export default function Dashboard() {
 
   const adminCircles = circles.filter((circle) => circle.isAdmin);
   const memberCircles = circles.filter((circle) => !circle.isAdmin);
-  const activeCirclesCount = circles.filter((circle) => circle.isActive).length;
-  const inactiveCirclesCount = Math.max(0, circles.length - activeCirclesCount);
+  // A circle whose fresh status read failed shows "Status unknown": the
+  // Active/Inactive counts leave it out instead of counting it by its saved
+  // value (NJA-4877).
+  const circlesWithKnownStatus = circles.filter((circle) => liveLifecycle[circle.id] !== 'unknown');
+  const statusUnknownCount = circles.length - circlesWithKnownStatus.length;
+  const activeCirclesCount = circlesWithKnownStatus.filter((circle) => circle.isActive).length;
+  const inactiveCirclesCount = circlesWithKnownStatus.length - activeCirclesCount;
   // Empty because the load failed, not because the user has no circles. The
   // counts and "create your first circle" copy would be false, so they hide.
   const circlesUnknown = !loading && circles.length === 0 && networkError.type !== null;
@@ -5898,39 +5933,16 @@ export default function Dashboard() {
   // Pending join requests for the circles this user organizes, read with the
   // manage page's reader (pending-join-requests.ts). A queue that could not be
   // read stays a failed reading and shows no prompt, never "0 requests";
-  // circles the user only belongs to are never read.
-  const [joinRequestReadings, setJoinRequestReadings] = useState<Record<string, PendingJoinRequestsReading>>({});
-  const organizerCircleIdsKey = Array.from(
-    new Set(circles.filter((circle) => circle.isAdmin).map((circle) => circle.id)),
-  )
-    .sort()
-    .join(',');
-
-  useEffect(() => {
-    const circleIds = organizerCircleIdsKey ? organizerCircleIdsKey.split(',') : [];
-    if (circleIds.length === 0) {
-      setJoinRequestReadings((current) => (Object.keys(current).length === 0 ? current : {}));
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const entries = await Promise.all(
-        circleIds.map(async (circleId) => ({
-          circleId,
-          reading: await readPendingJoinRequests(circleId),
-        })),
-      );
-      if (cancelled) return;
-      const next: Record<string, PendingJoinRequestsReading> = {};
-      for (const { circleId, reading } of entries) {
-        next[circleId] = reading;
-      }
-      setJoinRequestReadings(next);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [organizerCircleIdsKey]);
+  // circles the user only belongs to are never read. NJA-4877: each circle is
+  // read once, not every circle again each time the list grows while it
+  // loads; a queue that failed is read again with the next list
+  // (useIdKeyedReadings).
+  const organizerCircleIds = circles.filter((circle) => circle.isAdmin).map((circle) => circle.id);
+  const joinRequestReadings = useIdKeyedReadings<PendingJoinRequestsReading>(
+    organizerCircleIds,
+    (circleId) => readPendingJoinRequests(circleId),
+    { isFailed: (reading) => !reading.ok, resetKey: `${userAddress ?? ''}|${network}` },
+  );
 
   // Each circle's pinned coin and amounts (v11), read once per circle, so the
   // cards show its amounts in its own coin, as the circle page does
@@ -5969,41 +5981,18 @@ export default function Dashboard() {
   // shows no prompt. The amount and coin are the circle's pinned terms
   // (coinTermsById above), the ones the contribute page charges. Anything
   // that could not be read shows no prompt, never "unpaid" or a zero amount.
-  const [memberDepositReadings, setMemberDepositReadings] = useState<Record<string, MemberDepositReading>>({});
-  const memberDepositCircleIdsKey = Array.from(
-    new Set(circles.filter((circle) => !circle.isAdmin && !circle.isActive).map((circle) => circle.id)),
-  )
-    .sort()
-    .join(',');
-
-  useEffect(() => {
-    // A reading belongs to one member on one network: drop it before the
-    // next one is read rather than show it to anyone else.
-    setMemberDepositReadings((current) => (Object.keys(current).length === 0 ? current : {}));
-    const circleIds = memberDepositCircleIdsKey ? memberDepositCircleIdsKey.split(',') : [];
-    if (!userAddress || circleIds.length === 0) {
-      return;
-    }
-    const memberAddress = userAddress;
-    let cancelled = false;
-    (async () => {
-      const entries = await Promise.all(
-        circleIds.map(async (circleId) => ({
-          circleId,
-          reading: await readMemberDeposit(circleId, memberAddress),
-        })),
-      );
-      if (cancelled) return;
-      const next: Record<string, MemberDepositReading> = {};
-      for (const { circleId, reading } of entries) {
-        next[circleId] = reading;
-      }
-      setMemberDepositReadings(next);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [memberDepositCircleIdsKey, userAddress, network]);
+  // A reading belongs to one member on one network: the resetKey drops them
+  // all, before the next render, when either changes. NJA-4877: each circle
+  // is read once, not every circle again each time the list grows; one that
+  // could not be read is read again with the next list.
+  const memberDepositCircleIds = userAddress
+    ? circles.filter((circle) => !circle.isAdmin && !circle.isActive).map((circle) => circle.id)
+    : [];
+  const memberDepositReadings = useIdKeyedReadings<MemberDepositReading>(
+    memberDepositCircleIds,
+    (circleId) => readMemberDeposit(circleId, userAddress ?? ''),
+    { isFailed: (reading) => reading.status === 'unreadable', resetKey: `${userAddress ?? ''}|${network}` },
+  );
 
   // "Next payout" from chain state (next-payout.ts), never the circle's
   // next_payout_time, which the round model leaves weeks in the past. The
@@ -7019,7 +7008,9 @@ export default function Dashboard() {
                             circleListStatus,
                             circles.length === 0
                               ? 'Your circle activity will appear once you join or create one.'
-                              : `${inactiveCirclesCount} inactive circle${inactiveCirclesCount === 1 ? '' : 's'}`,
+                              : `${inactiveCirclesCount} inactive circle${inactiveCirclesCount === 1 ? '' : 's'}${
+                                  statusUnknownCount > 0 ? `, ${statusUnknownCount} with status unknown` : ''
+                                }`,
                           )}
                         </p>
                       </button>
