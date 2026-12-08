@@ -20,3 +20,26 @@ import type { CircleCoin } from '@/lib/circle-coin-display';
 export function joinPaysInCoin(coin: CircleCoin | null | undefined): CircleCoin | null {
   return coin === 'USDC' || coin === 'SUI' ? coin : null;
 }
+
+/**
+ * What the join page says while it is closed to new members, and why.
+ *
+ * The contract lets the organizer approve a member only when
+ * `!circle.is_active || circle.paused_after_cycle`
+ * (njangi_circles.move, admin_approve_member and admin_approve_members): before
+ * the circle starts, or once every member has had their payout in the current
+ * turn around the circle (the last collect sets `paused_after_cycle`) and
+ * until the organizer starts the payouts again. The page closes requests in
+ * exactly that state (`isActive && !paused`), so the copy says that, without
+ * "cycle".
+ */
+export const JOIN_CLOSED_COPY = {
+  title: 'Joining is temporarily closed',
+  body:
+    'This circle is partway through its payouts. New members can join before a circle ' +
+    'starts, or after everyone in it has had their payout and before the payouts start again.',
+  reopen: 'Requests open again on their own once everyone in this circle has had their payout.',
+  toast:
+    'This circle is partway through its payouts. You can ask to join once everyone in it ' +
+    'has had their payout.',
+} as const;

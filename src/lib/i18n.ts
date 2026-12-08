@@ -355,7 +355,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // Join / discovery
     'join.eyebrow': 'Join circle',
     'join.reviewTerms':
-      'Review the contribution terms, send a join request, and wait for approval from the circle admin before you participate.',
+      'Review the contribution terms, send a join request, and wait for approval from the organizer before you participate.',
     'join.members': '{current} of {max} members',
     'join.requestsOpen': 'Requests open',
     'join.requestsPaused': 'Requests paused',
@@ -898,7 +898,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // Adhésion / découverte
     'join.eyebrow': 'Rejoindre le cercle',
     'join.reviewTerms':
-      "Examinez les conditions de versement, envoyez une demande d'adhésion et attendez l'approbation de l'administrateur du cercle avant de participer.",
+      "Examinez les conditions de versement, envoyez une demande d'adhésion et attendez l'approbation de l'organisateur avant de participer.",
     'join.members': '{current} membres sur {max}',
     'join.requestsOpen': 'Demandes ouvertes',
     'join.requestsPaused': 'Demandes en pause',
