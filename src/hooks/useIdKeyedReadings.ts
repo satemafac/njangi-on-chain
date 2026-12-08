@@ -8,11 +8,13 @@
 // listed. `resetKey` names whose readings these are (a member, a network):
 // when it changes they are dropped before the next render shows them.
 // `refreshKey` reads every listed id again, the old readings showing until
-// the new ones land. `read` should not throw; if it does, the id is read
-// again with the next list.
+// the new ones land. An id whose read fails (a failed reading, or a read
+// that throws) is read once more ID_READ_RETRY_AFTER_MS later (runIdReads),
+// since after a load the list may never change again; past that, with the
+// next list.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createIdKeyedReads, type IdKeyedReads } from '@/lib/id-keyed-reads';
+import { createIdKeyedReads, runIdReads, type IdKeyedReads } from '@/lib/id-keyed-reads';
 
 export function useIdKeyedReadings<T>(
   ids: readonly string[],
@@ -35,17 +37,25 @@ export function useIdKeyedReadings<T>(
     byId: {},
   });
 
-  // The latest read function, so a caller's inline closure needs no memo.
+  // The latest read and isFailed, so a caller's inline closures need no memo.
   const readRef = useRef(read);
+  const isFailedRef = useRef(isFailed);
   useEffect(() => {
     readRef.current = read;
+    isFailedRef.current = isFailed;
   });
+
+  // Pending one-shot retries; cleared on unmount and on reset.
+  const retryTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
+    const timers = retryTimers.current;
     return () => {
       mounted.current = false;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
     };
   }, []);
 
@@ -54,32 +64,37 @@ export function useIdKeyedReadings<T>(
   useEffect(() => {
     const tracked = tracker.current;
     if (!tracked) return;
+    const timers = retryTimers.current;
     const previous = seen.current;
-    if (previous !== null && previous.resetKey !== resetKey) tracked.reset();
-    const refresh = previous !== null && previous.resetKey === resetKey && !Object.is(previous.refreshKey, refreshKey);
+    const reset = previous !== null && previous.resetKey !== resetKey;
+    if (reset) {
+      tracked.reset();
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+    }
+    const refresh = previous !== null && !reset && !Object.is(previous.refreshKey, refreshKey);
     seen.current = { resetKey, refreshKey };
 
     const listed = idsKey ? idsKey.split(',') : [];
     const { reads, dropped } = tracked.update(listed, { refresh });
-    if (dropped || (previous !== null && previous.resetKey !== resetKey)) {
+    if (dropped || reset) {
       setSnapshot({ resetKey, byId: tracked.readings() });
     }
     if (reads.length === 0) return;
-    void Promise.all(
-      reads.map(async (ticket) => {
-        try {
-          return { ticket, reading: await readRef.current(ticket.id), ok: true as const };
-        } catch {
-          return { ticket, ok: false as const };
-        }
-      }),
-    ).then((landed) => {
-      let kept = false;
-      for (const outcome of landed) {
-        if (outcome.ok) kept = tracked.land(outcome.ticket, outcome.reading) || kept;
-        else tracked.abandon(outcome.ticket);
-      }
-      if (kept && mounted.current) setSnapshot({ resetKey, byId: tracked.readings() });
+    void runIdReads(tracked, reads, {
+      read: (id) => readRef.current(id),
+      isFailed: (reading) => isFailedRef.current(reading),
+      onKept: () => {
+        if (mounted.current) setSnapshot({ resetKey, byId: tracked.readings() });
+      },
+      isCurrent: () => mounted.current && seen.current?.resetKey === resetKey,
+      later: (retry, ms) => {
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          retry();
+        }, ms);
+        timers.add(timer);
+      },
     });
   }, [idsKey, resetKey, refreshKey]);
 
