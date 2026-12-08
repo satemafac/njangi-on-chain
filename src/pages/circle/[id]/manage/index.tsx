@@ -6833,15 +6833,14 @@ export default function ManageCircle() {
                   />}
                 </div>
 
-                {/* Smart Goals Section */}
+                {/* Smart Goals Section: renders only for a circle with a goal */}
                 {circle && typeof id === 'string' && (
-                  <div className={sectionCardClass}>
-                    <MilestonesManageCard
-                      circleId={id}
-                      network={getCurrentNetwork() as NetworkType}
-                      isAdmin={Boolean(userAddress && circle.admin === userAddress)}
-                    />
-                  </div>
+                  <MilestonesManageCard
+                    className={sectionCardClass}
+                    circleId={id}
+                    network={getCurrentNetwork() as NetworkType}
+                    isAdmin={Boolean(userAddress && circle.admin === userAddress)}
+                  />
                 )}
 
                 {/* WhatsApp Integration Section */}
