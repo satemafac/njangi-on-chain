@@ -2386,6 +2386,13 @@ export default function Dashboard() {
     return { SUI: BigInt(suiBalance.totalBalance), USDC: BigInt(usdcBalance.totalBalance) };
   }, [userAddress]);
 
+  // When funds land, re-read the wallet. One identity per wallet, like
+  // pollFundingBalances: the sheet restarts its poll whenever either callback
+  // changes, and an inline arrow restarted it on every dashboard render.
+  const handleFundsArrived = useCallback(() => {
+    void fetchBalance();
+  }, [fetchBalance]);
+
   // Handle manual balance refresh
   const handleRefreshBalance = async () => {
     setIsRefreshingBalance(true);
@@ -3312,8 +3319,12 @@ export default function Dashboard() {
     if (!userAddress) return [];
 
     const currentHistoryNetwork: HistoryNetwork = network === 'mainnet' ? 'mainnet' : 'testnet';
-    // A new first page: an older page still loading belongs to the old list.
+    // A new first page: an older page still loading belongs to the old list,
+    // and so does an earlier first page still loading (another account or
+    // network). Only the latest load writes the list, its paging, the error
+    // and the loading state.
     historyLoad.current += 1;
+    const load = historyLoad.current;
 
     setIsLoadingHistory(true);
     setHistoryError(null);
@@ -3332,6 +3343,7 @@ export default function Dashboard() {
         currentHistoryNetwork,
         null,
       );
+      if (load !== historyLoad.current) return [];
 
       if (sentResponse.failed) {
         setTransactionHistory([]);
@@ -3352,11 +3364,12 @@ export default function Dashboard() {
       return processedTransactions;
     } catch (error) {
       console.error('Error fetching transaction history:', error);
+      if (load !== historyLoad.current) return [];
       setTransactionHistory([]);
       setHistoryError(HISTORY_LOAD_FAILED);
       return [];
     } finally {
-      setIsLoadingHistory(false);
+      if (load === historyLoad.current) setIsLoadingHistory(false);
     }
   }, [userAddress, network]);
 
@@ -9380,9 +9393,7 @@ export default function Dashboard() {
         onClose={() => setIsReceiveOpen(false)}
         walletAddress={userAddress || ''}
         pollBalance={pollFundingBalances}
-        onArrived={() => {
-          void fetchBalance();
-        }}
+        onArrived={handleFundsArrived}
       />
 
       <CashOutGuide

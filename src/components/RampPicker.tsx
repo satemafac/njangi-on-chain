@@ -202,12 +202,14 @@ export const RampPicker: React.FC<RampPickerProps> = ({
   const detecting = !overrideLoaded || (!countryProp && !override && !geoChecked);
 
   const regionSelect = (
-    <label className="flex items-center gap-2 text-xs text-gray-500">
-      <span className="font-medium">Region</span>
+    // min-w-0 / max-w-full: on a phone the longest region name would push the
+    // select past a narrow card; it shrinks to fit instead (NJA-4877).
+    <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-gray-500">
+      <span className="shrink-0 font-medium">Region</span>
       <select
         value={regionValue}
         onChange={(event) => handleRegionChange(event.target.value)}
-        className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
+        className="min-w-0 max-w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
         data-testid="ramp-picker-region"
       >
         {REGION_OPTIONS.map((option) => (
