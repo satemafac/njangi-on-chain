@@ -13,6 +13,7 @@
 
 import { getGraphqlUrlForNetwork, type NetworkType } from '@/services/network-config';
 import type { MoveLayout } from './move-json-rpc';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 const GRAPHQL_TIMEOUT_MS = 10_000;
 
@@ -54,9 +55,7 @@ export async function postSuiGraphql(
   try {
     let response: Response;
     try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      response = await fetchSuiGraphql(url, {
         body: JSON.stringify({ query, variables }),
         signal: controller.signal,
       });

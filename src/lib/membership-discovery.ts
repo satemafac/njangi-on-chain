@@ -30,6 +30,7 @@ import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { appPackageIds } from './app-packages';
 import { getPublishedPackageMetadata } from './circle-chain';
 import { cachedRead, isGoneObjectResponse } from './sui-read';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 const MEMBERSHIP_STRUCT_SUFFIX = 'njangi_circles::CircleMembership';
 
@@ -98,9 +99,7 @@ async function fetchReceiptPageViaGraphql(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({
         query: MEMBERSHIP_RECEIPTS_QUERY,
         variables: { owner, type: structType, after },
@@ -365,9 +364,7 @@ async function queryGraphqlData(url: string, query: string, variables: Record<st
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({ query, variables }),
       signal: controller.signal,
     });

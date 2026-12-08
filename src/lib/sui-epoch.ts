@@ -10,6 +10,7 @@
 
 import { getGraphqlUrlForNetwork, type NetworkType } from '@/services/network-config';
 import { withSuiRpcFailover } from '@/services/sui-rpc-failover';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 const EPOCH_QUERY = '{ epoch { epochId } }';
 const GRAPHQL_TIMEOUT_MS = 8_000;
@@ -29,9 +30,7 @@ async function readEpochViaGraphql(network: NetworkType): Promise<number> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({ query: EPOCH_QUERY }),
       signal: controller.signal,
     });

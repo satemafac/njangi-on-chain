@@ -16,6 +16,7 @@
 
 import type { SuiClient } from '@mysten/sui/client';
 import { getGraphqlUrlForNetwork, type NetworkType } from '@/services/network-config';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 const DYNAMIC_FIELDS_QUERY =
   'query DynamicFields($parent: SuiAddress!, $after: String) { address(address: $parent) { dynamicFields(first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { address name { type { repr } json } value { __typename ... on MoveValue { type { repr } } ... on MoveObject { address contents { type { repr } } } } } } } }';
@@ -160,9 +161,7 @@ async function readDynamicFieldsPage(url: string, parentId: string, after: strin
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({ query: DYNAMIC_FIELDS_QUERY, variables: { parent: parentId, after } }),
       signal: controller.signal,
     });

@@ -6,6 +6,7 @@
 // throws, and the only "gone" is `object: null` with no `errors`.
 
 import { getCurrentNetwork, getGraphqlUrlForNetwork } from '@/services/network-config';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 /** How long one GraphQL request may take before it counts as a failed read. */
 const GRAPHQL_TIMEOUT_MS = 8_000;
@@ -77,9 +78,7 @@ export async function readObjectViaGraphql(objectId: string): Promise<GraphqlMov
   const timer = setTimeout(() => controller.abort(), GRAPHQL_TIMEOUT_MS);
   let body: unknown;
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({ query: OBJECT_QUERY, variables: { id: objectId } }),
       signal: controller.signal,
     }).catch((error: unknown) => {

@@ -2,6 +2,7 @@ import { getGraphqlUrlForNetwork } from '@/services/network-config';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { getRpcUrlForNetwork } from '@/services/network-config';
 import { SUI_COIN_TYPE, usdcCoinTypeForNetwork } from '@/config/coin-types';
+import { fetchSuiGraphql } from './sui-graphql-request';
 
 export type WalletNetwork = 'testnet' | 'mainnet';
 
@@ -141,9 +142,7 @@ async function readCoinBalanceViaGraphql(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GRAPHQL_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    const response = await fetchSuiGraphql(url, {
       body: JSON.stringify({ query: BALANCE_QUERY, variables: { owner, coinType } }),
       signal: controller.signal,
     });
