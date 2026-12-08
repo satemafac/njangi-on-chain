@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
@@ -26,6 +26,8 @@ import { ZkLoginClient } from '@/services/zkLoginClient';
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { isSwapsEnabled } from '@/config/feature-flags';
 import RampPicker from '@/components/RampPicker';
+import ReceiveFundsModal from '@/components/ReceiveFundsModal';
+import type { FundingBalances } from '@/lib/funds-arrival';
 import CycleEscrowPanel from '@/components/CycleEscrowPanel';
 import { resolveCircleSettlementCoin } from '@/lib/circle-settlement';
 import { getSuiRpcErrorMessage, isTransientSuiRpcError, logSuiReadError } from '@/services/sui-rpc-failover';
@@ -49,7 +51,7 @@ import {
   mapCurrencyCodeToIntent,
   normalizeOnrampProviderFlag,
 } from '@/lib/onramp-provider';
-import { RAMP_PROVIDER_LABELS, type RampProviderId } from '@/lib/ramp-geo';
+import { RAMP_PROVIDER_LABELS, anyRampProviderEnabled, type RampProviderId } from '@/lib/ramp-geo';
 import { getCircleConfigFieldsFromDynamicFields } from '@/lib/circle-config';
 import {
   getMigrationLedgerFromDynamicFields,
@@ -76,6 +78,11 @@ const ONE_CLICK_GAS_RESERVE_SUI = 0.005;
 const onrampProviderFlag = normalizeOnrampProviderFlag(
   process.env.NEXT_PUBLIC_ONRAMP_PROVIDER,
 );
+
+// NJA-4877: with every ramp provider off (production funds by exchange
+// transfer only), "Buy USDC" here opened an onramp card with nothing in it.
+// The Top Up button then offers "Add funds", the exchange-transfer sheet.
+const BUY_CRYPTO_OFFERED = anyRampProviderEnabled();
 
 // Helper function to format USD amounts - MOVED TO MODULE SCOPE
 const formatUSD = (amount: number): string => {
@@ -348,6 +355,7 @@ export default function ContributeToCircle() {
   const [isTokenAssistQuoteLoading, setIsTokenAssistQuoteLoading] = useState(false);
   const [tokenAssistQuoteError, setTokenAssistQuoteError] = useState<string | null>(null);
   const [showInlineOnrampLauncher, setShowInlineOnrampLauncher] = useState(false);
+  const [isReceiveOpen, setIsReceiveOpen] = useState(false);
   const [coinbaseAssetIntent, setCoinbaseAssetIntent] =
     useState<CoinbaseAssetIntent>('USDC_ON_SUI');
   
@@ -473,8 +481,20 @@ export default function ContributeToCircle() {
       return;
     }
 
+    if (!BUY_CRYPTO_OFFERED) {
+      setIsReceiveOpen(true);
+      return;
+    }
+
     setCoinbaseAssetIntent(assetIntent);
     setShowInlineOnrampLauncher(true);
+  };
+
+  // From the picker when it has no provider for this region: the
+  // exchange-transfer sheet instead of a dead end.
+  const openAddFundsFromPicker = () => {
+    closeInlineOnrampLauncher();
+    setIsReceiveOpen(true);
   };
 
   const handleRampLaunched = (provider: RampProviderId) => {
@@ -865,6 +885,24 @@ export default function ContributeToCircle() {
     fetchCustodyWalletBalance();
     fetchCustodyWalletSuiBalance();
   };
+
+  // The Add funds sheet's arrival watcher: SUI and USDC in base units, read
+  // straight from the chain. A failed read throws, and the sheet keeps
+  // polling rather than reading it as zero. Both callbacks keep one identity
+  // per wallet, because the sheet restarts its poll whenever they change.
+  const pollFundingBalances = useCallback(async (): Promise<FundingBalances> => {
+    if (!userAddress) throw new Error('Not signed in');
+    const [suiBalance, usdcBalance] = await Promise.all([
+      readBalance(userAddress, '0x2::sui::SUI'),
+      readBalance(userAddress, USDC_COIN_TYPE),
+    ]);
+    return { SUI: BigInt(suiBalance.totalBalance), USDC: BigInt(usdcBalance.totalBalance) };
+  }, [userAddress, USDC_COIN_TYPE]);
+  const refreshDataRef = useRef(refreshData);
+  refreshDataRef.current = refreshData;
+  const handleFundsArrived = useCallback(() => {
+    refreshDataRef.current();
+  }, []);
 
   // `quiet` re-reads without the page's loading state, which unmounts the
   // CycleEscrowPanel (and its payout celebration) until the read finishes.
@@ -3778,7 +3816,8 @@ export default function ContributeToCircle() {
           </div>
         )}
 
-        {/* Buy assist: if neither token can cover the payment, reuse the dashboard onramp flow inline */}
+        {/* Top up: if neither token can cover the payment, buy through a partner ramp inline,
+            or, with no ramp provider on, add funds from an exchange (the dashboard's sheet). */}
         {circle && lacksBothTokensForCurrentPayment && (
           <div className={`${mutedPanelClass} mb-4`}>
             <div className="flex flex-col gap-3">
@@ -3795,7 +3834,7 @@ export default function ContributeToCircle() {
                   onClick={() => openBuyFlow(onrampTargetCurrency)}
                   className={primaryActionClass}
                 >
-                  Buy {selectedPaymentCurrency}
+                  {BUY_CRYPTO_OFFERED ? `Buy ${selectedPaymentCurrency}` : 'Add funds'}
                 </button>
                 <button
                   type="button"
@@ -3839,6 +3878,7 @@ export default function ContributeToCircle() {
                     }}
                     onLaunched={handleRampLaunched}
                     onProviderError={handleRampProviderError}
+                    onAddFunds={openAddFundsFromPicker}
                   />
                 </div>
               )}
@@ -4569,6 +4609,14 @@ export default function ContributeToCircle() {
           </div>
         </div>
       </main>
+
+      <ReceiveFundsModal
+        isOpen={isReceiveOpen}
+        onClose={() => setIsReceiveOpen(false)}
+        walletAddress={userAddress || ''}
+        pollBalance={pollFundingBalances}
+        onArrived={handleFundsArrived}
+      />
     </div>
   );
 }
