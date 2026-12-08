@@ -41,6 +41,7 @@ import {
 } from '@/lib/invite-preview';
 import { getCurrentNetwork } from '@/services/network-config';
 import { circleCoinFromConfig, formatUsdcFromCents, type CircleCoin } from '@/lib/circle-coin-display';
+import { joinOrganizerRow, joinPaysInCoin } from '@/lib/join-page-labels';
 import { CIRCLE_READ_RETRY_WAITS_MS, isRetryableCircleReadFailure } from '@/lib/circle-read-retry';
 
 // Define Circle type
@@ -776,12 +777,6 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
     })}`;
   };
 
-  const formatAddress = (address: string) => {
-    if (!address) return 'Unknown';
-    if (address.length <= 14) return address;
-    return `${address.slice(0, 6)}...${address.slice(-4)}`;
-  };
-
   // The amount in the circle's currency, and below it in the coin members
   // actually pay: USDC for a USDC circle, SUI for a SUI circle, nothing when
   // the circle's mode could not be read. (Every circle used to read "X SUI".)
@@ -911,6 +906,10 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
     'text-[0.72rem] font-semibold uppercase tracking-[0.32em] text-[#6b7280]';
   const badgeClass =
     'inline-flex items-center rounded-full border border-[#ddd4c5] bg-white px-4 py-2 text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-[#64748b]';
+  // Shown only to the organizer themself; see src/lib/join-page-labels.ts.
+  const organizerRow = circle
+    ? joinOrganizerRow({ organizerAddress: circle.admin, viewerAddress: userAddress, viewerName: account?.name })
+    : null;
   const secondaryActionClass =
     'inline-flex items-center justify-center gap-2 rounded-full border border-[#d8cfbf] bg-white px-5 py-3 text-sm font-semibold text-[#1f2430] transition-all duration-200 hover:border-[#cbbfae] hover:bg-[#fcfbf8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70819b]/30';
   const primaryActionClass =
@@ -1091,9 +1090,11 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                       <span className={badgeClass}>
                         {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
                       </span>
-                      <span className={badgeClass}>
-                        {circle.currencyType || 'USD'} settlement
-                      </span>
+                      {joinPaysInCoin(circle.coin) && (
+                        <span className={badgeClass}>
+                          {t('join.paysIn', { coin: joinPaysInCoin(circle.coin) as string })}
+                        </span>
+                      )}
                       <span className={badgeClass}>
                         {joinRequestsOpen ? t('join.requestsOpen') : t('join.requestsPaused')}
                       </span>
@@ -1133,7 +1134,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                           />
                         </dd>
                       </div>
-                      <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
+                      <div className={`flex items-start justify-between gap-4 ${organizerRow ? 'border-b border-[#ece4d7] pb-4' : ''}`}>
                         <dt className="text-sm font-medium text-[#667085]">
                           Contribution cadence
                         </dt>
@@ -1141,14 +1142,16 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                           {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
                         </dd>
                       </div>
-                      <div className="flex items-start justify-between gap-4">
-                        <dt className="text-sm font-medium text-[#667085]">
-                          {t('join.circleAdmin')}
-                        </dt>
-                        <dd className="text-sm font-semibold text-[#171923]">
-                          {formatAddress(circle.admin)}
-                        </dd>
-                      </div>
+                      {organizerRow && (
+                        <div className="flex items-start justify-between gap-4">
+                          <dt className="text-sm font-medium text-[#667085]">
+                            {t('join.organizer')}
+                          </dt>
+                          <dd className="text-right text-sm font-semibold text-[#171923]">
+                            {organizerRow.kind === 'name' ? organizerRow.name : t('join.organizerYou')}
+                          </dd>
+                        </div>
+                      )}
                     </dl>
                   </div>
                 </div>
