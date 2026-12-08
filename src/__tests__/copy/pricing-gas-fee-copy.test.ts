@@ -14,8 +14,11 @@
  * deposit refunded) is sponsored in every circle, whatever the admin's plan;
  * Premium still covers deposits and shares paid in USDC, and mainnet keeps
  * the Premium rule for everything (sponsorship-class.ts). The FAQ answers
- * say so, scoped to the test network so they stay true on mainnet, and
- * without promising the fee is never paid (cover has fair-use limits).
+ * say so, scoped to the test network so they stay true on mainnet. Like the
+ * FAQ cost answer (faq-cost-to-use-copy.test.ts), they say the fee "can be
+ * covered … within fair-use limits" and fall back to the member paying, and
+ * never that members never pay: caps run out, sponsorship can decline, and
+ * some deposit returns (recovery, auto-release, removal) stay Premium.
  *
  * No network, RPC, wallet or database is touched: assessSponsorship is the
  * pure policy core and DICTIONARIES is a plain object.
@@ -101,10 +104,18 @@ describe('pricing FAQ gas copy vs gas-sponsorship policy (NJA-2595)', () => {
       expect(en[key]).toMatch(/deposits and shares paid in USDC/);
       expect(en[key]).toMatch(/Premium/);
       expect(fr[key]).toMatch(/dépôts de garantie et les parts payés en USDC/);
-      // No promise that members never pay: cover can fall through.
-      expect(en[key]).not.toMatch(/never pay|\bfree\b/i);
-      expect(fr[key]).not.toMatch(/ne paient jamais|gratuit/i);
+      // "Can be covered", never a firm promise: cover can fall through.
+      expect(en[key]).toMatch(/that fee can be covered in every circle/);
+      expect(fr[key]).toMatch(/ce frais peut être pris en charge, dans tous les cercles/);
+      expect(en[key]).not.toMatch(/the app covers|never pay|\bfree\b/i);
+      expect(fr[key]).not.toMatch(/l'application prend ce frais en charge|ne paient jamais|gratuit/i);
     }
+
+    // The fees answer names the fair-use limits and the fall-back to the member paying.
+    expect(en['pricing.faq.fees.a']).toMatch(/within fair-use limits/);
+    expect(en['pricing.faq.fees.a']).toMatch(/Anything that can’t be covered falls back to the member paying this small fee\./);
+    expect(fr['pricing.faq.fees.a']).toMatch(/dans des limites d'usage raisonnable/);
+    expect(fr['pricing.faq.fees.a']).toMatch(/Ce qui ne peut pas être pris en charge revient au membre/);
 
     // The gas answer keeps the SUI-share rule and the fair-use limits.
     expect(en['pricing.faq.gas.a']).toMatch(/shares paid in SUI are never covered/);
