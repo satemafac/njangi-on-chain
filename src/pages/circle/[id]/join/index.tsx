@@ -216,9 +216,13 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, userAddress, isAuthenticated, router.isReady]);
 
-  // Which load is current: a load superseded while it waits to retry (a new
-  // id or account, "Try again") stops instead of overwriting the newer one.
+  // Which load is current: a load superseded while it reads or waits to
+  // retry (a new id or account, "Try again", leaving the page) stops instead
+  // of setting state, or redirecting, for what is no longer on screen.
   const circleLoad = useRef(0);
+  useEffect(() => () => {
+    circleLoad.current += 1;
+  }, []);
 
   // The circle is loaded by the effect above (one load per id, account and
   // sign-in state) and by "Try again". A read that no source answered, was
@@ -246,6 +250,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
         { showContent: true, showType: true },
         { expectType: circleMoveTypes() },
       );
+      if (load !== circleLoad.current) return;
       if (isGoneObjectResponse(objectData)) {
         // The network answered that the object does not exist.
         console.log('Join - Circle object is gone:', id);
@@ -479,6 +484,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
           }
           isUserMember = Boolean(entry.data);
         }
+        if (load !== circleLoad.current) return;
         setIsMember(isUserMember);
 
         // Show toast and redirect IF user is authenticated AND is admin/member
@@ -497,6 +503,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
         console.log('Join - User not authenticated, skipping membership checks');
       }
 
+      if (load !== circleLoad.current) return;
       // --- Final State Update ---
       console.log('Join - Setting circle state with data:', {
         id,

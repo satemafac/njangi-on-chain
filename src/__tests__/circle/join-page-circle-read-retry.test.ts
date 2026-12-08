@@ -27,6 +27,17 @@ describe('join page circle read', () => {
     );
   });
 
+  it('stops a load once the page is left, and never sets state or redirects for a superseded one', () => {
+    // Leaving the page supersedes the load, so a retry still waiting can't
+    // read again and redirect the user from wherever they went.
+    expect(page).toMatch(/useEffect\(\(\) => \(\) => \{\s*circleLoad\.current \+= 1;\s*\}, \[\]\);/);
+    // After the circle read, before the membership state and its redirect,
+    // and before the final state update.
+    expect(page).toMatch(/\{ expectType: circleMoveTypes\(\) \},\s*\);\s*if \(load !== circleLoad\.current\) return;\s*if \(isGoneObjectResponse/);
+    expect(page).toMatch(/if \(load !== circleLoad\.current\) return;\s*setIsMember\(isUserMember\);/);
+    expect(page).toMatch(/if \(load !== circleLoad\.current\) return;\s*\/\/ --- Final State Update ---/);
+  });
+
   it('keeps the honest error and its toast after the last wait', () => {
     expect(page).toContain("toast.error('Could not load circle information');");
     expect(page).toContain('We couldn&apos;t load this circle just now');
