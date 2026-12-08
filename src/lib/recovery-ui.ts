@@ -1,5 +1,6 @@
 /**
- * Copy for the admin-liveness ("next in command") card.
+ * Copy for the delegate card (on chain: the auto-release "next in command").
+ * Plain words only; src/lib/organizer-away-copy.ts says which rules they keep.
  *
  * Exists because the manage page told every admin that activation "requires
  * ... a non-admin recovery delegate". `activate_circle`
@@ -56,8 +57,8 @@ export const getRecoveryDelegateCardCopy = ({
   // Nothing here may assert that auto-release is on OR off.
   if (!statusKnown) {
     const body = loadError
-      ? 'Recovery configuration could not be loaded. Refresh to see whether this circle has an admin-liveness fallback.'
-      : 'Checking whether this circle has an admin-liveness fallback…';
+      ? 'The delegate settings could not be loaded. Refresh to see whether this circle has a delegate.'
+      : 'Checking whether this circle has a delegate…';
     return {
       requirement: 'unknown',
       delegateValueFallback: '—',
@@ -65,7 +66,7 @@ export const getRecoveryDelegateCardCopy = ({
       authorityModeLabel: '—',
       authorityModeHint: body,
       formHint: body,
-      summaryTitle: loadError ? 'Recovery configuration unavailable' : 'Checking recovery configuration…',
+      summaryTitle: loadError ? 'Delegate settings unavailable' : 'Checking delegate settings…',
       summaryBody: body,
     };
   }
@@ -74,33 +75,33 @@ export const getRecoveryDelegateCardCopy = ({
   // contract gives no way to change it.
   if (!autoReleaseEnabled) {
     const body =
-      'This circle was created without the admin-liveness fallback, so it has no next in command. That choice is fixed at creation and does not block activation.';
+      'This circle was set up without a delegate. That was decided when it was created, can’t be changed, and doesn’t stop you from starting the circle.';
     return {
       requirement: 'not_applicable',
-      delegateValueFallback: 'Not applicable',
+      delegateValueFallback: 'None',
       delegateHint: body,
-      authorityModeLabel: 'No fallback configured',
+      authorityModeLabel: 'Members’ vote only',
       authorityModeHint:
-        'Members recover this circle through the member-majority emergency stop instead.',
+        'This circle can still be stopped by a majority vote of its members.',
       formHint: body,
-      summaryTitle: 'Auto-release is off for this circle.',
+      summaryTitle: 'No delegate for this circle.',
       summaryBody: body,
     };
   }
 
   if (delegateStatus === 'none') {
     const body =
-      'Set a valid delegate before activating this circle so the admin-liveness fallback path is fully armed.';
+      'Choose a delegate before you start this circle, so someone you trust goes first if you’re away.';
     return {
       requirement: 'required',
       delegateValueFallback: 'Delegate required',
       delegateHint: circleIsActive
-        ? 'Active auto-release circles must keep a valid next-in-command wallet configured.'
-        : 'Set a valid next-in-command before activating the circle.',
-      authorityModeLabel: 'Active-member fallback',
+        ? 'This circle must always have a delegate. Choose a member.'
+        : 'Choose a delegate before you start the circle.',
+      authorityModeLabel: 'Any other member',
       authorityModeHint:
-        'Auto-release now requires a valid delegate address before this fallback should be relied on.',
-      formHint: 'Required before activation: choose an active non-admin member as next in command.',
+        'With no delegate, any other member can act as soon as your away period runs out. Choose one so someone you trust goes first.',
+      formHint: 'Required before activation: choose a member, not yourself, as your delegate.',
       summaryTitle: 'Delegate required.',
       summaryBody: body,
     };
@@ -108,14 +109,14 @@ export const getRecoveryDelegateCardCopy = ({
 
   if (delegateStatus === 'invalid') {
     const body =
-      'The configured next in command is not an eligible active non-admin member. Choose another before relying on this path.';
+      'Your delegate is no longer a member of the circle. Choose another member.';
     return {
       requirement: 'attention',
       delegateValueFallback: 'Delegate needs attention',
       delegateHint: body,
-      authorityModeLabel: authorityMode === 'delegate_grace' ? '24h delegate window' : 'Active-member fallback',
+      authorityModeLabel: authorityMode === 'delegate_grace' ? '24h delegate window' : 'Any other member',
       authorityModeHint: body,
-      formHint: 'Choose an active non-admin member as next in command.',
+      formHint: 'Choose a member, not yourself, as your delegate.',
       summaryTitle: 'Delegate needs attention.',
       summaryBody: body,
     };
@@ -124,14 +125,14 @@ export const getRecoveryDelegateCardCopy = ({
   return {
     requirement: 'healthy',
     delegateValueFallback: 'Delegate configured',
-    delegateHint: 'The delegate gets 24 hours of exclusive recovery authority if the heartbeat expires.',
-    authorityModeLabel: authorityMode === 'delegate_grace' ? '24h delegate window' : 'Active-member fallback',
+    delegateHint: 'Your delegate gets the first 24 hours to act once your away period runs out.',
+    authorityModeLabel: authorityMode === 'delegate_grace' ? '24h delegate window' : 'Any other member',
     authorityModeHint:
-      'If the admin heartbeat expires, the next in command can act before eligible active members can.',
-    formHint: 'The next in command must remain an active non-admin member.',
-    summaryTitle: 'Delegate is healthy.',
+      'If your away period runs out, your delegate can act before other members can.',
+    formHint: 'Your delegate must stay a member of the circle, and can’t be you.',
+    summaryTitle: 'Delegate is set.',
     summaryBody:
-      'The admin-liveness fallback is armed. Your next signed admin action refreshes the heartbeat timer.',
+      'Your delegate is ready if you’re ever away. Your next organizer step here starts the away period again.',
   };
 };
 
