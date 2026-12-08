@@ -2039,7 +2039,7 @@ export default function CircleDetails() {
                         <p className="mt-2 text-sm leading-6 text-[#5f6674]">
                           {recoveryStatus?.autoReleaseEnabled
                             ? 'When the away period runs out, the delegate gets the first 24 hours to stop the circle. If the delegate is no longer a member by then, or doesn’t act within 24 hours, any other member can.'
-                            : 'This circle was set up without a delegate, so stopping it takes a majority vote of its members.'}
+                            : 'This circle was set up without a delegate, so stopping it needs the organizer to call a stop vote and a majority of members to vote yes.'}
                         </p>
                       </div>
                       {canTriggerAutoRelease && (

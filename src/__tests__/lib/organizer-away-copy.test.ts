@@ -160,7 +160,7 @@ describe('pages that explain it show no jargon', () => {
     const manage = read('src/pages/circle/[id]/manage/index.tsx');
     expect(manage).toContain("'No away period for this circle.'");
     expect(manage).toContain(
-      "'Without a delegate, this circle can be stopped only by a majority vote of its members. Nothing here needs you.'",
+      "'Without a delegate, this circle can be stopped only if you call a stop vote and a majority of members vote yes. Nothing here needs you.'",
     );
     expect(manage).toContain("'This circle has no away period, so there’s nothing to keep up here.'");
     expect(read('src/pages/circle/[id]/index.tsx')).toContain(
@@ -231,7 +231,7 @@ describe('who goes first depends on the delegate', () => {
 
   it('tells circle-page readers when there is no away period, and does not guess while loading', () => {
     expect(NO_AWAY_PERIOD_INTRO).toBe(
-      'This circle has no away period. It can be stopped only by a majority vote of its members.',
+      'This circle has no away period. It can be stopped only if the organizer calls a stop vote and a majority of members vote yes.',
     );
     expect(NO_AWAY_PERIOD_INTRO).not.toMatch(/delegate|24 hours/);
     expect(AWAY_SETTINGS_LOADING).not.toMatch(/delegate|away period|24 hours/);
@@ -245,5 +245,64 @@ describe('who goes first depends on the delegate', () => {
     const circle = read('src/pages/circle/[id]/index.tsx');
     expect(circle).toContain("'Checking whether the delegate is still a member.'");
     expect(circle).toContain("'Checking whether they’re still a member.'");
+  });
+});
+
+describe('a stop vote is the organizer’s to call', () => {
+  it('matches the contract: only the organizer can propose the stop, members vote', () => {
+    const move = read('move/sources/njangi_circles.move');
+    const propose = move.slice(move.indexOf('public fun propose_emergency_stop('));
+    expect(propose.slice(0, 600)).toMatch(/assert!\(sender == circle\.admin, ENotAdmin\)/);
+  });
+
+  it('never tells members they can stop a circle without a delegate on their own', () => {
+    const noDelegate = getRecoveryDelegateCardCopy({
+      statusKnown: true,
+      loadError: false,
+      autoReleaseEnabled: false,
+      delegateStatus: 'none',
+      authorityMode: 'member_fallback',
+      circleIsActive: true,
+    });
+    expect(noDelegate.authorityModeHint).toBe(
+      'This circle can still be stopped if the organizer calls a stop vote and a majority of members vote yes.',
+    );
+    expect(NO_AWAY_PERIOD_INTRO).toContain('the organizer calls a stop vote and a majority of members vote yes');
+    expect(read('src/pages/circle/[id]/index.tsx')).toContain(
+      "'This circle was set up without a delegate, so stopping it needs the organizer to call a stop vote and a majority of members to vote yes.'",
+    );
+  });
+
+  it('has no visible sentence saying members start, call or hold the stop vote on their own', () => {
+    const MEMBERS_START_THE_VOTE = [
+      /majority vote of its members/i,
+      /member-majority vote can stop/i,
+      /members vote on stopping/i,
+      /\bmembers?\b[^.]{0,40}\b(can|may|could)\s+(start|call|propose|open|create)\b[^.]{0,40}\b(stop|vote|proposal)/i,
+    ];
+    const files = [
+      'src/lib/organizer-away-copy.ts',
+      'src/lib/recovery-ui.ts',
+      'src/pages/circle/[id]/index.tsx',
+      'src/pages/circle/[id]/manage/index.tsx',
+      'src/pages/learn/index.tsx',
+    ];
+    const offending: string[] = [];
+    for (const file of files) {
+      for (const segment of extractUserFacingText(file, read(file))) {
+        const text = segment.text.replace(/\s+/g, ' ');
+        if (MEMBERS_START_THE_VOTE.some((pattern) => pattern.test(text))) {
+          offending.push(`${file}: ${text}`);
+        }
+      }
+    }
+    expect(offending).toEqual([]);
+  });
+
+  it('tells the organizer it is theirs to call, and keeps the learn page to what members decide', () => {
+    expect(read('src/pages/circle/[id]/manage/index.tsx').replace(/\s+/g, ' ')).toContain(
+      'You can ask the members to vote on stopping the circle. If a majority vote yes, the circle can be stopped',
+    );
+    expect(read('src/pages/learn/index.tsx')).toContain("'Members decide any stop vote the organizer calls',");
   });
 });

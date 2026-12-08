@@ -5480,8 +5480,9 @@ export default function ManageCircle() {
                       <p className={sectionEyebrowClass}>Recovery</p>
                       <h3 className={`${sectionTitleClass} mt-2`}>Emergency Stop</h3>
                       <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-                        Use this flow only for worst-case recovery. A member-majority vote can stop the circle and prepare
-                        funds for return to their recorded owners.
+                        Use this only if something has gone badly wrong. You can ask the members to vote on stopping the
+                        circle. If a majority vote yes, the circle can be stopped and the money it holds returned to the
+                        members it was recorded for.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -5842,7 +5843,7 @@ export default function ManageCircle() {
                                 : !recoveryStatus
                                   ? delegateCopy.summaryBody
                                   : !recoveryStatus.autoReleaseEnabled
-                                    ? 'Without a delegate, this circle can be stopped only by a majority vote of its members. Nothing here needs you.'
+                                    ? 'Without a delegate, this circle can be stopped only if you call a stop vote and a majority of members vote yes. Nothing here needs you.'
                                     : autoReleaseReady
                                       ? autoReleaseUi.delegateStatus === 'valid' && !autoReleaseUi.memberFallbackReady
                                         ? 'Until you take an organizer step, your delegate can stop the circle and give everyone their security deposit back. They have the first 24 hours; after that, any other member can.'

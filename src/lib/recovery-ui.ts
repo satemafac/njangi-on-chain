@@ -82,7 +82,7 @@ export const getRecoveryDelegateCardCopy = ({
       delegateHint: body,
       authorityModeLabel: 'Members’ vote only',
       authorityModeHint:
-        'This circle can still be stopped by a majority vote of its members.',
+        'This circle can still be stopped if the organizer calls a stop vote and a majority of members vote yes.',
       formHint: body,
       summaryTitle: 'No delegate for this circle.',
       summaryBody: body,

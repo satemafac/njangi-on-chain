@@ -147,7 +147,7 @@ export function organizerAwayIntro(
 
 /** The circle page's intro on a circle created without an away period. */
 export const NO_AWAY_PERIOD_INTRO =
-  'This circle has no away period. It can be stopped only by a majority vote of its members.';
+  'This circle has no away period. It can be stopped only if the organizer calls a stop vote and a majority of members vote yes.';
 
 /** The circle page's intro before the circle's stop settings have been read. */
 export const AWAY_SETTINGS_LOADING = 'Checking how this circle can be stopped…';
