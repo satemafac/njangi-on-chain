@@ -44,6 +44,11 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
   en: {
     // Escrow panel
     'escrow.sectionTitle': "This round's pot",
+    // The dashboard strip's heading when it holds more than round prompts
+    // (round-alerts-heading.ts).
+    'escrow.alertsTitle.deposit': 'Your security deposit',
+    'escrow.alertsTitle.deposits': 'Your security deposits',
+    'escrow.alertsTitle.nextSteps': 'Your next steps',
     'escrow.header.withCircle': '{circle} · round {round}',
     'escrow.header.noCircle': 'Round {round}',
     'escrow.headerBlurb':
@@ -582,6 +587,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
   fr: {
     // Escrow panel
     'escrow.sectionTitle': 'La cagnotte de ce tour',
+    'escrow.alertsTitle.deposit': 'Votre dépôt de garantie',
+    'escrow.alertsTitle.deposits': 'Vos dépôts de garantie',
+    'escrow.alertsTitle.nextSteps': 'Vos prochaines étapes',
     'escrow.header.withCircle': '{circle} · tour {round}',
     'escrow.header.noCircle': 'Tour {round}',
     'escrow.headerBlurb':

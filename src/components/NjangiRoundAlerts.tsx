@@ -23,6 +23,7 @@ import {
 } from '@/lib/pending-join-requests';
 import type { CircleMemberDepositPrompt } from '@/lib/member-deposit-prompt';
 import { COLLECT_ANCHOR, circleIdSetKey } from '@/lib/circle-primary-action';
+import { roundAlertsHeadingKey } from '@/lib/round-alerts-heading';
 
 export interface CircleForAlerts {
   id: string;
@@ -261,7 +262,14 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
   return (
     <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 sm:p-5">
       <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-800">
-        {t('escrow.sectionTitle')}
+        {t(
+          roundAlertsHeadingKey({
+            roundAlerts: alerts.length,
+            unreadableRounds: unreadable,
+            depositPrompts: depositPrompts.length,
+            joinRequestPrompts: joinRequestPrompts.length,
+          }),
+        )}
       </h2>
       <div className="mt-3 grid gap-3">
         {unreadable > 0 ? (
