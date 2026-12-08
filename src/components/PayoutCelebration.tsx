@@ -6,6 +6,8 @@
 //  * A payout is the member's OWN turn — their circle's contributions coming
 //    to them on schedule. Never "winnings", "profits", "returns", "growth",
 //    "earned". Say "your turn", "your payout".
+//  * The card opens after the payout has been collected, so its heading says
+//    that: "You've been paid." ("It's your turn." read as a step still to do.)
 //  * Dignified, not casino: one heading, the facts, two actions.
 //  * No auto-posting anywhere. "Share" copies a plain-text card the member
 //    pastes wherever they choose.
@@ -145,7 +147,7 @@ export function PayoutCelebration({
                 <CheckCircle2 className="h-5 w-5 text-[#b9832a]" />
               </div>
               <Dialog.Title className="mt-4 pr-8 text-2xl font-semibold tracking-[-0.03em] text-[#171923]">
-                It&apos;s your turn.
+                You&apos;ve been paid.
               </Dialog.Title>
               <Dialog.Description
                 id="payout-celebration-desc"
