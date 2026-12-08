@@ -7610,17 +7610,27 @@ export default function Dashboard() {
           </div>
 
           {circlesMissingReceipts.length > 0 && (
+            // Circles made before the contract kept a membership receipt for
+            // each member are found only by an event lookup that can fail.
+            // The button mints the member's own receipts (claim_membership):
+            // one transaction, signed by the member and paid from their own
+            // gas (it is not sponsored). Plain words: what it fixes, what
+            // pressing it does, what it costs, and what it leaves alone.
             <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-5">
               <h3 className="text-base font-semibold text-amber-900">
-                Make {circlesMissingReceipts.length === 1 ? 'a circle' : 'these circles'} load reliably
+                {circlesMissingReceipts.length === 1
+                  ? 'One of your circles may not always show here'
+                  : `${circlesMissingReceipts.length} of your circles may not always show here`}
               </h3>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-800">
-                {circlesMissingReceipts.length === 1 ? 'One of your circles was' : `${circlesMissingReceipts.length} of your circles were`}{' '}
-                created before we started issuing membership receipts, so finding
-                {circlesMissingReceipts.length === 1 ? ' it' : ' them'} depends on a
-                network history lookup that is not always available. Claiming your
-                receipt fixes that permanently — it is a one-off, and you can only
-                ever claim your own.
+                {circlesMissingReceipts.length === 1
+                  ? 'It was made before the app kept a membership record for each member, so finding it depends on a network lookup that sometimes fails. Save your record once and it will always show.'
+                  : 'They were made before the app kept a membership record for each member, so finding them depends on a network lookup that sometimes fails. Save your records once and they will always show.'}
+              </p>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-800">
+                Saving signs one transaction from your account and costs a small network
+                fee from your wallet. It only adds your own membership record; it does not
+                touch any circle&apos;s money.
               </p>
               <button
                 type="button"
@@ -7629,7 +7639,7 @@ export default function Dashboard() {
                   if (!account) return;
                   setIsRestoringCircles(true);
                   const toastId = 'restore-circles';
-                  toast.loading('Claiming your membership receipts...', { id: toastId });
+                  toast.loading('Saving your membership record...', { id: toastId });
                   try {
                     const { claimed } = await new ZkLoginClient().claimMembership(
                       account,
@@ -7637,13 +7647,15 @@ export default function Dashboard() {
                     );
                     setCirclesMissingReceipts([]);
                     toast.success(
-                      `Restored ${claimed} circle${claimed === 1 ? '' : 's'}. They'll load reliably from now on.`,
+                      claimed === 1
+                        ? 'Saved. That circle will show here every time now.'
+                        : `Saved. Those ${claimed} circles will show here every time now.`,
                       { id: toastId },
                     );
                     await fetchUserCircles();
                   } catch (err) {
                     toast.error(
-                      err instanceof Error ? err.message : 'Could not claim receipts.',
+                      err instanceof Error ? err.message : 'Could not save your membership record.',
                       { id: toastId },
                     );
                   } finally {
@@ -7652,7 +7664,11 @@ export default function Dashboard() {
                 }}
                 className={`${secondaryActionClass} mt-4`}
               >
-                {isRestoringCircles ? 'Claiming...' : 'Claim membership receipts'}
+                {isRestoringCircles
+                  ? 'Saving...'
+                  : circlesMissingReceipts.length === 1
+                    ? 'Save my membership record'
+                    : 'Save my membership records'}
               </button>
             </div>
           )}
