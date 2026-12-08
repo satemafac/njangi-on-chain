@@ -124,7 +124,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (allowedTargets.length === 0) return decline('no_package_id');
 
     // Judged from the kind itself (sponsorable-kind.ts): the commands it
-    // runs, the targets it calls, and whether it touches the gas coin.
+    // runs, the targets it calls, whether it touches the gas coin, and which
+    // sponsorship rule its Move calls fall under (money back, or a Premium
+    // benefit). The client's `action` label is only logged, never trusted.
     let verdict: SponsorableKindVerdict;
     try {
       verdict = judgeSponsorableKind(
@@ -168,6 +170,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       packageId: networkConfig.packageId,
       network,
       usesGasCoinForValue: context.usesGasCoinForValue ?? false,
+      sponsorshipClass: verdict.sponsorshipClass,
     });
     if (!decision.sponsor) return decline(decision.reason);
 

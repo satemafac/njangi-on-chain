@@ -86,7 +86,12 @@ Phase 1 ships three subsystems:
   Remove Member (`src/lib/recovery-sponsorship.ts`). A SUI share is never
   sponsored: it is split from the gas coin, which under sponsorship is the
   sponsor's. Every decline falls back to the member's own gas; verify
-  with gas owner != sender. The plan is to launch on mainnet with
+  with gas owner != sender. Which rule applies is read from the PTB's Move
+  calls (`src/lib/sponsorship-class.ts`): on testnet, money coming BACK to
+  a member (collect, share refunds, deposit refunds and the planned close)
+  is sponsored in every circle; everything else needs the circle admin's
+  Premium, and a PTB mixing the two gets the Premium rule. Mainnet keeps
+  Premium-only until counsel advises. The plan is to launch on mainnet with
   sponsorship billed to the admin's subscription, after counsel's advice.
   Everything else is paid by the user's own zkLogin account. The Enoki
   private key stays server-side: salt/zkProof behind `/api/zkLogin`,

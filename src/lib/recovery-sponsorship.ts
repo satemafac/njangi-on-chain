@@ -12,6 +12,9 @@
 // The organizer's planned close between laps ("Close the circle":
 // complete_circle + refund_asset<T>) and a member's own deposit claim after a
 // stop (claim_own_refund<T>) are deposit returns too, and ask the same way.
+// Those two only return deposits, so on testnet they are covered in every
+// circle (sponsorship-class.ts); the stop, the votes and the recovery itself
+// still need the circle admin's Premium.
 
 import type { SponsorRequest } from './sponsored-first-signer';
 

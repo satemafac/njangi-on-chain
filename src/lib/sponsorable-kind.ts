@@ -17,6 +17,7 @@
 
 import type { Transaction } from '@mysten/sui/transactions';
 import { normalizeSuiObjectId } from '@mysten/sui/utils';
+import { sponsorshipClassOf, type SponsorshipClass } from './sponsorship-class';
 
 type TransactionData = ReturnType<Transaction['getData']>;
 
@@ -46,7 +47,12 @@ export function kindUsesGasCoin(data: TransactionData): boolean {
 }
 
 export type SponsorableKindVerdict =
-  | { sponsorable: true; objectIds: Set<string> }
+  | {
+      sponsorable: true;
+      objectIds: Set<string>;
+      /** Which rule decides it, read from its Move calls (sponsorship-class.ts). */
+      sponsorshipClass: SponsorshipClass;
+    }
   | {
       sponsorable: false;
       reason: 'command_not_allowed' | 'target_not_allowed' | 'gas_coin_used';
@@ -61,7 +67,8 @@ export type SponsorableKindVerdict =
  * but doing it here makes the decision auditable on our side and refuses a
  * kind before an Enoki call is spent on it. On success it returns every
  * object the kind touches, so the caller can prove the circle it wants billed
- * is one of them.
+ * is one of them, and the kind's sponsorship class (money back, or a Premium
+ * benefit), judged only after every target passed the allowlist.
  */
 export function judgeSponsorableKind(
   data: TransactionData,
@@ -110,5 +117,5 @@ export function judgeSponsorableKind(
       obj.SharedObject?.objectId ?? obj.ImmOrOwnedObject?.objectId ?? obj.Receiving?.objectId;
     if (objectId) objectIds.add(normalizeSuiObjectId(objectId));
   }
-  return { sponsorable: true, objectIds };
+  return { sponsorable: true, objectIds, sponsorshipClass: sponsorshipClassOf(data) };
 }
