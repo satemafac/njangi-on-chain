@@ -1039,6 +1039,9 @@ export default function ManageCircle() {
           const resolvedConfigFields = configFields as Record<string, SuiFieldValue>;
           console.log('Manage - CircleConfig fields:', resolvedConfigFields);
           setRecoveryStatus(parseRecoveryStatus(resolvedConfigFields as Record<string, unknown>));
+          // A read that succeeded ends an earlier failure, so Start is not
+          // held until the next Retry or poll.
+          setRecoveryStatusError(false);
           setMigrationLedger(await getMigrationLedgerFromDynamicFields(client, dynamicFields));
 
           if (resolvedConfigFields.contribution_amount) {
@@ -1071,6 +1074,7 @@ export default function ManageCircle() {
           foundInDynamicField = true;
         } else {
           setRecoveryStatus(null);
+          setRecoveryStatusError(false);
         }
       } catch (error) {
         // A failed read is not a circle without a config: the amounts, cycle

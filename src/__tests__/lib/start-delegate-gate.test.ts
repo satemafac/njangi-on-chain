@@ -87,6 +87,19 @@ describe('the manage page holds Start on a failed read', () => {
     expect(deps).toContain('recoveryStatusError');
   });
 
+  it('a page refresh that reads the settings clears an earlier failure', () => {
+    // Otherwise one transient failure keeps a healthy circle held behind
+    // "We couldn't check your delegate settings" until Retry or the next poll.
+    const start = page.indexOf('const fetchCircleDetails = async');
+    const body = page.slice(start, page.indexOf('const fetchRecoveryStatus = useCallback', start));
+    const writes = body.match(/setRecoveryStatus\(/g) ?? [];
+    expect(writes.length).toBeGreaterThan(0);
+    const cleared =
+      body.match(/setRecoveryStatus\([^;]*\);\s*(?:\/\/[^\n]*\n\s*)*setRecoveryStatusError\(false\);/g) ?? [];
+    expect(cleared).toHaveLength(writes.length);
+    expect(body).not.toContain('setRecoveryStatusError(true)');
+  });
+
   it('feeds the gate the read state', () => {
     const call = page.slice(page.indexOf('const delegateStartGate = startDelegateGate({'));
     const args = call.slice(0, call.indexOf('});'));
