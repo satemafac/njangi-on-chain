@@ -2094,7 +2094,9 @@ export default function CircleDetails() {
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
                           {autoReleaseUi.viewerRole === 'admin'
-                            ? 'Your organizer steps here start the away period again. You can’t use this stop yourself.'
+                            ? recoveryStatus?.autoReleaseEnabled
+                              ? 'Your organizer steps here start the away period again. You can’t use this stop yourself.'
+                              : 'This circle has no away period, so there’s nothing to keep up here.'
                             : autoReleaseUi.viewerRole === 'delegate'
                               ? autoReleaseUi.ready
                                 ? autoReleaseUi.memberFallbackReady

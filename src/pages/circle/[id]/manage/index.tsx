@@ -5805,8 +5805,11 @@ export default function ManageCircle() {
                           <p className={sectionEyebrowClass}>Your role</p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">Organizer</p>
                           <p className="mt-1 text-xs text-slate-500">
-                            Your organizer steps here start the away period again. You can&apos;t use this stop
-                            yourself.
+                            {!recoveryStatus
+                              ? 'Checking…'
+                              : recoveryStatus.autoReleaseEnabled
+                                ? 'Your organizer steps here start the away period again. You can’t use this stop yourself.'
+                                : 'This circle has no away period, so there’s nothing to keep up here.'}
                           </p>
                         </div>
                       </div>
@@ -5818,18 +5821,30 @@ export default function ManageCircle() {
                             : 'border-stone-200 bg-white text-slate-600'
                         }`}>
                           <p className="font-medium">
-                            {autoReleaseReady ? 'Your away period has run out.' : 'Your away period is still running.'}
+                            {!recoveryStatus
+                              ? delegateCopy.summaryTitle
+                              : !recoveryStatus.autoReleaseEnabled
+                                ? 'No away period for this circle.'
+                                : autoReleaseReady
+                                  ? 'Your away period has run out.'
+                                  : 'Your away period is still running.'}
                           </p>
                           <p className="mt-2 leading-6">
                             {recoveryStatus?.rawState === 2 || recoveryStatus?.rawState === 3
                                 ? 'This circle has already been stopped.'
                                 : recoveryProposalPassed
-                                ? 'The members’ vote to stop the circle has passed, so it can be stopped now. If you’re away instead, your delegate still goes first for 24 hours.'
-                                : autoReleaseReady
-                                  ? autoReleaseUi.delegateStatus === 'valid' && !autoReleaseUi.memberFallbackReady
-                                    ? 'Until you take an organizer step, your delegate can stop the circle and give everyone their security deposit back. They have the first 24 hours; after that, any other member can.'
-                                    : 'Until you take an organizer step, any other member can stop the circle and give everyone their security deposit back, without a vote.'
-                                  : 'Your next organizer step here starts the away period again. If it runs out, your delegate can step in without you doing anything.'}
+                                ? 'The members’ vote to stop the circle has passed, so it can be stopped now.'
+                                : !recoveryStatus
+                                  ? delegateCopy.summaryBody
+                                  : !recoveryStatus.autoReleaseEnabled
+                                    ? 'Without a delegate, this circle can be stopped only by a majority vote of its members. Nothing here needs you.'
+                                    : autoReleaseReady
+                                      ? autoReleaseUi.delegateStatus === 'valid' && !autoReleaseUi.memberFallbackReady
+                                        ? 'Until you take an organizer step, your delegate can stop the circle and give everyone their security deposit back. They have the first 24 hours; after that, any other member can.'
+                                        : 'Until you take an organizer step, any other member can stop the circle and give everyone their security deposit back, without a vote.'
+                                      : autoReleaseUi.delegateStatus === 'valid'
+                                        ? 'Your next organizer step here starts the away period again. If it runs out, your delegate can step in without you doing anything.'
+                                        : 'Your next organizer step here starts the away period again. If it runs out, any other member can stop the circle.'}
                           </p>
                         </div>
 

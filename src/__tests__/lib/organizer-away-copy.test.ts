@@ -141,6 +141,20 @@ describe('pages that explain it show no jargon', () => {
     expect(offending).toEqual([]);
   });
 
+  it('claims no away period or delegate on a circle created without one', () => {
+    // Caught in the 375 px check: the status box said "Your away period is
+    // still running … your delegate can step in" on a circle with neither.
+    const manage = read('src/pages/circle/[id]/manage/index.tsx');
+    expect(manage).toContain("'No away period for this circle.'");
+    expect(manage).toContain(
+      "'Without a delegate, this circle can be stopped only by a majority vote of its members. Nothing here needs you.'",
+    );
+    expect(manage).toContain("'This circle has no away period, so there’s nothing to keep up here.'");
+    expect(read('src/pages/circle/[id]/index.tsx')).toContain(
+      "'This circle has no away period, so there’s nothing to keep up here.'",
+    );
+  });
+
   it('both pages take their intro from the helper', () => {
     expect(read('src/pages/circle/[id]/manage/index.tsx')).toContain(
       'organizerAwayIntroForOrganizer(recoveryStatus.autoReleaseDelayMs)',
