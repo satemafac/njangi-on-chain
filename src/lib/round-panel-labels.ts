@@ -68,3 +68,18 @@ export function shareTileLabel({
   }
   return { kind: 'nothing-to-pay', note: null };
 }
+
+/**
+ * The progress ring's centre: "1 of 2" over "paid". It used to print the
+ * percentage over a fixed "Complete", so a half-paid round read "50%
+ * COMPLETE". Paid is never shown above the number needed.
+ */
+export function progressRingCount(
+  paidSoFar: number,
+  totalRequired: number,
+): { paid: number; required: number; compact: boolean } {
+  const required = Math.max(0, totalRequired);
+  const paid = Math.max(0, Math.min(paidSoFar, required));
+  // "10 of 12" needs a smaller size to stay inside the ring.
+  return { paid, required, compact: paid >= 10 || required >= 10 };
+}

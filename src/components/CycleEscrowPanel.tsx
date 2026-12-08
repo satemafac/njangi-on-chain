@@ -95,7 +95,7 @@ import {
   type WhatsAppLinkNotice,
 } from '@/lib/whatsapp-link-notice';
 import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
-import { shareTileLabel, whoseTurnLabel } from '@/lib/round-panel-labels';
+import { progressRingCount, shareTileLabel, whoseTurnLabel } from '@/lib/round-panel-labels';
 
 interface CycleEscrowPanelProps {
   circleId: string;
@@ -554,6 +554,9 @@ export function CycleEscrowPanel({
     if (!summary || totalRequired === 0) return '';
     return t('escrow.progressLabel', { paid: paidSoFar, required: totalRequired });
   }, [summary, paidSoFar, totalRequired, t]);
+
+  // The ring's centre reads "1 of 2 paid", never "50% complete".
+  const ringCount = progressRingCount(paidSoFar, totalRequired);
 
   const progressPercentage = useMemo(() => {
     if (totalRequired <= 0) return 0;
@@ -1394,11 +1397,11 @@ export function CycleEscrowPanel({
                     y="48"
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    className={`fill-current text-xl font-bold ${
+                    className={`fill-current ${ringCount.compact ? 'text-sm' : 'text-lg'} font-bold ${
                       progressPercentage === 100 ? 'text-emerald-600' : 'text-slate-900'
                     }`}
                   >
-                    {`${progressPercentage}%`}
+                    {t('escrow.ring.count', { paid: ringCount.paid, required: ringCount.required })}
                   </text>
                   <text
                     x="50"
@@ -1407,7 +1410,7 @@ export function CycleEscrowPanel({
                     dominantBaseline="middle"
                     className="fill-current text-[9px] uppercase tracking-wide text-slate-500"
                   >
-                    Complete
+                    {t('escrow.ring.caption')}
                   </text>
                 </svg>
 

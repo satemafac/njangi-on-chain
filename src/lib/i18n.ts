@@ -110,6 +110,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.whoseTurn.organizer': 'The organizer',
     'escrow.yourTurn': "That's you — your payout is waiting.",
     'escrow.paymentsReceived': 'Payments received',
+    // The progress ring's centre: "1 of 2" over "paid".
+    'escrow.ring.count': '{paid} of {required}',
+    'escrow.ring.caption': 'paid',
     'escrow.progressLabel': '{paid} of {required} members have paid in for this round',
     'escrow.ringCaption': 'Current round contributions',
     'escrow.status.receiving': 'Receiving payout',
@@ -658,6 +661,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.whoseTurn.organizer': "L'organisateur",
     'escrow.yourTurn': "C'est vous — votre versement est prêt.",
     'escrow.paymentsReceived': 'Versements reçus',
+    'escrow.ring.count': '{paid} sur {required}',
+    'escrow.ring.caption': 'ont payé',
     'escrow.progressLabel': '{paid} sur {required} membres ont versé leur part pour ce tour',
     'escrow.ringCaption': 'Versements de ce tour',
     'escrow.status.receiving': 'Reçoit le versement',
