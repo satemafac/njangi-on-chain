@@ -222,6 +222,28 @@ export function lifecycleIdsToRead(
 }
 
 /**
+ * Where each listed circle's fresh read stands (NJA-4877). A circle is 'read'
+ * only while the list shows what was read: one put back with other values
+ * (an older copy from a load) is 'loading' until its re-read lands, so
+ * nothing, the saved list above all, takes those values for fresh ones. A
+ * failed read stays 'unknown'; a circle with no outcome yet is 'loading'.
+ */
+export function listedLifecycleStates(
+  listed: readonly CircleLifecycleRecord[],
+  outcomes: Readonly<Record<string, Exclude<LiveLifecycleState, 'loading'>>>,
+  lastReadings: ReadonlyMap<string, CircleLifecycleReading | null>,
+): Record<string, LiveLifecycleState> {
+  const due = new Set(lifecycleIdsToRead(listed, lastReadings));
+  const out: Record<string, LiveLifecycleState> = {};
+  for (const circle of listed) {
+    if (Object.prototype.hasOwnProperty.call(out, circle.id)) continue;
+    const outcome = Object.prototype.hasOwnProperty.call(outcomes, circle.id) ? outcomes[circle.id] : 'loading';
+    out[circle.id] = outcome === 'read' && due.has(circle.id) ? 'loading' : outcome;
+  }
+  return out;
+}
+
+/**
  * The saved circles with the lifecycle of each fresh circle laid over them
  * (NJA-4877): the dashboard writes what it read into the saved list, so a
  * reload inside the list's lifetime paints the status as last read, not as

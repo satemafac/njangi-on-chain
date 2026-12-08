@@ -7,7 +7,10 @@
 // only, unless someone turns them on for a browser from its console:
 //
 //   localStorage.setItem('njangi.debug', '1')   // then reload
-//   localStorage.removeItem('njangi.debug')     // off again
+//   localStorage.removeItem('njangi.debug')     // off again, then reload
+//
+// The switch is read once per page load (isDebugLogging), so setting or
+// clearing it changes nothing until the page is reloaded.
 //
 // Warnings and errors never go through here: keep them on console.warn and
 // console.error so they always show.

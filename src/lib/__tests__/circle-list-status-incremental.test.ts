@@ -1,6 +1,7 @@
 import {
   applyLifecycleReadings,
   lifecycleIdsToRead,
+  listedLifecycleStates,
   withFreshLifecycles,
   type CircleLifecycleReading,
   type CircleLifecycleRecord,
@@ -85,5 +86,36 @@ describe('withFreshLifecycles', () => {
 
   it('returns the same array when the saved lifecycle is already the fresh one', () => {
     expect(withFreshLifecycles(saved, [record('a', false), record('b', true)])).toBe(saved);
+  });
+});
+
+describe('listedLifecycleStates', () => {
+  it("is 'read' while the list shows what was read, 'loading' before any outcome", () => {
+    const last = new Map<string, CircleLifecycleReading | null>([['a', reading(true)]]);
+    expect(listedLifecycleStates([record('a', true), record('b', false)], { a: 'read' }, last)).toEqual({
+      a: 'read',
+      b: 'loading',
+    });
+  });
+
+  it("goes back to 'loading' when an older copy replaces a read circle", () => {
+    const last = new Map<string, CircleLifecycleReading | null>([['a', reading(false, false, 3)]]);
+    expect(listedLifecycleStates([record('a', true, false, 2)], { a: 'read' }, last)).toEqual({ a: 'loading' });
+    expect(listedLifecycleStates([record('a', false, false, 3)], { a: 'read' }, last)).toEqual({ a: 'read' });
+  });
+
+  it('ignores reading fields that were not on the object', () => {
+    const last = new Map<string, CircleLifecycleReading | null>([['a', reading(true, null, null)]]);
+    expect(listedLifecycleStates([record('a', true, true, 9)], { a: 'read' }, last)).toEqual({ a: 'read' });
+  });
+
+  it("keeps a failed read 'unknown'", () => {
+    const last = new Map<string, CircleLifecycleReading | null>([['a', null]]);
+    expect(listedLifecycleStates([record('a', true)], { a: 'unknown' }, last)).toEqual({ a: 'unknown' });
+  });
+
+  it('lists each circle once', () => {
+    const last = new Map<string, CircleLifecycleReading | null>([['a', reading(true)]]);
+    expect(listedLifecycleStates([record('a', true), record('a', false)], { a: 'read' }, last)).toEqual({ a: 'read' });
   });
 });

@@ -18,6 +18,11 @@
 // corrected. A list that grows while it loads reads its new circles, not
 // every circle again; after its own update it finds nothing to read. A
 // circle that leaves the list is forgotten and read afresh if it comes back.
+//
+// 'read' means the list shows what was read. When a load puts an older copy
+// of a read circle back in the list, that circle is 'loading' again until
+// its re-read lands, so nothing (the saved list above all) takes the older
+// values for fresh ones.
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
@@ -25,6 +30,7 @@ import { getReadingSuiClient } from '@/lib/reading-sui-client';
 import {
   applyLifecycleReadings,
   lifecycleIdsToRead,
+  listedLifecycleStates,
   readLifecyclesWithOneRetry,
   type CircleLifecycleReading,
   type CircleLifecycleRecord,
@@ -92,26 +98,26 @@ export function useLiveCircleLifecycle<T extends CircleLifecycleRecord>(
     return readLifecyclesWithOneRetry(ids, getReadingSuiClient(network), (readIds, readings) => {
       for (const id of readIds) known.set(id, readings[id] ?? null);
       setCircles((current) => applyLifecycleReadings(current, readings));
+      // Always a new object, even when no outcome changed: a re-read that
+      // confirms what the list already shows changes neither the list nor
+      // the outcomes, yet the returned states depend on the readings above
+      // (a circle 'loading' while due goes back to 'read').
+      if (readIds.length === 0) return;
       setOutcomes((current) => {
-        const base = current.network === network ? current.byId : {};
-        let changed = current.network !== network;
-        const byId = { ...base };
-        for (const id of readIds) {
-          const outcome: ReadOutcome = readings[id] ? 'read' : 'unknown';
-          if (byId[id] !== outcome) changed = true;
-          byId[id] = outcome;
-        }
-        return changed ? { network, byId } : current;
+        const byId: Record<string, ReadOutcome> = { ...(current.network === network ? current.byId : {}) };
+        for (const id of readIds) byId[id] = readings[id] ? 'read' : 'unknown';
+        return { network, byId };
       });
     });
     // listedKey: read again when the list's lifecycle values change.
   }, [idsKey, listedKey, network, setCircles]);
 
   return useMemo(() => {
-    const out: Record<string, LiveLifecycleState> = {};
-    for (const id of idsKey ? idsKey.split(',') : []) {
-      out[id] = (outcomes.network === network ? outcomes.byId[id] : undefined) ?? 'loading';
-    }
-    return out;
-  }, [idsKey, network, outcomes]);
+    const sameNetwork = outcomes.network === network && lastReadings.current.network === network;
+    return listedLifecycleStates(
+      circles,
+      sameNetwork ? outcomes.byId : {},
+      sameNetwork ? lastReadings.current.byId : new Map<string, CircleLifecycleReading | null>(),
+    );
+  }, [circles, network, outcomes]);
 }
