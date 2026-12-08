@@ -122,6 +122,27 @@ import {
   readMemberDeposit,
   type MemberDepositReading,
 } from '@/lib/member-deposit-prompt';
+import {
+  addEventLeads,
+  addsNewCircles,
+  addReceiptLead,
+  circleLeadKey,
+  createProgressiveCircleReads,
+  emptyCircleLeads,
+  mergeCirclesById,
+  oncePerKey,
+  type CircleLead,
+  type ProgressiveCircleReads,
+} from '@/lib/progressive-circle-load';
+import {
+  CIRCLE_LIST_FINDING_BODY,
+  CIRCLE_LIST_FINDING_TITLE,
+  CIRCLE_LIST_STILL_LOADING,
+  circleCountText,
+  circleListLoadStatus,
+  circleSummaryText,
+  circleTotalChipText,
+} from '@/lib/circle-list-loading';
 
 // Global type declaration for network config
 declare global {
@@ -591,20 +612,6 @@ interface MemberRemovedEvent {
   deposit_amount: string;
   timestamp: string;
 }
-
-// Member status constants for easy filtering
-const MEMBER_STATUS = {
-  ACTIVE: 0,
-  PENDING: 1,
-  SUSPENDED: 2,
-  EXITED: 3
-} as const;
-
-const isDiscoverableMemberEvent = (event: MemberJoinedEvent): boolean => (
-  event.member_status == null ||
-  event.member_status === MEMBER_STATUS.ACTIVE ||
-  event.member_status === MEMBER_STATUS.PENDING
-);
 
 const mergeDiscoveredCircleEvents = (primaryEvents: any[], supplementalEvents: any[]): any[] => {
   const mergedEvents = new Map<string, any>();
@@ -1723,6 +1730,19 @@ export default function Dashboard() {
   });
   
   const [loading, setLoading] = useState(true);
+  // The running load's early circle reads (progressive-circle-load.ts): closed
+  // when the full load sets the list, or when another load starts.
+  const activeCircleReads = useRef<ProgressiveCircleReads<CircleLead> | null>(null);
+  // The list as last rendered, and whether the running load showed early
+  // cards it did not hold. A load that stops (fails) after that leaves a list
+  // that is not the user's circles: circleListStopped keeps its counts from
+  // reading as totals until a load finishes (circle-list-loading.ts).
+  const renderedCircles = useRef<Circle[]>([]);
+  const unconfirmedCircleCards = useRef(false);
+  const [circleListStopped, setCircleListStopped] = useState(false);
+  useEffect(() => {
+    renderedCircles.current = circles;
+  }, [circles]);
   const [isBackgroundRefreshing, setIsBackgroundRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -3455,7 +3475,17 @@ export default function Dashboard() {
     setError('');
     setNetworkError({ type: null, message: '', canRetry: false, retryCount: 0 });
     setLoadingProgress({ stage: 'network_validation', current: 0, total: 0, message: 'Validating network configuration...' });
-    
+
+    // This load's early circle reads; a load still running from before stops showing circles.
+    activeCircleReads.current?.close();
+    let earlyCircleReads: ProgressiveCircleReads<CircleLead> | null = null;
+    unconfirmedCircleCards.current = false;
+    // True when this load is still the latest and showed cards it never confirmed.
+    const stoppedWithUnconfirmedCards = () =>
+      earlyCircleReads !== null &&
+      activeCircleReads.current === earlyCircleReads &&
+      unconfirmedCircleCards.current;
+
     try {
       // Validate network configuration before proceeding
       const currentRpcUrl = getCurrentRpcUrl();
@@ -3480,7 +3510,193 @@ export default function Dashboard() {
 
       // Use the first shared candidate and let the pooled client transport fail over.
       const client = getSuiClientFromPool(rpcCandidates[0]);
-      
+
+      // NJA-4877: each circle is shown as soon as it is read, instead of after
+      // every source and lookup below has finished (30-55 s for an organizer
+      // with 31 circles). The early cards are a preview: the full load below
+      // still decides the final list and is the only thing saved. Both read a
+      // circle through readCircleCard, once per lead (progressive-circle-load.ts).
+      const circleObjectOptions = {
+        showType: true,
+        showOwner: true,
+        showContent: true,
+        showDisplay: false,
+        showStorageRebate: false,
+        showPreviousTransaction: false,
+        showBcs: false,
+      };
+      // Extract transaction input data directly from the transaction data we already have
+      const transactionInputMap = new Map<string, TransactionInputData>();
+      const verifyMembershipOnce = oncePerKey(
+        (circleId: string) => circleId,
+        (circleId: string) => isCurrentMemberOrAdmin(client, circleId, userAddress),
+      );
+      // The circle's dynamic fields, read once per circle in this load.
+      const readCircleFieldsOnce = oncePerKey(
+        (circleId: string, _objectData: any) => circleId,
+        async (circleId: string, objectData: any) => {
+          // Cache individual circle object data
+          const objectCacheKey = getCacheKey(userAddress, 'circleObject', circleId);
+          const circleData = await cachedApiCall(
+            objectCacheKey,
+            async () => {
+                // **OPTIMIZATION 3**: Get dynamic fields without delay (already rate-limited by batch processing)
+                // A failed read must throw, not become `[]`: with no fields the
+                // circle's config is never found, and the card showed (and
+                // cached) default amounts and a 3-member cap as if real.
+                // Sui GraphQL first: every JSON-RPC endpoint can refuse at once
+                // (NJA-2830) while GraphQL still answers. A failed, malformed or
+                // partial GraphQL list throws and falls to JSON-RPC, which reads
+                // every page too; when both fail this still throws, so the circle
+                // is counted unreadable rather than read from a partial list.
+                const fieldsNetwork = getCurrentNetwork();
+                let dynamicFields: Array<DynamicFieldReading>;
+                try {
+                  dynamicFields = await readDynamicFieldsViaGraphql(fieldsNetwork, circleId);
+                } catch (graphqlError) {
+                  const graphqlErrorMessage = graphqlError instanceof Error ? graphqlError.message : String(graphqlError);
+                  console.warn(`GraphQL could not list the dynamic fields of circle ${circleId} on ${fieldsNetwork}, trying JSON-RPC: ${graphqlErrorMessage}`);
+                  dynamicFields = await readDynamicFieldsViaJsonRpc(client, circleId);
+                }
+                console.log(`📋 Dynamic fields for circle ${circleId}:`, dynamicFields.length, 'fields');
+
+                // Add transaction input data if we have it
+                const transactionInput = transactionInputMap.get(circleId);
+
+                // Add type assertions for the EnhancedObjectData
+                const enhancedObjectData = {
+                  ...objectData,
+                  data: {
+                    ...objectData.data,
+                    dynamicFields,
+                  },
+                  transactionInput
+                };
+
+                return enhancedObjectData;
+              },
+              CACHE_CONFIG.API_RESPONSE_TTL
+            );
+          return circleData ?? null;
+        },
+      );
+      // The circle's card from its fields and config, processed once per lead.
+      const processCircleOnce = oncePerKey(
+        (circleId: string, metadata: CircleLead, _circleData: any) => circleLeadKey(circleId, metadata),
+        async (_circleId: string, metadata: CircleLead, circleData: any) => {
+          // Process circle using the helper function with all data sources;
+          // it throws when the circle's config can't be read.
+          return processCircleObject(
+            circleData,
+            userAddress,
+            metadata.eventData as CircleCreatedEvent | undefined,
+            client,
+            metadata.createdAt,
+            metadata.transactionDigest
+          );
+        },
+      );
+      // One circle's card from its object read. Each '...-unreadable' kind is
+      // a read that failed: the circle is not gone, so the full load counts it
+      // and calls itself incomplete.
+      type CircleCardRead =
+        | { kind: 'circle'; circle: Circle }
+        | { kind: 'gone' | 'none' | 'object-unreadable' }
+        | { kind: 'fields-unreadable' | 'config-unreadable'; error: unknown };
+      const readCircleCard = async (
+        circleId: string,
+        metadata: CircleLead,
+        objectData: any,
+        extras: { memberCount: number; walletId?: string },
+      ): Promise<CircleCardRead> => {
+        if (!objectData?.data || objectData.error) {
+          if (isGoneObjectResponse(objectData)) return { kind: 'gone' };
+          return { kind: 'object-unreadable' };
+        }
+        let circleData;
+        try {
+          circleData = await readCircleFieldsOnce(circleId, objectData);
+        } catch (error) {
+          return { kind: 'fields-unreadable', error };
+        }
+        if (!circleData) return { kind: 'none' };
+        let processedCircle;
+        try {
+          processedCircle = await processCircleOnce(circleId, metadata, circleData);
+        } catch (error) {
+          return { kind: 'config-unreadable', error };
+        }
+        if (!processedCircle) return { kind: 'none' };
+        const safeCircleData = {
+          ...processedCircle,
+          id: processedCircle?.id ?? '',
+          name: typeof processedCircle?.name === 'string' ? processedCircle.name : '',
+          admin: typeof processedCircle?.admin === 'string' ? processedCircle.admin : '',
+          // Use the value recomputed from the loaded object (admin === userAddress).
+          // metadata.isAdmin is a placeholder (false) for receipt-only-discovered
+          // circles, so trusting it here would mis-label a receipt-discovered admin.
+          isAdmin: processedCircle?.isAdmin ?? metadata.isAdmin,
+          memberStatus: 'active' as const
+        } as Circle;
+        // Use blockchain's current_members field as primary source, with event-based count as fallback
+        const finalMemberCount = safeCircleData.currentMembers > 0
+          ? safeCircleData.currentMembers
+          : extras.memberCount;
+        return {
+          kind: 'circle',
+          circle: {
+            ...safeCircleData,
+            currentMembers: finalMemberCount,
+            isActive: safeCircleData.isActive,
+            walletId: extras.walletId || undefined
+          },
+        };
+      };
+      const loadCircleReads = createProgressiveCircleReads<CircleLead, Circle>({
+        read: async (circleId, lead) => {
+          const [objectData] = await client.multiGetObjects({ ids: [circleId], options: circleObjectOptions });
+          // No wallet id yet: the full load adds it. The member-count fallback
+          // is the admin alone, as in the full load.
+          const card = await readCircleCard(circleId, lead, objectData, { memberCount: 1 });
+          return card.kind === 'circle' ? card.circle : null;
+        },
+        show: (found) => {
+          if (addsNewCircles(renderedCircles.current, found)) unconfirmedCircleCards.current = true;
+          setCircles((shown) => mergeCirclesById(shown, found));
+        },
+        onReadError: (circleId, readError) => {
+          // A failed object read is read again in the full load's batch; a
+          // failed fields or config read is shared (oncePerKey), and the full
+          // load counts the circle as unreadable.
+          console.warn(`Early read of circle ${circleId} failed; the full load decides whether it is shown:`, readError);
+        },
+      });
+      earlyCircleReads = loadCircleReads;
+      activeCircleReads.current = loadCircleReads;
+      const offerEarlyCircleEvents = (events: unknown) => {
+        if (!Array.isArray(events)) return;
+        void loadCircleReads.offer(addEventLeads(emptyCircleLeads(), events).leads);
+      };
+      // Membership receipts are the quickest source, so they start first. A
+      // receipt is only a hint: each one is checked against the circle's live
+      // members before its circle is shown. The full load reuses this answer
+      // and reports a failure.
+      const receiptCircleIdsPromise = discoverMemberCircleIds(userAddress, { network: currentNetwork });
+      receiptCircleIdsPromise
+        .then(async (receiptCircleIds) => {
+          const verified = await Promise.all(
+            receiptCircleIds.map(async (circleId) => ((await verifyMembershipOnce(circleId)) ? circleId : null)),
+          );
+          const receiptLeads = emptyCircleLeads();
+          for (const circleId of verified) {
+            if (circleId) addReceiptLead(receiptLeads, circleId);
+          }
+          await loadCircleReads.offer(receiptLeads.leads);
+        })
+        .catch(() => {
+          // Reported by the full load below.
+        });
+
       // Get all user addresses for comprehensive circle fetching
       const allUserAddresses = await getAllUserAddresses();
       console.log('Fetching circles for user addresses:', allUserAddresses);
@@ -3517,12 +3733,18 @@ export default function Dashboard() {
               return scan;
             },
             CACHE_CONFIG.CIRCLES_TTL / 2, // Shorter cache for initial load to keep it fresh
-          ),
+          ).then((scan) => {
+            offerEarlyCircleEvents(scan?.circles);
+            return scan;
+          }),
           cachedApiCall(
             transactionDiscoveryCacheKey,
             () => queryUserCircleEventsFromTransactions(client, userAddress),
             CACHE_CONFIG.CIRCLES_TTL / 2,
-          ),
+          ).then((events) => {
+            offerEarlyCircleEvents(events);
+            return events;
+          }),
         ]);
         initialResults = initialResultsFromScan;
 
@@ -3730,12 +3952,6 @@ export default function Dashboard() {
       
       console.log(`Created fallback member count map for ${memberCountMap.size} circles`);
       
-      // Create mapping from circle ID to creation event data
-      const circleCreationDataMap = new Map<string, CircleCreatedEvent>();
-      
-      // Extract transaction input data directly from the transaction data we already have
-      const transactionInputMap = new Map<string, TransactionInputData>();
-      
       // Helper function to extract cycle_day from transaction inputs
       const extractCycleDayFromTransaction = (tx: any): number | undefined => {
         try {
@@ -3757,56 +3973,15 @@ export default function Dashboard() {
         return undefined;
       };
       
-      // Process initial circle events and extract data efficiently
-      const allUserCircleIds = new Set<string>();
-      const circleMetadata = new Map<string, { 
-        isAdmin: boolean; 
-        eventData: any; 
-        createdAt?: number; 
-        transactionDigest?: string; 
-      }>();
-      
-      // Process each initial result event
-      for (const event of initialResults.circles) {
-        const eventType = event.type;
-        
-        if (eventType && eventType.includes('CircleCreated') && event.parsedJson) {
-          // This is a CircleCreated event (user as admin)
-          const parsedEvent = event.parsedJson as CircleCreatedEvent;
-          if (parsedEvent.circle_id) {
-            circleCreationDataMap.set(parsedEvent.circle_id, parsedEvent);
-            allUserCircleIds.add(parsedEvent.circle_id);
-            circleMetadata.set(parsedEvent.circle_id, { 
-              isAdmin: true, 
-              eventData: parsedEvent,
-              createdAt: event.timestampMs ? Number(event.timestampMs) : undefined,
-              transactionDigest: event.id?.txDigest
-            });
-          }
-        } else if (eventType && eventType.includes('MemberJoined') && event.parsedJson) {
-          // This is a MemberJoined event (user as member)
-          const parsedEvent = event.parsedJson as MemberJoinedEvent;
-          if (parsedEvent.circle_id) {
-            allUserCircleIds.add(parsedEvent.circle_id);
-            
-            // Enhanced filtering with new MemberJoined event fields:
-            // Only track as member-only if:
-            // 1. Not already tracked as admin (prevents duplicate tracking)
-            // 2. User is ACTIVE or PENDING member (exclude EXITED/SUSPENDED)
-            const isActiveMember = isDiscoverableMemberEvent(parsedEvent);
-            
-            if (!circleMetadata.has(parsedEvent.circle_id) && isActiveMember) {
-              circleMetadata.set(parsedEvent.circle_id, { 
-                isAdmin: false, 
-                eventData: parsedEvent,
-                createdAt: event.timestampMs ? Number(event.timestampMs) : undefined,
-                transactionDigest: event.id?.txDigest
-              });
-            }
-          }
-        }
-      }
-      
+      // Process initial circle events: a CircleCreated event makes the user its
+      // admin; a MemberJoined event names the circle, and shows it only for an
+      // active or pending member not already its admin (exited or suspended
+      // members' circles stay known but hidden). The early cards use the same
+      // rule (progressive-circle-load.ts addEventLeads).
+      const discoveredLeads = addEventLeads(emptyCircleLeads(), initialResults.circles);
+      const allUserCircleIds = discoveredLeads.circleIds;
+      const circleMetadata = discoveredLeads.leads;
+
       // Scalable membership discovery (L3): owned soulbound CircleMembership
       // receipts. getOwnedObjects is server-side filtered by owner+type — cost
       // scales with the user's memberships, not the global MemberJoined stream
@@ -3819,12 +3994,12 @@ export default function Dashboard() {
       // trust it — the receipt path's equivalent of the event path's
       // MemberRemoved filtering. Verification is O(the user's receipt circles).
       try {
-        const receiptCircleIds = await discoverMemberCircleIds(userAddress, { network: currentNetwork });
+        const receiptCircleIds = await receiptCircleIdsPromise;
         const undiscovered = receiptCircleIds.filter((cid) => !allUserCircleIds.has(cid));
         let unverifiable = 0;
         const verified = await Promise.all(
           undiscovered.map(async (cid) => {
-            const current = await isCurrentMemberOrAdmin(client, cid, userAddress);
+            const current = await verifyMembershipOnce(cid);
             if (current === null) unverifiable += 1;
             return current ? cid : null;
           }),
@@ -3838,13 +4013,10 @@ export default function Dashboard() {
         let surfaced = 0;
         for (const cid of verified) {
           if (!cid) continue;
-          allUserCircleIds.add(cid);
-          if (!circleMetadata.has(cid)) {
-            // isAdmin is recomputed from the loaded object in processCircleObject
-            // and the safeCircleData spread now uses processedCircle.isAdmin, so
-            // this placeholder is never the displayed value.
-            circleMetadata.set(cid, { isAdmin: false, eventData: undefined });
-          }
+          // isAdmin is recomputed from the loaded object in processCircleObject
+          // and the safeCircleData spread now uses processedCircle.isAdmin, so
+          // this placeholder is never the displayed value.
+          addReceiptLead(discoveredLeads, cid);
           surfaced += 1;
         }
         if (surfaced > 0) {
@@ -3866,7 +4038,7 @@ export default function Dashboard() {
       // luck. Only current-lineage circles qualify; retired packages have no
       // claim_membership to call.
       try {
-        const receiptSet = new Set(await discoverMemberCircleIds(userAddress, { network: currentNetwork }));
+        const receiptSet = new Set(await receiptCircleIdsPromise);
         const currentPackageId = getCurrentPackageId();
         const missing = Array.from(allUserCircleIds)
           .filter((cid) => !receiptSet.has(cid))
@@ -3915,15 +4087,7 @@ export default function Dashboard() {
           try {
             batchObjectsData = await client.multiGetObjects({
               ids: batch,
-              options: {
-                showType: true,
-                showOwner: true,
-                showContent: true,
-                showDisplay: false,
-                showStorageRebate: false,
-                showPreviousTransaction: false,
-                showBcs: false
-              }
+              options: circleObjectOptions,
             });
             console.log(`✅ Fetched ${batch.length} circles in one call`);
             break; // Success, exit retry loop
@@ -3970,141 +4134,39 @@ export default function Dashboard() {
           continue;
         }
         
-        // **OPTIMIZATION 2**: Process all circles in parallel (no delays)
+        // **OPTIMIZATION 2**: Process all circles in parallel (no delays). A
+        // circle the early cards already read is not read again (readCircleCard
+        // reads once per lead).
         const batchPromises = batch.map(async (circleId, batchIndex) => {
           const metadata = circleMetadata.get(circleId);
           if (!metadata) return null;
-          
-          const objectData = batchObjectsData[batchIndex]; // Use pre-fetched data
-          
-          try {
-            console.log(`⚡ Processing circle ${i + batchIndex + 1}/${circleIds.length}: ${circleId}`);
-            
-            if (!objectData?.data || objectData.error) {
-              if (isGoneObjectResponse(objectData)) {
-                console.log(`Circle ${circleId} no longer exists, skipping...`);
-              } else {
-                console.warn(`Circle ${circleId} could not be read this time, keeping it out of this pass`);
-                unreadableCircles += 1;
-              }
+          console.log(`⚡ Processing circle ${i + batchIndex + 1}/${circleIds.length}: ${circleId}`);
+          const card = await readCircleCard(circleId, metadata, batchObjectsData[batchIndex], {
+            // Update with the actual member count from events (1: the admin alone)
+            memberCount: memberCountMap.has(circleId) ? memberCountMap.get(circleId)!.size : 1,
+            // Try to get wallet ID from map (already batch-fetched)
+            walletId: circleWalletMap.get(circleId),
+          });
+          switch (card.kind) {
+            case 'circle':
+              return card.circle;
+            case 'gone':
+              console.log(`Circle ${circleId} no longer exists, skipping...`);
               return null;
-            }
-            
-            // Cache individual circle object data
-            const objectCacheKey = getCacheKey(userAddress, 'circleObject', circleId);
-            const circleData = await cachedApiCall(
-              objectCacheKey,
-              async () => {
-                  // **OPTIMIZATION 3**: Get dynamic fields without delay (already rate-limited by batch processing)
-                  // A failed read must throw, not become `[]`: with no fields the
-                  // circle's config is never found, and the card showed (and
-                  // cached) default amounts and a 3-member cap as if real.
-                  // Sui GraphQL first: every JSON-RPC endpoint can refuse at once
-                  // (NJA-2830) while GraphQL still answers. A failed, malformed or
-                  // partial GraphQL list throws and falls to JSON-RPC, which reads
-                  // every page too; when both fail this still throws, so the circle
-                  // is counted unreadable rather than read from a partial list.
-                  const fieldsNetwork = getCurrentNetwork();
-                  let dynamicFields: Array<DynamicFieldReading>;
-                  try {
-                    dynamicFields = await readDynamicFieldsViaGraphql(fieldsNetwork, circleId);
-                  } catch (graphqlError) {
-                    const graphqlErrorMessage = graphqlError instanceof Error ? graphqlError.message : String(graphqlError);
-                    console.warn(`GraphQL could not list the dynamic fields of circle ${circleId} on ${fieldsNetwork}, trying JSON-RPC: ${graphqlErrorMessage}`);
-                    dynamicFields = await readDynamicFieldsViaJsonRpc(client, circleId);
-                  }
-                  console.log(`📋 Dynamic fields for circle ${circleId}:`, dynamicFields.length, 'fields');
-                  
-                  // Add transaction input data if we have it
-                  const transactionInput = transactionInputMap.get(circleId);
-                  
-                  // Add type assertions for the EnhancedObjectData
-                  const enhancedObjectData = {
-                    ...objectData,
-                    data: {
-                      ...objectData.data,
-                      dynamicFields,
-                    },
-                    transactionInput
-                  };
-                  
-                  return enhancedObjectData;
-                },
-                CACHE_CONFIG.API_RESPONSE_TTL
-              );
-              
-            if (!circleData) return null;
-            
-            // Process circle using the helper function with all data sources
-            let processedCircle;
-            try {
-              processedCircle = await processCircleObject(
-                circleData, 
-                userAddress, 
-                metadata.eventData, 
-                client, 
-                metadata.createdAt, 
-                metadata.transactionDigest
-              );
-            } catch (error) {
-              console.warn(`Could not process circle ${circleId}; keeping it out of this pass:`, error);
+            case 'object-unreadable':
+              console.warn(`Circle ${circleId} could not be read this time, keeping it out of this pass`);
               unreadableCircles += 1;
               return null;
-            }
-            
-            if (processedCircle) {
-              // Update with the actual member count from events
-              const memberCount = memberCountMap.has(circleId) 
-                ? memberCountMap.get(circleId)!.size 
-                : 1; // Default to 1 (admin only)
-              
-              console.log(`Circle ${circleId}: Member count calculation:`, {
-                hasCircleInMap: memberCountMap.has(circleId),
-                memberSetSize: memberCountMap.has(circleId) ? memberCountMap.get(circleId)!.size : 0,
-                finalMemberCount: memberCount,
-                isAdmin: metadata.isAdmin,
-                members: memberCountMap.has(circleId) ? Array.from(memberCountMap.get(circleId)!) : []
-              });
-              
-                const safeCircleData = {
-                  ...processedCircle,
-                  id: processedCircle?.id ?? '',
-                  name: typeof processedCircle?.name === 'string' ? processedCircle.name : '',
-                  admin: typeof processedCircle?.admin === 'string' ? processedCircle.admin : '',
-                  // Use the value recomputed from the loaded object (admin === userAddress).
-                  // metadata.isAdmin is a placeholder (false) for receipt-only-discovered
-                  // circles, so trusting it here would mis-label a receipt-discovered admin.
-                  isAdmin: processedCircle?.isAdmin ?? metadata.isAdmin,
-                  memberStatus: 'active' as const
-                } as Circle;
-                
-                // Try to get wallet ID from map (already batch-fetched)
-                const walletId = circleWalletMap.get(circleId);
-                
-                // Use blockchain's current_members field as primary source, with event-based count as fallback
-                const finalMemberCount = safeCircleData.currentMembers > 0 
-                  ? safeCircleData.currentMembers 
-                  : memberCount;
-                
-                console.log(`Circle ${circleId}: Member count decision:`, {
-                  blockchainCurrentMembers: safeCircleData.currentMembers,
-                  eventBasedMemberCount: memberCount,
-                  finalMemberCount: finalMemberCount,
-                  source: safeCircleData.currentMembers > 0 ? 'blockchain' : 'events'
-                });
-                
-                return {
-                  ...safeCircleData,
-                  currentMembers: finalMemberCount,
-                  isActive: safeCircleData.isActive,
-                  walletId: walletId || undefined
-                };
-              }
+            case 'fields-unreadable':
+              console.warn(`Could not read circle ${circleId}; keeping it out of this pass:`, card.error);
+              unreadableCircles += 1;
               return null;
-          } catch (error) {
-            console.warn(`Could not read circle ${circleId}; keeping it out of this pass:`, error);
-            unreadableCircles += 1;
-            return null;
+            case 'config-unreadable':
+              console.warn(`Could not process circle ${circleId}; keeping it out of this pass:`, card.error);
+              unreadableCircles += 1;
+              return null;
+            default:
+              return null;
           }
         });
         
@@ -4131,6 +4193,10 @@ export default function Dashboard() {
         console.warn(`[dashboard] ${unreadableCircles} circle(s) could not be read; marking the scan incomplete`);
         initialResults = { ...initialResults, degraded: true };
       }
+
+      // The full load decides the list from here: an early read that lands
+      // later must not add back a circle it left out.
+      loadCircleReads.close();
 
       // allProcessedCircles is already populated from batch processing above
       console.log(`Successfully processed ${allProcessedCircles.length} circles`);
@@ -4170,6 +4236,7 @@ export default function Dashboard() {
       // — which is exactly what the error handler below was built to do.
       if (initialResults.degraded && freshCirclesArray.length === 0) {
         console.warn('[dashboard] circle scan degraded and empty — keeping cached circles');
+        if (stoppedWithUnconfirmedCards()) setCircleListStopped(true);
         setNetworkError({
           type: 'service_unavailable',
           message:
@@ -4198,9 +4265,11 @@ export default function Dashboard() {
           freshCirclesArray.forEach(circle => byId.set(circle.id, circle));
           return Array.from(byId.values());
         });
+        setCircleListStopped(false);
       } else {
         // Always update the circles state with fresh data and cache it
         setCircles(freshCirclesArray);
+        setCircleListStopped(false);
         setCacheItem(cacheKey, freshCirclesArray);
 
         // Store admin circle IDs in localStorage for use by the Navbar component
@@ -4264,6 +4333,9 @@ export default function Dashboard() {
       });
       
       setError(userMessage);
+      // Early cards this load showed are not the user's circles: their counts
+      // must not read as totals next to the error.
+      if (stoppedWithUnconfirmedCards()) setCircleListStopped(true);
       
       // If fetch fails but we have cached circles, keep them and show appropriate messaging
       if (circles.length > 0) {
@@ -4282,6 +4354,7 @@ export default function Dashboard() {
         }
       }
     } finally {
+      earlyCircleReads?.close();
       setLoading(false);
       setIsBackgroundRefreshing(false);
     }
@@ -4362,6 +4435,9 @@ export default function Dashboard() {
         }
         
         // Reset all user state
+        activeCircleReads.current?.close();
+        unconfirmedCircleCards.current = false;
+        setCircleListStopped(false);
         setCircles([]);
         setBalance('0');
         setAllCoins([]);
@@ -5768,6 +5844,9 @@ export default function Dashboard() {
   // Empty because the load failed, not because the user has no circles. The
   // counts and "create your first circle" copy would be false, so they hide.
   const circlesUnknown = !loading && circles.length === 0 && networkError.type !== null;
+  // While the load runs, a count is not a total: "…" before the first circle
+  // is found, "found so far" after (circle-list-loading.ts).
+  const circleListStatus = circleListLoadStatus(loading, circles.length, circleListStopped);
   const fundedTokens = allCoins.filter((coin) => Number(coin.balance) > 0);
   const networkLabel = network === 'mainnet' ? 'Mainnet' : 'Testnet';
   const walletValueDisplay = !walletBalanceKnown
@@ -6867,7 +6946,7 @@ export default function Dashboard() {
                               All
                             </p>
                             <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                              {circles.length}
+                              {circleCountText(circles.length, circleListStatus)}
                             </p>
                           </button>
                           <button
@@ -6879,7 +6958,7 @@ export default function Dashboard() {
                               Admin
                             </p>
                             <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                              {adminCircles.length}
+                              {circleCountText(adminCircles.length, circleListStatus)}
                             </p>
                           </button>
                           <button
@@ -6891,7 +6970,7 @@ export default function Dashboard() {
                               Member
                             </p>
                             <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                              {memberCircles.length}
+                              {circleCountText(memberCircles.length, circleListStatus)}
                             </p>
                           </button>
                         </div>
@@ -6902,14 +6981,14 @@ export default function Dashboard() {
                             onClick={() => scrollToCirclePortfolio('all')}
                             className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-stone-300 hover:bg-stone-50"
                           >
-                            {activeCirclesCount} active
+                            {circleCountText(activeCirclesCount, circleListStatus)} active
                           </button>
                           <button
                             type="button"
                             onClick={() => scrollToCirclePortfolio('all')}
                             className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-stone-300 hover:bg-stone-50"
                           >
-                            {inactiveCirclesCount} inactive
+                            {circleCountText(inactiveCirclesCount, circleListStatus)} inactive
                           </button>
                         </div>
                       </div>
@@ -6927,12 +7006,15 @@ export default function Dashboard() {
                           Total circles
                         </p>
                         <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                          {circles.length}
+                          {circleCountText(circles.length, circleListStatus)}
                         </p>
                         <p className="mt-2 text-sm text-slate-500">
-                          {memberCircles.length > 0
-                            ? `${memberCircles.length} member role${memberCircles.length === 1 ? '' : 's'}`
-                            : 'No member-only roles yet'}
+                          {circleSummaryText(
+                            circleListStatus,
+                            memberCircles.length > 0
+                              ? `${memberCircles.length} member role${memberCircles.length === 1 ? '' : 's'}`
+                              : 'No member-only roles yet',
+                          )}
                         </p>
                       </button>
                       <button
@@ -6944,12 +7026,15 @@ export default function Dashboard() {
                           Admin roles
                         </p>
                         <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                          {adminCircles.length}
+                          {circleCountText(adminCircles.length, circleListStatus)}
                         </p>
                         <p className="mt-2 text-sm text-slate-500">
-                          {adminCircles.length > 0
-                            ? 'You can manage members, links, and payout flow here.'
-                            : 'Create a circle to become an admin.'}
+                          {circleSummaryText(
+                            circleListStatus,
+                            adminCircles.length > 0
+                              ? 'You can manage members, links, and payout flow here.'
+                              : 'Create a circle to become an admin.',
+                          )}
                         </p>
                       </button>
                       <button
@@ -6961,12 +7046,15 @@ export default function Dashboard() {
                           Active circles
                         </p>
                         <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                          {activeCirclesCount}
+                          {circleCountText(activeCirclesCount, circleListStatus)}
                         </p>
                         <p className="mt-2 text-sm text-slate-500">
-                          {circles.length === 0
-                            ? 'Your circle activity will appear once you join or create one.'
-                            : `${inactiveCirclesCount} inactive circle${inactiveCirclesCount === 1 ? '' : 's'}`}
+                          {circleSummaryText(
+                            circleListStatus,
+                            circles.length === 0
+                              ? 'Your circle activity will appear once you join or create one.'
+                              : `${inactiveCirclesCount} inactive circle${inactiveCirclesCount === 1 ? '' : 's'}`,
+                          )}
                         </p>
                       </button>
                     </div>
@@ -7815,20 +7903,24 @@ export default function Dashboard() {
                   {!circlesUnknown && (
                     <div className="flex flex-wrap gap-3">
                       <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {circles.length} total
+                        {circleTotalChipText(circles.length, circleListStatus)}
                       </div>
                       <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {adminCircles.length} admin
+                        {circleCountText(adminCircles.length, circleListStatus)} admin
                       </div>
                       <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {activeCirclesCount} active
+                        {circleCountText(activeCirclesCount, circleListStatus)} active
                       </div>
                     </div>
                   )}
                 </div>
 
-                {loading ? (
-                  <div className="space-y-6">
+                {circleListStatus === 'finding' ? (
+                  <div className="space-y-6" role="status">
+                    <div>
+                      <h4 className="text-base font-semibold text-slate-950">{CIRCLE_LIST_FINDING_TITLE}</h4>
+                      <p className="mt-1 text-sm text-slate-500">{CIRCLE_LIST_FINDING_BODY}</p>
+                    </div>
                     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                       {Array.from({ length: 6 }, (_, i) => (
                         <CircleCardSkeleton key={i} />
@@ -7836,7 +7928,7 @@ export default function Dashboard() {
                     </div>
                     <div className="max-w-xl">
                       <div className="flex items-center justify-between text-sm text-slate-500">
-                        <span>{loadingProgress.message}</span>
+                        <span>{CIRCLE_LIST_FINDING_TITLE}</span>
                         <span>
                           {loadingProgress.total > 0
                             ? Math.round((loadingProgress.current / loadingProgress.total) * 100)
@@ -7883,6 +7975,16 @@ export default function Dashboard() {
                     </div>
                   </div>
                 ) : circles.length > 0 ? (
+                  <>
+                  {circleListStatus === 'still-loading' && (
+                    <div
+                      role="status"
+                      className="mb-5 inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700"
+                    >
+                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      {CIRCLE_LIST_STILL_LOADING}
+                    </div>
+                  )}
                   <Tab.Group
                     selectedIndex={circleViewIndex}
                     onChange={(index) => {
@@ -7944,6 +8046,7 @@ export default function Dashboard() {
                       </Tab.Panel>
                     </Tab.Panels>
                   </Tab.Group>
+                  </>
                 ) : circlesUnknown ? (
                   <div className="rounded-[28px] border border-amber-200 bg-amber-50/70 px-6 py-14 text-center">
                     <h3 className="text-base font-semibold text-amber-950">Your circles couldn&apos;t be loaded</h3>
