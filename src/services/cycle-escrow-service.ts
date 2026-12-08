@@ -92,6 +92,16 @@ export interface OpenCycleParams extends CycleEscrowCallBase {
    * is never the open's `coinType`. Required with `releaseEscrowId`.
    */
   releaseCoinType?: string;
+  /**
+   * Set only when the ORGANIZER opens the round: chains
+   * `njangi_circles::heartbeat_admin_liveness(circle, clock)` after the open,
+   * so opening a round restarts the away period like every other organizer
+   * step (open_cycle* never calls `touch_admin_heartbeat` itself). The
+   * heartbeat asserts `sender == circle.admin` (ENotAdmin) while the open
+   * is permissionless, so a member's open must never carry it: the whole
+   * transaction would abort.
+   */
+  restartAwayPeriod?: boolean;
 }
 
 export interface ContributeParams extends CycleEscrowCallBase {
@@ -188,6 +198,12 @@ export function buildOpenCycleTx(params: OpenCycleParams): BuildTransactionFn {
           ]
         : [txb.object(circleId), ...gateArgs, txb.object(CLOCK_OBJECT_ID)],
     });
+    if (params.restartAwayPeriod) {
+      txb.moveCall({
+        target: `${packageId}::njangi_circles::heartbeat_admin_liveness`,
+        arguments: [txb.object(circleId), txb.object(CLOCK_OBJECT_ID)],
+      });
+    }
   };
 }
 

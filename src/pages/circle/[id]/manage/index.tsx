@@ -30,6 +30,7 @@ import {
   type RecoveryExecutionStatus,
 } from '@/lib/recovery-execution';
 import { getRecoveryProposalUiState, getRecoveryDelegateCardCopy } from '@/lib/recovery-ui';
+import { startDelegateStep, type StartDelegateStep } from '@/lib/start-delegate-step';
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { recoveryCoinTypeErrorMessage, resolveRecoveryCoinType } from '@/lib/recovery-coin-type';
 import { resolveStablecoinMetadata } from '@/lib/stablecoin-metadata';
@@ -3089,6 +3090,15 @@ export default function ManageCircle() {
   // Modify the handleActivateCircle function to use a confirmation modal
   const handleActivateCircle = async () => {
     if (!circle) return;
+
+    // A circle with the away-period protection on cannot start without a
+    // delegate the contract accepts (aborts 68/71). Lead to the picker
+    // instead of letting Start reach the abort.
+    if (delegateStartStep) {
+      toast.error(delegateStartStep.title);
+      followDelegateStartStep(delegateStartStep);
+      return;
+    }
     
     // Show confirmation modal first
     setConfirmationModal({
@@ -4550,6 +4560,34 @@ export default function ManageCircle() {
         : recoveryStatus.rawState !== 0
           ? 'The delegate can’t be changed while a stop vote is open or after the circle has stopped.'
           : null;
+  // "Choose a delegate first": before Start, whenever the away-period
+  // protection is on and the circle has no delegate the contract accepts.
+  const delegateStartStep = startDelegateStep({
+    circleIsActive: Boolean(circle?.isActive),
+    settingsKnown: recoveryStatusKnown,
+    awayProtectionOn: recoveryStatus?.autoReleaseEnabled === true,
+    configuredDelegate: recoveryStatus?.nextInCommand ?? null,
+    organizerAddress: circle?.admin,
+    choosableMemberAddresses: eligibleRecoveryDelegateMembers.map((member) => member.address),
+  });
+  const followDelegateStartStep = (step: StartDelegateStep) => {
+    if (step.action.kind === 'members') {
+      scrollToManageSection('members');
+      return;
+    }
+    setIsEditingRecoveryDelegate(true);
+    // The picker sits well below the section's top on a phone: bring the
+    // picker itself into view once it has rendered, not the section.
+    window.setTimeout(() => {
+      const picker = document.getElementById('manage-recovery-delegate');
+      if (!picker) {
+        scrollToManageSection('recovery');
+        return;
+      }
+      picker.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      picker.focus({ preventScroll: true });
+    }, 150);
+  };
   const recoveryExecutionStarted = Boolean(recoveryExecution?.startedAt);
   const recoveryExecutionCompleted = Boolean(recoveryExecution?.completedAt) || recoveryStatus?.rawState === 3;
   const recoveryExecutionProgress = recoveryExecution
@@ -6833,6 +6871,22 @@ export default function ManageCircle() {
                       Core admin actions for activation, verification, payouts, and lifecycle control.
                     </p>
                   </div>
+                  {!circle.isActive && delegateStartStep ? (
+                    <div
+                      className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                      data-testid="start-delegate-step"
+                    >
+                      <p className="font-semibold">{delegateStartStep.title}</p>
+                      <p className="mt-1 text-amber-800/90">{delegateStartStep.body}</p>
+                      <button
+                        type="button"
+                        onClick={() => followDelegateStartStep(delegateStartStep)}
+                        className={`${secondaryActionClass} mt-3`}
+                      >
+                        {delegateStartStep.action.label}
+                      </button>
+                    </div>
+                  ) : null}
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                     <Tooltip.Provider>
                       <Tooltip.Root>

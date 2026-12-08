@@ -170,6 +170,11 @@ export const SPONSORABLE_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   'njangi_circles::complete_circle',
   'njangi_cycle_escrow::open_round',
   'njangi_cycle_escrow::open_round_with_gate',
+  // The organizer's open chains this after the open (buildOpenCycleTx's
+  // restartAwayPeriod), so opening a round restarts the away period. It is
+  // admin-only on chain and only resets the circle's own away clock; it
+  // moves no coins. Without it here the sponsor would refuse the whole open.
+  'njangi_circles::heartbeat_admin_liveness',
   'njangi_cycle_escrow::contribute_round',
   'njangi_cycle_escrow::contribute_round_with_attestation',
   'njangi_cycle_escrow::release_invalid_round',

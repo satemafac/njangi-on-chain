@@ -9,8 +9,10 @@
  *
  * - Organizer steps in the circle (approving or removing members, setting the
  *   payout order, resuming, changing the delegate…) restart the clock
- *   (`touch_admin_heartbeat`). Opening a round does not, so the copy names
- *   examples instead of claiming "anything you do".
+ *   (`touch_admin_heartbeat`). Opening a round restarts it too, but only
+ *   because the organizer's open chains `heartbeat_admin_liveness` in the same
+ *   transaction (buildOpenCycleTx's `restartAwayPeriod`); the open itself never
+ *   touches it. The copy names examples instead of claiming "anything you do".
  * - The away period is `auto_release_delay_ms`, fixed when the circle is
  *   created. When it runs out, the delegate alone may act for the first
  *   24 hours (AUTO_RELEASE_DELEGATE_GRACE_PERIOD_MS); after that, any active
@@ -99,8 +101,8 @@ export function organizerAwayIntroForOrganizer(
     (period
       ? `Your away period is ${period}.`
       : 'Your away period was set when you created the circle.') +
-    ' Each organizer step you take here, like approving a member or changing the payout order, ' +
-    'starts it again.';
+    ' Each organizer step you take here, like opening a round, approving a member or changing ' +
+    'the payout order, starts it again.';
   const whoActs =
     delegate === 'valid'
       ? ` If it runs out, your delegate gets the first ${DELEGATE_FIRST_HOURS} hours to stop the ` +

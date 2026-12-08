@@ -42,3 +42,30 @@ export const autoReleaseDelayMsToDays = (delayMs: number): number =>
 
 export const formatAutoReleaseDurationDays = (days: number): string =>
   `${days} day${days === 1 ? '' : 's'}`;
+
+/**
+ * The away period a new circle starts with (the protection is on by default).
+ *
+ * getDefaultAutoReleaseDelayMs (one payout period + 1 day) is the contract's
+ * floor, not a safe default: a healthy weekly circle whose organizer only
+ * waits on a late payer (due date + the 7-day grace) can go that long without
+ * an organizer step. So the default is at least 60 days, and at least two
+ * payout periods plus 14 days: 60 days for weekly and every-two-weeks
+ * circles, 74 for monthly, 194 for quarterly. It is also the shortest away
+ * period the create form offers; the organizer can only make it longer, or
+ * switch the protection off.
+ */
+export const DEFAULT_AWAY_PERIOD_FLOOR_DAYS = 60;
+const AWAY_PERIOD_LATE_ROUND_ALLOWANCE_DAYS = 14;
+
+export const getDefaultAwayPeriodMs = (cycleLength: AutoReleaseCycleLength): number =>
+  Math.max(
+    DEFAULT_AWAY_PERIOD_FLOOR_DAYS * MS_PER_DAY,
+    2 * getMinimumAutoReleaseDelayMs(cycleLength) + AWAY_PERIOD_LATE_ROUND_ALLOWANCE_DAYS * MS_PER_DAY,
+  );
+
+/** Whether a create-form away period is at least the default for its cadence. */
+export const meetsDefaultAwayPeriod = (
+  cycleLength: AutoReleaseCycleLength,
+  autoReleaseDelayMs: number,
+): boolean => autoReleaseDelayMs >= getDefaultAwayPeriodMs(cycleLength);

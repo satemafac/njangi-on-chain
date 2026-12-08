@@ -12,12 +12,20 @@ import { ZkLoginClient, ZkLoginError } from '../services/zkLoginClient';
 import {
   autoReleaseDelayMsToDays,
   daysToAutoReleaseDelayMs,
-  formatAutoReleaseDurationDays,
-  getDefaultAutoReleaseDelayMs,
-  getMinimumAutoReleaseDelayMs,
-  isValidAutoReleaseDelayMs,
+  getDefaultAwayPeriodMs,
   type AutoReleaseCycleLength,
 } from '../lib/auto-release';
+import {
+  AWAY_PROTECTION_COPY,
+  awayPeriodAfterCadenceChange,
+  awayPeriodAfterToggle,
+  awayPeriodFloorBadge,
+  awayPeriodHint,
+  awayPeriodPresets,
+  awayPeriodValidationError,
+  awayProtectionSteps,
+  initialAwayPeriod,
+} from '../lib/away-period-form';
 import { getCurrentPackageId, getCurrentRpcUrl, getCurrentNetwork } from '../services/network-config';
 
 // Add batch optimization imports
@@ -316,14 +324,9 @@ const validateFormData = (
     }
   }
 
-  if (
-    formData.autoReleaseEnabled
-    && !isValidAutoReleaseDelayMs(formData.cycleLength, formData.autoReleaseDelayMs)
-  ) {
-    const minimumDays = autoReleaseDelayMsToDays(getMinimumAutoReleaseDelayMs(formData.cycleLength));
-    errors.push(
-      `Auto-release delay must be greater than ${formatAutoReleaseDurationDays(minimumDays)} for a ${formData.cycleLength} circle`,
-    );
+  const awayPeriodError = awayPeriodValidationError(formData);
+  if (awayPeriodError) {
+    errors.push(awayPeriodError);
   }
 
   return errors;
@@ -491,8 +494,10 @@ export default function CreateCircle() {
     securityDepositUSD: 0,
     securityDepositLocal: 0,
     settlementAsset: DEFAULT_CREATE_CIRCLE_COIN,
-    autoReleaseEnabled: false,
-    autoReleaseDelayMs: 0,
+    // On by default: only the organizer can call a stop vote, so without it
+    // an organizer who disappears strands the members' deposits
+    // (src/lib/away-period-form.ts).
+    ...initialAwayPeriod('monthly'),
   });
   const [suiPrice, setSuiPrice] = useState<number | null>(null); // Changed to allow null
   // Where suiPrice came from (sui-price-reading.ts). isPriceAvailable is
@@ -751,10 +756,7 @@ export default function CreateCircle() {
       ...prev,
       cycleLength: value,
       cycleDay: defaultCycleDay(value),
-      autoReleaseDelayMs:
-        prev.autoReleaseEnabled && !isValidAutoReleaseDelayMs(value, prev.autoReleaseDelayMs)
-          ? getDefaultAutoReleaseDelayMs(value)
-          : prev.autoReleaseDelayMs,
+      autoReleaseDelayMs: awayPeriodAfterCadenceChange(prev, value),
     }));
   };
 
@@ -806,24 +808,9 @@ export default function CreateCircle() {
       .finally(() => setCheckingSmartGoalAccess(false));
   };
 
-  const minimumAutoReleaseDelayMs = getMinimumAutoReleaseDelayMs(formData.cycleLength);
-  const minimumAutoReleaseDelayDays = autoReleaseDelayMsToDays(minimumAutoReleaseDelayMs);
-  const minimumAllowedAutoReleaseDelayDays = minimumAutoReleaseDelayDays + 1;
+  const defaultAwayPeriodDays = autoReleaseDelayMsToDays(getDefaultAwayPeriodMs(formData.cycleLength));
   const selectedAutoReleaseDelayDays = autoReleaseDelayMsToDays(formData.autoReleaseDelayMs);
-  const autoReleasePresetOptions = [
-    {
-      label: 'Minimum + 1 day',
-      delayMs: getDefaultAutoReleaseDelayMs(formData.cycleLength),
-    },
-    {
-      label: '2 cycles',
-      delayMs: minimumAutoReleaseDelayMs * 2,
-    },
-    {
-      label: '3 cycles',
-      delayMs: minimumAutoReleaseDelayMs * 3,
-    },
-  ];
+  const autoReleasePresetOptions = awayPeriodPresets(formData.cycleLength);
 
   // --- Smart-goal pot preview (derived from current form values) ---
   const sgCurrencySymbol = SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency;
@@ -837,11 +824,7 @@ export default function CreateCircle() {
     setFormData((prev) => ({
       ...prev,
       autoReleaseEnabled: checked,
-      autoReleaseDelayMs: checked
-        ? isValidAutoReleaseDelayMs(prev.cycleLength, prev.autoReleaseDelayMs)
-          ? prev.autoReleaseDelayMs
-          : getDefaultAutoReleaseDelayMs(prev.cycleLength)
-        : 0,
+      autoReleaseDelayMs: awayPeriodAfterToggle(checked, prev.cycleLength, prev.autoReleaseDelayMs),
     }));
   };
 
@@ -2373,25 +2356,16 @@ The Njangi On-Chain Team`;
 
 
               <div className="space-y-4 rounded-[24px] border border-[#e6dccd] bg-[#fcfaf6] p-4 sm:p-5">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start justify-between gap-4">
                   <div className="max-w-2xl">
-                    <div className="flex items-center flex-wrap">
-                      <h3 className="text-sm font-medium text-gray-700">Admin Liveness Fallback</h3>
-                      <InfoTooltip>
-                        <p>Optional recovery path for worst-case admin absence.</p>
-                        <p className="text-gray-300 text-xs mt-1">If enabled, the delegate gets the first 24 hours of trigger authority after this delay elapses.</p>
-                        <p className="text-gray-300 text-xs mt-1">The delay must be longer than the selected cycle length.</p>
-                      </InfoTooltip>
-                    </div>
-                    <p className="mt-2 text-sm leading-6 text-gray-600">
-                      Configure an automatic release window that can unwind the circle if the admin is deceased, missing, or permanently unreachable.
-                    </p>
+                    <h3 className="text-sm font-medium text-gray-700">{AWAY_PROTECTION_COPY.title}</h3>
+                    <p className="mt-2 text-sm leading-6 text-gray-600">{AWAY_PROTECTION_COPY.intro}</p>
                   </div>
                   <Switch.Root
                     checked={formData.autoReleaseEnabled}
                     onCheckedChange={handleAutoReleaseToggle}
-                    className="h-7 w-12 rounded-full bg-gray-200 relative data-[state=checked]:bg-[#1d2533] transition-colors duration-200"
-                    aria-label="Enable admin liveness fallback"
+                    className="h-7 w-12 shrink-0 rounded-full bg-gray-200 relative data-[state=checked]:bg-[#1d2533] transition-colors duration-200"
+                    aria-label={AWAY_PROTECTION_COPY.switchLabel}
                   >
                     <Switch.Thumb className="block h-6 w-6 rounded-full bg-white shadow-lg transition-transform duration-200 translate-x-0.5 data-[state=checked]:translate-x-[22px]" />
                   </Switch.Root>
@@ -2399,100 +2373,77 @@ The Njangi On-Chain Team`;
 
                 <div className={`rounded-[20px] border p-4 ${
                   formData.autoReleaseEnabled
-                    ? 'border-amber-200 bg-amber-50 text-amber-900'
-                    : 'border-stone-200 bg-white text-slate-600'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
                 }`}>
                   <p className="text-sm font-semibold">
-                    Admin liveness fallback {formData.autoReleaseEnabled ? 'enabled' : 'disabled'}
+                    {formData.autoReleaseEnabled ? AWAY_PROTECTION_COPY.onTitle : AWAY_PROTECTION_COPY.offTitle}
                   </p>
                   <p className="mt-2 text-sm leading-6">
-                    {formData.autoReleaseEnabled
-                      ? 'This setting is irreversible after creation. If recovery is triggered, the cycle stops and custody funds are returned to their recorded owners.'
-                      : 'Leave this off if you do not want an automatic admin-absence recovery path attached to the circle.'}
+                    {formData.autoReleaseEnabled ? AWAY_PROTECTION_COPY.onBody : AWAY_PROTECTION_COPY.offBody}
                   </p>
                 </div>
 
                 {formData.autoReleaseEnabled && (
                   <div className="space-y-4">
-                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_300px]">
-                      <div className="space-y-3 rounded-[20px] border border-stone-200 bg-white p-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <label htmlFor="auto-release-delay-days" className="text-sm font-medium text-gray-700">
-                            Delay before fallback unlocks
-                          </label>
-                          <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-slate-700">
-                            More than {formatAutoReleaseDurationDays(minimumAutoReleaseDelayDays)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <input
-                            id="auto-release-delay-days"
-                            type="number"
-                            min={minimumAllowedAutoReleaseDelayDays}
-                            step={1}
-                            value={selectedAutoReleaseDelayDays > 0 ? selectedAutoReleaseDelayDays : ''}
-                            onChange={(e) => handleAutoReleaseDelayDaysChange(e.target.value)}
-                            className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                            placeholder={`${minimumAllowedAutoReleaseDelayDays}`}
-                          />
-                          <span className="text-sm text-gray-500">days</span>
-                        </div>
-                        <p className="text-sm text-gray-500">
-                          Choose a delay longer than the circle cadence. Weekly circles must exceed 7 days, monthly circles must exceed 30 days, and so on.
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {autoReleasePresetOptions.map((preset) => {
-                            const presetDays = autoReleaseDelayMsToDays(preset.delayMs);
-                            const isSelected = formData.autoReleaseDelayMs === preset.delayMs;
-                            return (
-                              <button
-                                key={preset.label}
-                                type="button"
-                                onClick={() => {
-                                  setFormData((prev) => ({
-                                    ...prev,
-                                    autoReleaseDelayMs: preset.delayMs,
-                                  }));
-                                }}
-                                className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                                  isSelected
-                                    ? 'border-[#1d2533] bg-[#1d2533] text-white'
-                                    : 'border-stone-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-stone-50'
-                                }`}
-                              >
-                                {preset.label} ({presetDays}d)
-                              </button>
-                            );
-                          })}
-                        </div>
+                    <div className="space-y-3 rounded-[20px] border border-stone-200 bg-white p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <label htmlFor="auto-release-delay-days" className="text-sm font-medium text-gray-700">
+                          {AWAY_PROTECTION_COPY.periodLabel}
+                        </label>
+                        <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-slate-700">
+                          {awayPeriodFloorBadge(formData.cycleLength)}
+                        </span>
                       </div>
-
-                      <div className="rounded-[20px] border border-[#dbe2ec] bg-[#f3f6fb] p-4">
-                        <p className="text-sm font-medium text-[#1d2533]">Recovery window summary</p>
-                        <p className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#171923]">
-                          {selectedAutoReleaseDelayDays > 0
-                            ? formatAutoReleaseDurationDays(selectedAutoReleaseDelayDays)
-                            : 'Set a delay'}
-                        </p>
-                        <p className="mt-2 text-sm leading-6 text-[#51627b]">
-                          The delegate-exclusive recovery window can only open after this delay from circle creation. You can leave the delegate blank for now, but the circle cannot go live until one is assigned in manage.
-                        </p>
-                        <p className="mt-3 text-xs text-[#70819a]">
-                          Minimum allowed: {formatAutoReleaseDurationDays(minimumAllowedAutoReleaseDelayDays)}
-                        </p>
+                      <div className="flex items-center gap-3">
+                        <input
+                          id="auto-release-delay-days"
+                          type="number"
+                          min={defaultAwayPeriodDays}
+                          step={1}
+                          value={selectedAutoReleaseDelayDays > 0 ? selectedAutoReleaseDelayDays : ''}
+                          onChange={(e) => handleAutoReleaseDelayDaysChange(e.target.value)}
+                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                          placeholder={`${defaultAwayPeriodDays}`}
+                        />
+                        <span className="text-sm text-gray-500">{AWAY_PROTECTION_COPY.periodUnit}</span>
+                      </div>
+                      <p className="text-sm text-gray-500">{awayPeriodHint(formData.cycleLength)}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {autoReleasePresetOptions.map((preset) => {
+                          const presetDays = autoReleaseDelayMsToDays(preset.delayMs);
+                          const isSelected = formData.autoReleaseDelayMs === preset.delayMs;
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  autoReleaseDelayMs: preset.delayMs,
+                                }));
+                              }}
+                              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                                isSelected
+                                  ? 'border-[#1d2533] bg-[#1d2533] text-white'
+                                  : 'border-stone-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-stone-50'
+                              }`}
+                            >
+                              {preset.label} ({presetDays}d)
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
                     <div className="rounded-[20px] border border-[#dbe2ec] bg-[#f3f6fb] p-4">
-                      <p className="text-sm font-medium text-[#1d2533]">Trigger order</p>
-                      <div className="mt-3 space-y-3 text-sm leading-6 text-[#51627b]">
-                        <p>1. Admin heartbeat expires after {formatAutoReleaseDurationDays(selectedAutoReleaseDelayDays || minimumAllowedAutoReleaseDelayDays)}.</p>
-                        <p>2. Once members join, the admin assigns an active member as next in command from manage.</p>
-                        <p>3. That delegate gets 24 hours of exclusive recovery authority, then eligible active members can trigger the same unwind path.</p>
-                      </div>
-                      <p className="mt-3 text-xs text-[#70819a]">
-                        Recovery stops the circle and returns custody funds to their recorded owners.
-                      </p>
+                      <p className="text-sm font-medium text-[#1d2533]">{AWAY_PROTECTION_COPY.howTitle}</p>
+                      <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#51627b]">
+                        {awayProtectionSteps(formData.autoReleaseDelayMs || getDefaultAwayPeriodMs(formData.cycleLength)).map((step) => (
+                          <li key={step}>{step}</li>
+                        ))}
+                      </ol>
+                      <p className="mt-3 text-sm leading-6 text-[#51627b]">{AWAY_PROTECTION_COPY.delegateNote}</p>
                     </div>
                   </div>
                 )}
