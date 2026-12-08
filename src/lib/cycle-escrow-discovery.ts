@@ -249,8 +249,28 @@ export async function readCircleEscrowHistory(
     return escrowIds.length === 0 ? { kind: 'absent' } : { kind: 'found', escrowIds };
   } catch (err) {
     console.warn('[cycle-escrow-discovery] escrow_history read failed', { circleId, err });
-    return { kind: 'unknown' };
+    return failedRead({ kind: 'unknown' }, err);
   }
+}
+
+// ---------------------------------------------------------------------------
+// The error behind a failed read
+// ---------------------------------------------------------------------------
+
+// A read that failed is `unknown` (or a null verdict) and nothing more, so
+// what callers compare stays as it was. The error that made it fail rides
+// along here, so an error thrown because of it keeps the cause: a page can
+// wait out a rate limit it can see (circle-reading-limiter.ts, NJA-4877).
+const readFailures = new WeakMap<object, unknown>();
+
+function failedRead<T extends object>(read: T, error: unknown): T {
+  readFailures.set(read, error);
+  return read;
+}
+
+/** The error behind a read that failed in this module, when it threw one. */
+export function causeOfFailedRead(read: object | null | undefined): unknown {
+  return read ? readFailures.get(read) : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -306,7 +326,7 @@ export async function readCircleOpenRound(
     return { kind: 'found', cycleNo, recipient, escrowId };
   } catch (err) {
     console.warn('[cycle-escrow-discovery] open_round read failed', { circleId, err });
-    return { kind: 'unknown' };
+    return failedRead({ kind: 'unknown' }, err);
   }
 }
 
@@ -330,6 +350,7 @@ async function preferMarkedEscrow(
   if (marker.kind === 'unknown') {
     throw new Error(
       `[cycle-escrow-discovery] Could not read the open-round marker of ${circleId}, so whether its newest escrow is the open round is unknown.`,
+      { cause: causeOfFailedRead(marker) },
     );
   }
   if (normalizeAddress(marker.escrowId) === normalizeAddress(newest.escrowId)) return newest;
@@ -343,6 +364,7 @@ async function preferMarkedEscrow(
   if (verified.verdict === null) {
     throw new Error(
       `[cycle-escrow-discovery] Could not verify the escrow ${marker.escrowId} that the open-round marker of ${circleId} names.`,
+      { cause: causeOfFailedRead(verified) },
     );
   }
   if (verified.verdict === false) {
@@ -494,7 +516,7 @@ export async function verifyCycleEscrowForCircle(
     };
   } catch (err) {
     console.warn('[cycle-escrow-discovery] escrow verification read failed', { escrowId, err });
-    return { verdict: null };
+    return failedRead({ verdict: null }, err);
   }
 }
 
@@ -665,6 +687,8 @@ export async function findCurrentCycleEscrow(
   // Tier 1: the circle's own record of its escrows.
   const history = await readCircleEscrowHistory(client, circleId);
   let historyUnknown = history.kind === 'unknown';
+  // Why the history could not answer, when a read failed.
+  let historyFailure: unknown = causeOfFailedRead(history);
   if (history.kind === 'found') {
     // Only the current round has a marker to consult; read it alongside
     // the newest entry's verification.
@@ -681,6 +705,7 @@ export async function findCurrentCycleEscrow(
       const verified = await verifyCycleEscrowForCircle(client, escrowId, circleId, network);
       if (verified.verdict === null) {
         historyUnknown = true;
+        historyFailure = causeOfFailedRead(verified);
         break;
       }
       if (verified.verdict === false) {
@@ -730,6 +755,7 @@ export async function findCurrentCycleEscrow(
     // in its window. That is not "no round"; say so.
     throw new Error(
       `[cycle-escrow-discovery] Could not determine the current round for ${circleId}: escrow_history was unreadable and no CycleEscrowOpened event was found in the scan window.`,
+      { cause: historyFailure },
     );
   }
   return null;

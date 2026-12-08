@@ -55,35 +55,47 @@ export type CurrentRoundReading =
  * same discovery the round panel uses), that escrow's state, and the chain
  * clock. Never throws: every failure is `unknown`.
  */
+/**
+ * Runs one attempt of a read and may run it again: a read limiter's `run`
+ * (circle-reading-limiter.ts) waits out a rate limit or a failure in transit
+ * before the read counts as failed. The default runs it once.
+ */
+export type ReadAttempts = <T>(read: () => Promise<T>) => Promise<T>;
+
+const readOnce: ReadAttempts = (read) => read();
+
 export async function readCurrentRound(
   network: NetworkType,
   circleId: string,
   client: SuiClient,
+  attempts: ReadAttempts = readOnce,
 ): Promise<CurrentRoundReading> {
   try {
-    const [escrow, chainNowMs] = await Promise.all([
-      findCurrentCycleEscrow(network, circleId, { client }),
-      readChainClockMs(client),
-    ]);
-    if (!escrow) return { status: 'none' };
-    const state = await readCycleEscrowState(escrow.escrowId, network, client);
-    // Read, and not this app's escrow: by construction this cannot happen
-    // for an id discovery returned, so it is no answer either.
-    if (!state) return { status: 'unknown' };
-    return {
-      status: 'round',
-      round: {
-        roundNumber: roundNumber(state),
-        contributorsSoFar: state.contributorsSoFar,
-        requiredContributors: state.requiredContributors,
-        finalized: state.finalized,
-        claimed: state.claimed,
-        refunded: state.refunded,
-        dueAtMs: state.dueAtMs,
-        claimExpiresAtMs: state.claimExpiresAtMs,
-      },
-      chainNowMs,
-    };
+    return await attempts(async (): Promise<CurrentRoundReading> => {
+      const [escrow, chainNowMs] = await Promise.all([
+        findCurrentCycleEscrow(network, circleId, { client }),
+        readChainClockMs(client),
+      ]);
+      if (!escrow) return { status: 'none' };
+      const state = await readCycleEscrowState(escrow.escrowId, network, client);
+      // Read, and not this app's escrow: by construction this cannot happen
+      // for an id discovery returned, so it is no answer either.
+      if (!state) return { status: 'unknown' };
+      return {
+        status: 'round',
+        round: {
+          roundNumber: roundNumber(state),
+          contributorsSoFar: state.contributorsSoFar,
+          requiredContributors: state.requiredContributors,
+          finalized: state.finalized,
+          claimed: state.claimed,
+          refunded: state.refunded,
+          dueAtMs: state.dueAtMs,
+          claimExpiresAtMs: state.claimExpiresAtMs,
+        },
+        chainNowMs,
+      };
+    });
   } catch (err) {
     console.warn('[next-payout] could not read the current round', { circleId, err });
     return { status: 'unknown' };

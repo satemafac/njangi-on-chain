@@ -11,6 +11,8 @@
 // circle whose read failed is read again with the next list. A circle that
 // leaves the list (paused, finished) and comes back is read afresh. The
 // readings belong to one network. `refreshKey` reads every circle again.
+// Each read waits out a rate limit, or a read no source answered, before it
+// counts as failed (circle-reading-limiter.ts).
 //
 // List only circles whose round matters: active and not paused between laps.
 // For anything else nextPayoutView answers from the lifecycle alone.
@@ -20,6 +22,7 @@ import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { getReadingSuiClient } from '@/lib/reading-sui-client';
 import { readCurrentRound, type CurrentRoundReading } from '@/lib/next-payout';
 import { useIdKeyedReadings } from '@/hooks/useIdKeyedReadings';
+import { circleReadings } from '@/lib/circle-reading-limiter';
 
 const roundReadFailed = (reading: CurrentRoundReading) => reading.status === 'unknown';
 
@@ -32,7 +35,7 @@ export function useCurrentRounds(
   const idsKey = Array.from(new Set(circleIds)).sort().join(',');
   const readings = useIdKeyedReadings<CurrentRoundReading>(
     circleIds,
-    (id) => readCurrentRound(network, id, getReadingSuiClient(network)),
+    (id) => readCurrentRound(network, id, getReadingSuiClient(network), circleReadings.run),
     { isFailed: roundReadFailed, resetKey: network, refreshKey },
   );
 
