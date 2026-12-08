@@ -80,3 +80,18 @@ describe('W15 item 3: the circle coin is said plainly, with no mode switch', () 
     expect(PAGE).not.toContain('choose the allowed token mode');
   });
 });
+
+describe('W15 item 4: no lap count shown as the round', () => {
+  it('drops the "Cycle N" tiles; the round panel shows the circle-wide round number', () => {
+    expect(PAGE).not.toContain('cycleSummaryLabel');
+    expect(PAGE).not.toContain('cycleSummaryDetail');
+    expect(PAGE).not.toMatch(/`Cycle \$\{currentCycle\}`/);
+    expect(PAGE).not.toMatch(/>\s*Cycle\s*</);
+    expect(PAGE).not.toContain('Required per active cycle.');
+  });
+
+  it('keeps the phone snapshot a full grid without the cycle tile', () => {
+    expect(PAGE).toContain("onClick={() => scrollToContributeSection('payment')}\n                        className={`${mobileWorkspaceButtonClass} col-span-2`}");
+    expect(PAGE).toContain('md:grid md:grid-cols-2 xl:grid-cols-3');
+  });
+});

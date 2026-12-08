@@ -3146,12 +3146,8 @@ export default function ContributeToCircle() {
     }
   };
 
-  const cycleSummaryLabel = currentCycle > 0 ? `Cycle ${currentCycle}` : 'Setup';
-  const cycleSummaryDetail = circle?.pausedAfterCycle
-    ? 'Paused after payout'
-    : circle?.isActive
-      ? roundStatusCopy.roundState
-      : 'Waiting for activation';
+  // No lap ("Cycle N") tile: current_cycle counts laps, not rounds, and the
+  // round panel at the top already shows the circle-wide round number.
   const mobilePaymentAmountLabel = !circle || depositStatusUnreadable
     ? 'Unavailable'
     : selectedPaymentCurrency === 'SUI'
@@ -4176,19 +4172,8 @@ export default function ContributeToCircle() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => scrollToContributeSection('circle')}
-                        className={mobileWorkspaceButtonClass}
-                      >
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                          Cycle
-                        </p>
-                        <p className="mt-2 text-sm font-semibold text-slate-950">{cycleSummaryLabel}</p>
-                        <p className="mt-1 text-xs text-slate-500">{cycleSummaryDetail}</p>
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => scrollToContributeSection('payment')}
-                        className={mobileWorkspaceButtonClass}
+                        className={`${mobileWorkspaceButtonClass} col-span-2`}
                       >
                         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                           Payment
@@ -4202,7 +4187,7 @@ export default function ContributeToCircle() {
               )}
 
               {!loading && circle && (
-                <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-4">
+                <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
                   <div className={mutedPanelClass}>
                     <p className={sectionEyebrowClass}>Contribution</p>
                     <div className="mt-3 text-lg font-semibold text-slate-950">
@@ -4213,7 +4198,7 @@ export default function ContributeToCircle() {
                         currencyType={circle.currencyType}
                       />
                     </div>
-                    <p className="mt-2 text-sm text-slate-500">Required per active cycle.</p>
+                    <p className="mt-2 text-sm text-slate-500">A member&apos;s share for one round.</p>
                   </div>
                   <div className={mutedPanelClass}>
                     <p className={sectionEyebrowClass}>Deposit</p>
@@ -4229,15 +4214,6 @@ export default function ContributeToCircle() {
                       {depositStatusUnreadable
                         ? "Couldn't check your deposit just now."
                         : userDepositPaid ? 'Security deposit already paid.' : 'Required before contributing.'}
-                    </p>
-                  </div>
-                  <div className={mutedPanelClass}>
-                    <p className={sectionEyebrowClass}>Cycle</p>
-                    <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                      {currentCycle > 0 ? `Cycle ${currentCycle}` : 'Setup'}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {circle.pausedAfterCycle ? 'Cycle completed and awaiting resume.' : circle.isActive ? 'Payments are open for the current cycle.' : 'Waiting for activation.'}
                     </p>
                   </div>
                   <div className={mutedPanelClass}>
