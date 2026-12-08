@@ -54,3 +54,29 @@ describe('W15 item 2: the circle wallet section speaks plainly', () => {
     expect(PAGE).toContain('Couldn&apos;t read this circle&apos;s wallet just now.');
   });
 });
+
+describe('W15 item 3: the circle coin is said plainly, with no mode switch', () => {
+  it('drops the "Token Mode" tile and its switch', () => {
+    expect(PAGE).not.toContain('Token Mode');
+    expect(PAGE).not.toContain('routes active-cycle payments');
+    expect(PAGE).not.toContain('Circle mode:');
+    expect(PAGE).not.toContain('Selected payment:');
+    // The coin follows the circle alone; nothing on the page switches it.
+    expect(PAGE.match(/setCurrencyTabIndex\(/g)).toHaveLength(1);
+    expect(PAGE).toMatch(/setCurrencyTabIndex\(isSuiCircleModeEnabled \? 1 : 0\);/);
+  });
+
+  it('says "Pays in" wherever the page named a mode', () => {
+    expect(PAGE).not.toMatch(/>Mode \{circleModeLabel\}</);
+    expect(PAGE).not.toContain('Selected Mode');
+    expect(PAGE).not.toContain('modes allowed by the circle admin');
+    expect(PAGE.match(/Pays in \{circleModeLabel\}/g)).toHaveLength(2);
+    expect(PAGE).toContain('Every deposit and share in this circle is in {circleModeLabel}.');
+  });
+
+  it('names the deposit step for what it is', () => {
+    expect(PAGE).toContain('Pay Your Security Deposit');
+    expect(PAGE).toContain('Pay your security deposit here, in {circleModeLabel}.');
+    expect(PAGE).not.toContain('choose the allowed token mode');
+  });
+});

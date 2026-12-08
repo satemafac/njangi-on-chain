@@ -3350,9 +3350,9 @@ export default function ContributeToCircle() {
         <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className={sectionEyebrowClass}>Payment</p>
-            <h3 className={`${sectionTitleClass} mt-2`}>Make Contribution</h3>
+            <h3 className={`${sectionTitleClass} mt-2`}>Pay Your Security Deposit</h3>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              Review the current payment step, choose the allowed token mode, and complete this cycle&apos;s action.
+              Pay your security deposit here, in {circleModeLabel}.
             </p>
           </div>
           <button
@@ -3364,71 +3364,6 @@ export default function ContributeToCircle() {
             </svg>
             Refresh Status
           </button>
-        </div>
-
-        <div className={`${mutedPanelClass} mb-4`}>
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-              <p className={sectionEyebrowClass}>Token Mode</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className={subtleTagClass}>Circle mode: {circleModeLabel}</span>
-                <span className={subtleTagClass}>Selected payment: {selectedPaymentCurrency}</span>
-              </div>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
-                Token mode is admin-managed. {isSuiCircleModeEnabled ? 'This circle currently routes active-cycle payments in SUI.' : 'This circle currently routes active-cycle payments in USDC.'}
-              </p>
-            </div>
-            <div className="inline-flex w-full rounded-full border border-stone-200 bg-white p-1 shadow-sm sm:w-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSuiCircleModeEnabled) {
-                    toast.error('Circle is currently in SUI mode. USDC is unavailable while SUI mode is active.');
-                    return;
-                  }
-                  setCurrencyTabIndex(0);
-                }}
-                disabled={isSuiCircleModeEnabled}
-                className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition-colors sm:flex-none ${
-                  currencyTabIndex === 0
-                    ? 'bg-slate-950 text-white'
-                    : isSuiCircleModeEnabled
-                      ? 'cursor-not-allowed text-stone-400'
-                      : 'text-slate-600 hover:bg-stone-100'
-                }`}
-              >
-                USDC
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isSuiCircleModeEnabled) {
-                    toast.error('SUI mode is disabled by the circle admin.');
-                    return;
-                  }
-                  console.log(
-                    '[analytics] sui_circle_mode_selected',
-                    JSON.stringify({
-                      circleId: circle?.id,
-                      userAddress,
-                      timestamp: new Date().toISOString(),
-                    })
-                  );
-                  setCurrencyTabIndex(1);
-                }}
-                disabled={!isSuiCircleModeEnabled}
-                className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition-colors sm:flex-none ${
-                  currencyTabIndex === 1
-                    ? 'bg-slate-950 text-white'
-                    : isSuiCircleModeEnabled
-                      ? 'text-slate-600 hover:bg-stone-100'
-                      : 'cursor-not-allowed text-stone-400'
-                }`}
-              >
-                SUI
-              </button>
-            </div>
-          </div>
         </div>
 
         {/* The custody wallet id resolves separately from the rest of the circle
@@ -4171,7 +4106,7 @@ export default function ContributeToCircle() {
                   <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
                     <span className={subtleTagClass}>{circleStatusLabel}</span>
                     <span className={subtleTagClass}>{paymentStatusLabel}</span>
-                    <span className={subtleTagClass}>Mode {circleModeLabel}</span>
+                    <span className={subtleTagClass}>Pays in {circleModeLabel}</span>
                   </div>
                 )}
               </div>
@@ -4237,7 +4172,7 @@ export default function ContributeToCircle() {
                           Circle
                         </p>
                         <p className="mt-2 text-sm font-semibold text-slate-950">{circleStatusLabel}</p>
-                        <p className="mt-1 text-xs text-slate-500">Mode {circleModeLabel}</p>
+                        <p className="mt-1 text-xs text-slate-500">Pays in {circleModeLabel}</p>
                       </button>
                       <button
                         type="button"
@@ -4306,11 +4241,11 @@ export default function ContributeToCircle() {
                     </p>
                   </div>
                   <div className={mutedPanelClass}>
-                    <p className={sectionEyebrowClass}>Selected Mode</p>
+                    <p className={sectionEyebrowClass}>Pays In</p>
                     <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                      {selectedPaymentCurrency}
+                      {circleModeLabel}
                     </p>
-                    <p className="mt-2 text-sm text-slate-500">You can only use modes allowed by the circle admin.</p>
+                    <p className="mt-2 text-sm text-slate-500">Every deposit and share in this circle is in {circleModeLabel}.</p>
                   </div>
                 </div>
               )}
