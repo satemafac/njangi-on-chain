@@ -47,7 +47,7 @@ import {
   type TransactionCircleScan,
   type TransactionScanCoverage,
 } from '@/lib/transaction-circle-scan';
-import { createReadLimiter, isRateLimitedReadError } from '@/lib/read-limiter';
+import { createReadLimiter, isRateLimitedReadError, isTransientReadError } from '@/lib/read-limiter';
 import { cetusService } from '@/lib/cetus-service';
 import { ZkLoginClient } from '@/services/zkLoginClient';
 import { isSwapsEnabled } from '@/config/feature-flags';
@@ -396,13 +396,17 @@ const globalRequestQueue = new RateLimitedRequestQueue();
 // and the per-package wallet lookups) go through this limiter, not the queue
 // above. The queue's spacing was most of the load's time, and its 429 pause
 // never saw a GraphQL 429. Here reads start at once, four at a time, and only
-// a rate-limited read waits (1 s, 3 s, then 6 s: the public GraphQL service's
-// limit was seen to outlast 4 s). One still rate limited after that fails: the
-// scan ends as a degraded load, never as a shorter history.
+// a failed read waits: a rate-limited one 1 s, 3 s, then 6 s (the public
+// GraphQL service's limit was seen to outlast 4 s), one that failed in transit
+// (a 5xx, a dropped connection, a timeout) 1 s, then 3 s, as the queue's
+// retries let one blip pass. One still failing after that fails: the scan
+// ends as a degraded load, never as a shorter history.
 const circleListReads = createReadLimiter({
   concurrency: 4,
   backoffMs: [1000, 3000, 6000],
   isRateLimited: isRateLimitedReadError,
+  isTransient: isTransientReadError,
+  transientBackoffMs: [1000, 3000],
 });
 
 // Cache for getUserPackageIds to avoid repeated expensive queries
@@ -3099,8 +3103,8 @@ export default function Dashboard() {
       
       // NJA-4877: one lookup per package, all started together through the
       // circle-list limiter (they used to run one after another through the
-      // page queue, about a second each). A package whose lookup fails, a 429
-      // still refused after the limiter's waits included, adds no wallet ids;
+      // page queue, about a second each). A package whose lookup fails, after
+      // the limiter's waits for a 429 or a failure in transit, adds no wallet ids;
       // it is skipped, never read as "no wallets". Only the delete flow uses
       // a circle's wallet id, and it resolves a missing one itself.
       const lookups = await Promise.all(packageIdsToCheck.map(async (packageId) => {
@@ -3390,9 +3394,9 @@ export default function Dashboard() {
   // (stoppedAtCap, transactionsChecked) instead of only warning in the
   // console; the circle list shows it (transaction-circle-scan.ts).
   // NJA-4877: each page is read through the circle-list limiter, not the page
-  // queue (9 s of spacing for ten pages). A page that can't be read, a 429
-  // still refused after the limiter's waits included, fails the scan, and the
-  // load ends degraded. The queue's graceful mode answered such a page with
+  // queue (9 s of spacing for ten pages). A page that can't be read, after
+  // the limiter's waits for a 429 or a failure in transit, fails the scan, and
+  // the load ends degraded. The queue's graceful mode answered such a page with
   // an empty list, which the scan took for the end of the history.
   const queryUserCircleEventsFromTransactions = useCallback(async (
     client: SuiClient,

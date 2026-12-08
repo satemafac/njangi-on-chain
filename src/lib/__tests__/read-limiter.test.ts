@@ -1,4 +1,4 @@
-import { createReadLimiter, isRateLimitedReadError } from '../read-limiter';
+import { createReadLimiter, isRateLimitedReadError, isTransientReadError } from '../read-limiter';
 
 class RateLimited extends Error {
   constructor() {
@@ -98,6 +98,127 @@ describe('createReadLimiter', () => {
     expect(() => createReadLimiter({ concurrency: 0, backoffMs: [], isRateLimited })).toThrow(/positive integer/);
     expect(() => createReadLimiter({ concurrency: 1.5, backoffMs: [], isRateLimited })).toThrow(/positive integer/);
     expect(() => createReadLimiter({ concurrency: 1, backoffMs: [-1], isRateLimited })).toThrow(/not negative/);
+  });
+});
+
+class InTransit extends Error {
+  constructor() {
+    super('503 Service Unavailable');
+  }
+}
+const isTransient = (error: unknown) => error instanceof InTransit;
+
+describe('createReadLimiter with transit failures', () => {
+  it('retries a read that failed in transit, with its own waits, then returns its answer', async () => {
+    const waits: number[] = [];
+    const limiter = createReadLimiter({
+      concurrency: 1,
+      backoffMs: [100, 300, 600],
+      isRateLimited,
+      isTransient,
+      transientBackoffMs: [10, 30],
+      sleep: async (ms) => { waits.push(ms); },
+    });
+    let calls = 0;
+    const value = await limiter.run(async () => {
+      calls += 1;
+      if (calls < 3) throw new InTransit();
+      return 'read';
+    });
+    expect(value).toBe('read');
+    expect(waits).toEqual([10, 30]);
+    expect(limiter.stats()).toEqual({ settled: 1, rateLimited: 0, gaveUp: 0 });
+  });
+
+  it('fails a read still failing in transit after its last wait, never answering empty', async () => {
+    const limiter = createReadLimiter({
+      concurrency: 1,
+      backoffMs: [100, 300, 600],
+      isRateLimited,
+      isTransient,
+      transientBackoffMs: [10, 30],
+      sleep: async () => {},
+    });
+    const read = jest.fn(async () => { throw new InTransit(); });
+    await expect(limiter.run(read)).rejects.toBeInstanceOf(InTransit);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(limiter.stats()).toEqual({ settled: 1, rateLimited: 0, gaveUp: 1 });
+  });
+
+  it('counts rate limits and transit failures apart, each against its own waits', async () => {
+    const waits: number[] = [];
+    const limiter = createReadLimiter({
+      concurrency: 1,
+      backoffMs: [100],
+      isRateLimited,
+      isTransient,
+      transientBackoffMs: [10],
+      sleep: async (ms) => { waits.push(ms); },
+    });
+    const failures = [new InTransit(), new RateLimited()];
+    const value = await limiter.run(async () => {
+      const failure = failures.shift();
+      if (failure) throw failure;
+      return 'read';
+    });
+    expect(value).toBe('read');
+    expect(waits).toEqual([10, 100]);
+    expect(limiter.stats()).toEqual({ settled: 1, rateLimited: 1, gaveUp: 0 });
+  });
+
+  it('retries no transit failure unless told how', async () => {
+    const limiter = createReadLimiter({ concurrency: 1, backoffMs: [100], isRateLimited, sleep: async () => {} });
+    const read = jest.fn(async () => { throw new InTransit(); });
+    await expect(limiter.run(read)).rejects.toBeInstanceOf(InTransit);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a transit wait that cannot work', () => {
+    expect(() =>
+      createReadLimiter({ concurrency: 1, backoffMs: [], isRateLimited, isTransient, transientBackoffMs: [Number.NaN] }),
+    ).toThrow(/not negative/);
+  });
+});
+
+describe('isTransientReadError', () => {
+  it('knows a server error in each transport\'s words', () => {
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql answered 503'))).toBe(true);
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql answered 500'))).toBe(true);
+    expect(isTransientReadError(new Error('Unexpected status code: 502'))).toBe(true);
+    expect(isTransientReadError(new Error('504 Gateway Timeout'))).toBe(true);
+    expect(isTransientReadError(new Error('UNAVAILABLE: upstream connect error'))).toBe(true);
+    expect(isTransientReadError(new Error('DEADLINE_EXCEEDED: deadline exceeded'))).toBe(true);
+  });
+
+  it('knows a connection that failed, dropped or timed out', () => {
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql did not answer: fetch failed'))).toBe(true);
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql did not answer: This operation was aborted'))).toBe(true);
+    expect(isTransientReadError(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isTransientReadError(new Error('read ECONNRESET'))).toBe(true);
+    expect(isTransientReadError(new Error('socket hang up'))).toBe(true);
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql returned errors: Request timed out'))).toBe(true);
+  });
+
+  it('finds one wrapped as the cause of a list read that failed', () => {
+    const page = new Error('[sui-graphql] https://graphql.example/graphql answered 502');
+    const list = new Error('events could not be read', { cause: page });
+    expect(isTransientReadError(new Error('scan failed', { cause: list }))).toBe(true);
+  });
+
+  it('leaves a rate limit to its own waits', () => {
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql answered 429'))).toBe(false);
+    expect(isTransientReadError(new Error('Unexpected status code: 429'))).toBe(false);
+  });
+
+  it('does not retry an answer that asking again would repeat', () => {
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql answered 400'))).toBe(false);
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql answered 404'))).toBe(false);
+    expect(isTransientReadError(new Error('Unexpected status code: 403'))).toBe(false);
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql returned errors: Invalid filter'))).toBe(false);
+    expect(isTransientReadError(new Error('[sui-graphql] https://graphql.example/graphql sent an unreadable body'))).toBe(false);
+    expect(isTransientReadError(new Error('object 5030 not found'))).toBe(false);
+    expect(isTransientReadError(null)).toBe(false);
+    expect(isTransientReadError(undefined)).toBe(false);
   });
 });
 

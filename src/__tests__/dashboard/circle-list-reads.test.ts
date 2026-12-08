@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { createReadLimiter, isRateLimitedReadError } from '@/lib/read-limiter';
+import { createReadLimiter, isRateLimitedReadError, isTransientReadError } from '@/lib/read-limiter';
 import { scanRecentTransactions } from '@/lib/transaction-circle-scan';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/pages/dashboard.tsx'), 'utf8');
@@ -30,6 +30,12 @@ describe('dashboard circle-list reads', () => {
   it('pace through a limiter that knows a GraphQL 429', () => {
     expect(SOURCE).toMatch(
       /const circleListReads = createReadLimiter\(\{[\s\S]{0,120}isRateLimited: isRateLimitedReadError,/,
+    );
+  });
+
+  it('retry a read that failed in transit, twice, as the queue let one blip pass', () => {
+    expect(SOURCE).toMatch(
+      /isRateLimited: isRateLimitedReadError,\s*isTransient: isTransientReadError,\s*transientBackoffMs: \[1000, 3000\],\s*\}\);/,
     );
   });
 
@@ -102,5 +108,62 @@ describe('a scan page still rate limited after the waits', () => {
     // The first page, then the second page three times: once and two retries.
     expect(reads).toBe(4);
     expect(limiter.stats()).toEqual({ settled: 2, rateLimited: 3, gaveUp: 1 });
+  });
+});
+
+describe('a scan page that fails in transit', () => {
+  const limiterLikeTheDashboard = () =>
+    createReadLimiter({
+      concurrency: 4,
+      backoffMs: [1000, 3000, 6000],
+      isRateLimited: isRateLimitedReadError,
+      isTransient: isTransientReadError,
+      transientBackoffMs: [1000, 3000],
+      sleep: () => Promise.resolve(),
+    });
+
+  it('is read again, so one blip does not end the load degraded', async () => {
+    const limiter = limiterLikeTheDashboard();
+    let failures = 1;
+    const scan = await scanRecentTransactions<string>((cursor) =>
+      limiter.run(async () => {
+        if (cursor === undefined) return { data: ['tx-1'], hasNextPage: true, nextCursor: 'page-2' };
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error('https://graphql.example.invalid/graphql answered 503');
+        }
+        return { data: ['tx-2'], hasNextPage: false, nextCursor: null };
+      }),
+    );
+    expect(scan).toEqual({ transactions: ['tx-1', 'tx-2'], stoppedAtCap: false, transactionsChecked: 2 });
+  });
+
+  it('still fails the scan when it keeps failing after the waits', async () => {
+    const limiter = limiterLikeTheDashboard();
+    let reads = 0;
+    const scan = scanRecentTransactions<string>((cursor) =>
+      limiter.run(async () => {
+        reads += 1;
+        if (cursor === undefined) return { data: ['tx-1'], hasNextPage: true, nextCursor: 'page-2' };
+        throw new Error('https://graphql.example.invalid/graphql did not answer: fetch failed');
+      }),
+    );
+    await expect(scan).rejects.toThrow('did not answer');
+    // The first page, then the second page three times: once and two retries.
+    expect(reads).toBe(4);
+    expect(limiter.stats()).toEqual({ settled: 2, rateLimited: 0, gaveUp: 1 });
+  });
+
+  it('is not retried when the service refused the request itself', async () => {
+    const limiter = limiterLikeTheDashboard();
+    let reads = 0;
+    const scan = scanRecentTransactions<string>(() =>
+      limiter.run(async () => {
+        reads += 1;
+        throw new Error('https://graphql.example.invalid/graphql answered 400');
+      }),
+    );
+    await expect(scan).rejects.toThrow('answered 400');
+    expect(reads).toBe(1);
   });
 });

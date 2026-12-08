@@ -12,8 +12,13 @@
 // per entry in `backoffMs`. A read that is still rate limited after the last
 // wait fails with its error. It never resolves to an empty answer, so the
 // caller counts it as couldn't-read (an unreadable circle, a degraded scan),
-// never as "nothing there". Any other error fails at once: the reads already
-// fail over between transports below this.
+// never as "nothing there".
+//
+// A read that failed in transit (a 5xx, a dropped connection, a timeout) is
+// retried too, when the caller says how (`isTransient`, `transientBackoffMs`):
+// the queue this replaced retried such a failure, so one blip during a load
+// recovered quietly instead of ending the load degraded. Any other error (a
+// 4xx other than 429, an answer that can't be read) fails at once.
 
 export interface ReadLimiterOptions {
   /** Reads in flight at most. */
@@ -22,6 +27,10 @@ export interface ReadLimiterOptions {
   backoffMs: readonly number[];
   /** Whether an error is a rate limit (HTTP 429 or the transport's equivalent). */
   isRateLimited: (error: unknown) => boolean;
+  /** Whether an error is a failure in transit worth trying again. Checked after isRateLimited. */
+  isTransient?: (error: unknown) => boolean;
+  /** The wait before each retry of a transient failure; its length is the number of retries. */
+  transientBackoffMs?: readonly number[];
   /** For tests. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -31,7 +40,7 @@ export interface ReadLimiterStats {
   settled: number;
   /** Rate-limited attempts, retried or not. */
   rateLimited: number;
-  /** Reads that were still rate limited after the last wait, and failed. */
+  /** Reads that failed after their last wait (still rate limited, or still failing in transit). */
   gaveUp: number;
 }
 
@@ -41,6 +50,19 @@ export interface ReadLimiter {
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The messages of `error` and of each `cause` below it, outermost first. */
+function messagesOf(error: unknown): string[] {
+  const messages: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current != null; depth += 1) {
+    const message =
+      current instanceof Error ? current.message : typeof current === 'string' ? current : '';
+    if (message) messages.push(message);
+    current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
+  }
+  return messages;
+}
 
 const RATE_LIMIT_PATTERNS: readonly RegExp[] = [
   // Sui GraphQL (sui-graphql-reads.ts postSuiGraphql): "<url> answered 429".
@@ -60,22 +82,46 @@ const RATE_LIMIT_PATTERNS: readonly RegExp[] = [
  * JSON-RPC wording, so a GraphQL 429 ("answered 429") never counted as one.
  */
 export function isRateLimitedReadError(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < 6 && current != null; depth += 1) {
-    const message =
-      current instanceof Error ? current.message : typeof current === 'string' ? current : '';
-    if (message && RATE_LIMIT_PATTERNS.some((pattern) => pattern.test(message))) return true;
-    current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
-  }
-  return false;
+  return messagesOf(error).some((message) => RATE_LIMIT_PATTERNS.some((pattern) => pattern.test(message)));
+}
+
+const TRANSIENT_PATTERNS: readonly RegExp[] = [
+  // Sui GraphQL: a 5xx ("<url> answered 503"), or no answer at all: the fetch
+  // failed or was aborted at the read's timeout ("<url> did not answer: ...").
+  /\banswered 5\d\d\b/,
+  /\bdid not answer\b/,
+  // JSON-RPC transport: "Unexpected status code: 503".
+  /unexpected status code:\s*5\d\d\b/i,
+  /\b(?:bad gateway|service unavailable|gateway time-?out)\b/i,
+  // gRPC's in-transit statuses.
+  /\b(?:UNAVAILABLE|DEADLINE_EXCEEDED)\b/,
+  // The connection itself.
+  /failed to fetch|fetch failed|network request failed|networkerror/i,
+  /\b(?:econnreset|econnrefused|etimedout|eai_again|und_err_socket|und_err_connect_timeout)\b/i,
+  /socket hang up/i,
+  /\btimed? ?out\b|\btimeout\b/i,
+  /\baborted\b|aborterror/i,
+];
+
+/**
+ * Whether a read failed in transit (a 5xx, a dropped or refused connection,
+ * a timeout), in any of the transports' words, looking through the error's
+ * `cause` chain. A rate limit is not one (isRateLimitedReadError), nor is any
+ * other 4xx: asking again would get the same answer.
+ */
+export function isTransientReadError(error: unknown): boolean {
+  if (isRateLimitedReadError(error)) return false;
+  return messagesOf(error).some((message) => TRANSIENT_PATTERNS.some((pattern) => pattern.test(message)));
 }
 
 export function createReadLimiter(options: ReadLimiterOptions): ReadLimiter {
   const { concurrency, backoffMs, isRateLimited } = options;
+  const isTransient = options.isTransient ?? (() => false);
+  const transientBackoffMs = options.transientBackoffMs ?? [];
   if (!Number.isInteger(concurrency) || concurrency <= 0) {
     throw new Error(`read limiter concurrency ${String(concurrency)} is not a positive integer`);
   }
-  if (backoffMs.some((ms) => !Number.isFinite(ms) || ms < 0)) {
+  if ([...backoffMs, ...transientBackoffMs].some((ms) => !Number.isFinite(ms) || ms < 0)) {
     throw new Error('read limiter back-off waits must be finite and not negative');
   }
   const sleep = options.sleep ?? defaultSleep;
@@ -97,7 +143,10 @@ export function createReadLimiter(options: ReadLimiterOptions): ReadLimiter {
   };
 
   const run = async <T>(read: () => Promise<T>): Promise<T> => {
-    for (let attempt = 0; ; attempt += 1) {
+    // Each kind of failure has its own count of retries.
+    let rateLimitedAttempts = 0;
+    let transientAttempts = 0;
+    for (;;) {
       await acquire();
       let outcome: { ok: true; value: T } | { ok: false; error: unknown };
       try {
@@ -105,24 +154,31 @@ export function createReadLimiter(options: ReadLimiterOptions): ReadLimiter {
       } catch (error) {
         outcome = { ok: false, error };
       } finally {
-        // The slot is free while a rate-limited read waits to retry.
+        // The slot is free while a failed read waits to retry.
         release();
       }
       if (outcome.ok) {
         stats.settled += 1;
         return outcome.value;
       }
-      if (!isRateLimited(outcome.error)) {
+      let wait: number | undefined;
+      if (isRateLimited(outcome.error)) {
+        stats.rateLimited += 1;
+        wait = backoffMs[rateLimitedAttempts];
+        rateLimitedAttempts += 1;
+      } else if (isTransient(outcome.error)) {
+        wait = transientBackoffMs[transientAttempts];
+        transientAttempts += 1;
+      } else {
         stats.settled += 1;
         throw outcome.error;
       }
-      stats.rateLimited += 1;
-      if (attempt >= backoffMs.length) {
+      if (wait === undefined) {
         stats.settled += 1;
         stats.gaveUp += 1;
         throw outcome.error;
       }
-      await sleep(backoffMs[attempt]);
+      await sleep(wait);
     }
   };
 
