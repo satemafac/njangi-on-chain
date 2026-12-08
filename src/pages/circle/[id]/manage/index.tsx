@@ -56,6 +56,7 @@ import BillingUpsellModal, {
 import { humanizeErrorMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
 import { JOIN_REQUESTS_LOAD_FAILED, joinRequestAccessMessage } from '@/lib/join-request-access-copy';
 import { JOIN_REQUEST_TIME_UNKNOWN, formatJoinRequestTime } from '@/lib/join-request-time';
+import { ADVANCED_TILE, MANAGE_PAGE_EYEBROW, MANAGE_PAGE_INTRO, safetyTile } from '@/lib/manage-page-copy';
 import {
   ZkLoginClient,
   ZkLoginError,
@@ -4438,6 +4439,20 @@ export default function ManageCircle() {
   const currentUserVote = recoveryProposalUi?.currentUserVote ?? null;
   const canCurrentUserVote = recoveryProposalUi?.canVote ?? false;
   const recoveryVoteProgress = recoveryProposalUi?.progressPercent ?? 0;
+  // The phone shortcut tile for the safety section (manage-page-copy.ts).
+  const safetyTileCopy = safetyTile({
+    statusKnown: recoveryStatus !== null,
+    loadError: recoveryStatusError,
+    rawState: recoveryStatus?.rawState ?? null,
+    proposal:
+      recoveryProposal && recoveryProposalUi
+        ? {
+            yesVotes: recoveryProposal.yesVotes,
+            majorityThreshold: recoveryProposal.majorityThreshold,
+            phase: recoveryProposalUi.phase,
+          }
+        : null,
+  });
   const recoveryStablecoinMeta = resolveStablecoinMetadata(
     circle?.custody?.stablecoinCoinType || circle?.custody?.stablecoinType || null,
   );
@@ -4761,7 +4776,7 @@ export default function ManageCircle() {
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
-                  <p className={sectionEyebrowClass}>Admin Workspace</p>
+                  <p className={sectionEyebrowClass}>{MANAGE_PAGE_EYEBROW}</p>
                   <h2 className="mt-3 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
                 {!loading && circle ? circle.name : 'Manage Circle'}
                 {!loading && circle && (
@@ -4771,7 +4786,7 @@ export default function ManageCircle() {
                 )}
               </h2>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    Control membership, deposits, payout flow, and token routing from one place.
+                    {MANAGE_PAGE_INTRO}
                   </p>
                 </div>
               {!loading && circle && (
@@ -4868,13 +4883,13 @@ export default function ManageCircle() {
                           className={mobileWorkspaceButtonClass}
                         >
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Recovery
+                            {safetyTileCopy.eyebrow}
                           </p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {recoveryStatus?.stateLabel || 'Active'}
+                            {safetyTileCopy.title}
                           </p>
                           <p className="mt-1 text-xs text-slate-500">
-                            {recoveryProposal ? `${recoveryProposal.yesVotes}/${recoveryProposal.majorityThreshold} approvals` : 'Emergency stop controls'}
+                            {safetyTileCopy.detail}
                           </p>
                         </button>
                         <button
@@ -4943,10 +4958,10 @@ export default function ManageCircle() {
                           className={mobileWorkspaceButtonClass}
                         >
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Tools
+                            {ADVANCED_TILE.eyebrow}
                           </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">Token routing</p>
-                          <p className="mt-1 text-xs text-slate-500">Advanced admin setup</p>
+                          <p className="mt-2 text-sm font-semibold text-slate-950">{ADVANCED_TILE.title}</p>
+                          <p className="mt-1 text-xs text-slate-500">{ADVANCED_TILE.detail}</p>
                         </button>
                       </div>
                     </div>
