@@ -38,7 +38,7 @@ describe('create-circle form: Penalty Rules section (NJA-3334)', () => {
     // are about the right text and not vacuously true.
     expect(source).toContain('const prepareCircleCreationData = (');
     expect(source).toContain('const serializedData = {');
-    expect(source).toContain('Admin Liveness Fallback');
+    expect(source).toContain('AWAY_PROTECTION_COPY.title');
   });
 
   it('renders no Penalty Rules section or penalty copy', () => {
