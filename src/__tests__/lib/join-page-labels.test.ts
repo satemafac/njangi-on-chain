@@ -1,18 +1,14 @@
 /**
- * Join page: plain coin chip and organizer row (src/lib/join-page-labels.ts).
+ * Join page: a plain coin chip and no organizer address (src/lib/join-page-labels.ts).
  *
  * The 2026-12-08 phone walk found a "USD SETTLEMENT" chip (nothing settles in
  * dollars; the circle pays in its coin) and a "Circle admin 0x…" row.
- * Synthetic addresses and names only.
  */
 import { readFileSync } from 'fs';
 import path from 'path';
 import { extractUserFacingText } from '../../../scripts/lib/copy-guard';
 import { DICTIONARIES } from '@/lib/i18n';
-import { joinOrganizerRow, joinPaysInCoin } from '@/lib/join-page-labels';
-
-const ORGANIZER = `0x${'a'.repeat(64)}`;
-const MEMBER = `0x${'b'.repeat(64)}`;
+import { joinPaysInCoin } from '@/lib/join-page-labels';
 
 describe('joinPaysInCoin', () => {
   it('names the coin the circle pays in', () => {
@@ -26,29 +22,6 @@ describe('joinPaysInCoin', () => {
   });
 });
 
-describe('joinOrganizerRow', () => {
-  it('shows the organizer their own name from sign-in', () => {
-    expect(joinOrganizerRow({ organizerAddress: ORGANIZER, viewerAddress: ORGANIZER, viewerName: ' Test Organizer ' }))
-      .toEqual({ kind: 'name', name: 'Test Organizer' });
-  });
-
-  it('says "You" to an organizer with no name on file', () => {
-    expect(joinOrganizerRow({ organizerAddress: ORGANIZER, viewerAddress: ORGANIZER, viewerName: null }))
-      .toEqual({ kind: 'you' });
-  });
-
-  it('matches the organizer address in any letter case', () => {
-    expect(joinOrganizerRow({ organizerAddress: ORGANIZER.toUpperCase(), viewerAddress: ORGANIZER }))
-      .toEqual({ kind: 'you' });
-  });
-
-  it('leaves the row out for anyone else, and when signed out', () => {
-    expect(joinOrganizerRow({ organizerAddress: ORGANIZER, viewerAddress: MEMBER, viewerName: 'Test Member' })).toBeNull();
-    expect(joinOrganizerRow({ organizerAddress: ORGANIZER, viewerAddress: null })).toBeNull();
-    expect(joinOrganizerRow({ organizerAddress: '', viewerAddress: ORGANIZER })).toBeNull();
-  });
-});
-
 describe('join page wording', () => {
   const en = DICTIONARIES.en as Record<string, string>;
   const fr = DICTIONARIES.fr as Record<string, string>;
@@ -57,12 +30,11 @@ describe('join page wording', () => {
     'utf8',
   );
 
-  it('has plain chip and row labels in English and French', () => {
+  it('has a plain chip label in English and French, and no "Circle admin" label', () => {
     expect(en['join.paysIn']).toBe('Pays in {coin}');
     expect(fr['join.paysIn']).toContain('{coin}');
-    expect(en['join.organizer']).toBe('Organizer');
-    expect(fr['join.organizer']).toBeTruthy();
     expect(en['join.circleAdmin']).toBeUndefined();
+    expect(fr['join.circleAdmin']).toBeUndefined();
   });
 
   it('no longer says "settlement" or shows the organizer address', () => {
@@ -72,8 +44,14 @@ describe('join page wording', () => {
     expect(page).not.toContain("t('join.circleAdmin')");
   });
 
-  it('builds the chip and the row from the helpers', () => {
+  it('builds the chip from the helper', () => {
     expect(page).toContain("t('join.paysIn', { coin: joinPaysInCoin(circle.coin) as string })");
-    expect(page).toMatch(/joinOrganizerRow\(\{ organizerAddress: circle\.admin, viewerAddress: userAddress, viewerName: account\?\.name \}\)/);
+  });
+
+  it('renders no organizer row: there is no name to show, and never the address', () => {
+    // The organizer is sent to the circle page before the details render, and
+    // nobody else has a name source for them, so the row has no viewer.
+    expect(page).not.toMatch(/\{\s*circle\.admin\s*\}/);
+    expect(page).not.toMatch(/(?:formatAddress|shortenAddress)\(circle\.admin\)/);
   });
 });

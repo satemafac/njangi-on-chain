@@ -41,7 +41,7 @@ import {
 } from '@/lib/invite-preview';
 import { getCurrentNetwork } from '@/services/network-config';
 import { circleCoinFromConfig, formatUsdcFromCents, type CircleCoin } from '@/lib/circle-coin-display';
-import { joinOrganizerRow, joinPaysInCoin } from '@/lib/join-page-labels';
+import { joinPaysInCoin } from '@/lib/join-page-labels';
 import { CIRCLE_READ_RETRY_WAITS_MS, isRetryableCircleReadFailure } from '@/lib/circle-read-retry';
 
 // Define Circle type
@@ -906,10 +906,6 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
     'text-[0.72rem] font-semibold uppercase tracking-[0.32em] text-[#6b7280]';
   const badgeClass =
     'inline-flex items-center rounded-full border border-[#ddd4c5] bg-white px-4 py-2 text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-[#64748b]';
-  // Shown only to the organizer themself; see src/lib/join-page-labels.ts.
-  const organizerRow = circle
-    ? joinOrganizerRow({ organizerAddress: circle.admin, viewerAddress: userAddress, viewerName: account?.name })
-    : null;
   const secondaryActionClass =
     'inline-flex items-center justify-center gap-2 rounded-full border border-[#d8cfbf] bg-white px-5 py-3 text-sm font-semibold text-[#1f2430] transition-all duration-200 hover:border-[#cbbfae] hover:bg-[#fcfbf8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70819b]/30';
   const primaryActionClass =
@@ -1134,7 +1130,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                           />
                         </dd>
                       </div>
-                      <div className={`flex items-start justify-between gap-4 ${organizerRow ? 'border-b border-[#ece4d7] pb-4' : ''}`}>
+                      <div className="flex items-start justify-between gap-4">
                         <dt className="text-sm font-medium text-[#667085]">
                           Contribution cadence
                         </dt>
@@ -1142,16 +1138,6 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                           {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
                         </dd>
                       </div>
-                      {organizerRow && (
-                        <div className="flex items-start justify-between gap-4">
-                          <dt className="text-sm font-medium text-[#667085]">
-                            {t('join.organizer')}
-                          </dt>
-                          <dd className="text-right text-sm font-semibold text-[#171923]">
-                            {organizerRow.kind === 'name' ? organizerRow.name : t('join.organizerYou')}
-                          </dd>
-                        </div>
-                      )}
                     </dl>
                   </div>
                 </div>
