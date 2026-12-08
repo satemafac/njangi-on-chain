@@ -51,3 +51,25 @@ describe('dashboard older transaction history', () => {
     expect(SOURCE).toMatch(/\{isLoadingOlderHistory \? HISTORY_LOADING_OLDER : HISTORY_SHOW_OLDER\}/);
   });
 });
+
+describe('dashboard first page of transaction history', () => {
+  const start = SOURCE.indexOf('const fetchTransactionHistory = useCallback(');
+  const body = SOURCE.slice(start, SOURCE.indexOf('const loadOlderTransactions = useCallback(', start));
+
+  it('numbers each first-page load', () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(body).toMatch(/historyLoad\.current \+= 1;\s*const load = historyLoad\.current;/);
+  });
+
+  it('drops a first page that an overlapping newer load replaced, before it writes anything', () => {
+    expect(body).toMatch(/null,\s*\);\s*if \(load !== historyLoad\.current\) return \[\];\s*if \(sentResponse\.failed\) \{/);
+    expect(body).toMatch(
+      /catch \(error\) \{\s*console\.error\('Error fetching transaction history:', error\);\s*if \(load !== historyLoad\.current\) return \[\];\s*setTransactionHistory\(\[\]\);/,
+    );
+  });
+
+  it('leaves the loading state to the latest load', () => {
+    expect(body).toMatch(/finally \{\s*if \(load === historyLoad\.current\) setIsLoadingHistory\(false\);\s*\}/);
+    expect(body.match(/setIsLoadingHistory\(false\)/g)).toHaveLength(1);
+  });
+});
