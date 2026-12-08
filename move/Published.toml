@@ -10,9 +10,9 @@ version = 1
 
 [published.testnet]
 chain-id = "4c78adac"
-published-at = "0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee"
+published-at = "0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef"
 original-id = "0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02"
-version = 11
-toolchain-version = "1.81.0"
+version = 12
+toolchain-version = "1.85.2"
 build-config = { flavor = "sui", edition = "2024" }
 upgrade-capability = "0xc590f7b3ad86a637d2a85100703417b1a918dd02d64ebdc2c8413d0d179a7cb4"

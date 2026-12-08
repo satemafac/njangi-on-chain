@@ -125,7 +125,8 @@ Frontend → zkLogin API (/api/zkLogin) → Move Contract → Event Parsing → 
 - **After ANY Move upgrade, five things must move together or chain and
   source drift**: merge the branch you published from, bump
   `move/Published.toml` (`published-at`, `version`), bump the in-code
-  lineage table in `src/lib/circle-chain.ts` (`publishedAt`; keep every
+  lineage table in `src/lib/package-lineage.ts`, re-exported by
+  `src/lib/circle-chain.ts` (`publishedAt`; keep every
   version that DEFINED types/events reachable — `getPackageLookupIds` feeds
   event filters keyed by defining package), set the new id in `.env.local`
   AND the Vercel Production env (a Move publish never redeploys the web app —
@@ -447,31 +448,32 @@ Heroku is retired: Vercel is the only deploy target. The `Procfile`,
 **Testnet package versions** (read the UpgradeCap `0xc590f7b3…` for truth):
 | version | package id | contents / status |
 |---|---|---|
-| 1 | `0x89cddf4d…` (original; all object types) | — |
-| 6 | `0x859e3add…` | superseded 2026-09-06 |
+| 1 | `0x89cddf4d…` (original; all object types) | published 2026-06-12, tx `4QJj9JMD…` |
+| 2 | `0x5065df51…` | `njangi_goal_pool`; published 2026-06-15, tx `EeT4TtK8…`; superseded the same day |
+| 3 | `0x5578b73b…` | goals by amount and date; published 2026-06-15, tx `AS55AtXX…`; superseded 2026-08-02 |
+| 4 | `0x1a5fd487…` | rotation order locked mid-cycle; published 2026-08-02, tx `2YA7LLiG…`; superseded 2026-08-20 |
+| 5 | `0x98896667…` | a running circle can join mid-rotation (migration ledger in a dynamic field); published 2026-08-20, tx `9qZkhw1H…`; superseded 2026-08-23 |
+| 6 | `0x859e3add…` | Circle Record v1.1 timed entries (defines the types `timedEntriesPackageId` anchors); published 2026-08-23, tx `8i3i3H8s…`; superseded 2026-09-06 |
 | 7 | `0x9250490b…` | PR #19 (`resume_cycle` keeps deposits, `reconcile_deposit_paid`); published 2026-09-06 19:14Z, tx `HXPdLZJB…`; superseded the same night |
-| 8 | `0x401ed420…` | PR #20 (open-round marker, abort 234 `E_ROUND_ALREADY_OPEN`, `release_open_round`); published 2026-09-06 ~20:20Z, tx `H87Dirpn…`; guard verified live in lap 5; `NEXT_PUBLIC_ESCROW_ROUND_GUARD_ENABLED=true`; superseded by v9 the same night |
+| 8 | `0x401ed420…` | PR #20 (open-round marker, abort 234 `E_ROUND_ALREADY_OPEN`, `release_open_round`); published 2026-09-07 00:17Z (20:17 EDT on 09-06), tx `H87Dirpn…`; guard verified live in lap 5; `NEXT_PUBLIC_ESCROW_ROUND_GUARD_ENABLED=true`; superseded by v9 the same night |
 | 9 | `0xf8afd3df…` | PR #14 (`create_circle` stores the real custody `wallet_id`; `create_custody_wallet_returning_id`); published 2026-09-06 with `sui` 1.79.0, tx `Ap9Xpvx2…`, from `main` 5864d5f; superseded by v10 |
 | 10 | `0x1ee9995c…` | PR #83 (`finalize_and_redeem*` collects an already-finalized round: same guards as `redeem_claim`, a finalized round's stray `Claim` is void, 206); published 2026-10-03 with `sui` 1.81.0, tx `Ew6fu3Am…`, ~0.77 SUI; `NEXT_PUBLIC_ESCROW_FINALIZED_COLLECT_ENABLED=true`; defines no new types; superseded by v11 |
-| 11 | `0x5f71b5c8…` | PR #109 (circles pin their coin and amounts, `create_circle_with_asset<T>`; security deposits are per-member records in the circle's custody wallet, `post_security_deposit<T>`; stop once, then `refund_asset<T>` per coin; `adopt_asset_policy<T>` converts older circles; opens need a running, unpaused circle, 236/237; retired entrypoints abort 89; AssetRegistry blessed by the UpgradeCap); published 2026-10-05 with `sui` 1.81.0, tx `36HdQaWL…`, ~0.77 SUI; registry setup tx `66SxWiGE…` (SUI roles 3; USDC registered, roles 7, Pyth USDC/USD feed, display-only); `NEXT_PUBLIC_V11_ENABLED=true` must flip together with the package id; defines new types and events (`assetTermsPackageId`); all references point here |
-**Waiting on a publish (v12 candidate, branch
-`fix/round-cancel-window-and-wind-down`):** a round's due date is floored at
-open time + 7 days so a late-opened round is never born cancellable
-(`MIN_ROUND_WINDOW_MS`); one member, one seat (`E_DUPLICATE_ROTATION_SEAT`
-94, and `set_rotation_position` moves a seated member); and the planned
-close `complete_circle` (admin, paused circle, no open round: 57 / 95 / 93)
-with its `CircleCompletion` dynamic field. The app's "Close the circle"
-chains `refund_asset<T>` and stays behind `NEXT_PUBLIC_CIRCLE_WIND_DOWN_ENABLED`
-until that package is live. Upgrade with the CLI: `suiup install
-sui@testnet -y` when it lags the network, then `sui client upgrade
---upgrade-capability <cap from Published.toml>` from `move/` — the CLI holds
-the deployer key and rewrites `Published.toml` itself.
+| 11 | `0x5f71b5c8…` | PR #109 (circles pin their coin and amounts, `create_circle_with_asset<T>`; security deposits are per-member records in the circle's custody wallet, `post_security_deposit<T>`; stop once, then `refund_asset<T>` per coin; `adopt_asset_policy<T>` converts older circles; opens need a running, unpaused circle, 236/237; retired entrypoints abort 89; AssetRegistry blessed by the UpgradeCap); published 2026-10-05 with `sui` 1.81.0, tx `36HdQaWL…`, ~0.77 SUI; registry setup tx `66SxWiGE…` (SUI roles 3; USDC registered, roles 7, Pyth USDC/USD feed, display-only); `NEXT_PUBLIC_V11_ENABLED=true` must flip together with the package id; defines new types and events (`assetTermsPackageId`); superseded by v12 |
+| 12 | `0xa6817276…` | commit `1f3346ed` (a round's due date is floored at open time + 7 days, `MIN_ROUND_WINDOW_MS`, so a late-opened round is never born cancellable; one member, one seat, `E_DUPLICATE_ROTATION_SEAT` 94, and `set_rotation_position` moves a seated member; the planned close `complete_circle`: admin, paused at the end of a lap, no open round, 57 / 95 / 93, records a `CircleCompletion` dynamic field and emits `CircleCompleted`, then `refund_asset<T>` / `claim_own_refund<T>` return every deposit); published 2026-12-08 15:10Z with `sui` 1.85.2, tx `EX1z5CFe…`, ~1.94 SUI; `complete_circle` verified by devInspect (abort 57 on a running circle; v11 has no such function); no repair entrypoint; the app's "Close the circle" (chains `refund_asset<T>`) needs `NEXT_PUBLIC_CIRCLE_WIND_DOWN_ENABLED=true` set together with the package id; defines new types and an event (`circleCompletionPackageId`); all references point here |
+
+**No Move change is waiting on a publish.** For the next upgrade use the
+CLI: `suiup install sui@testnet -y` when it lags the network (v12 needed
+1.85.2 for protocol 144), make sure the deployer that holds the UpgradeCap
+can pay (v12 cost ~1.94 SUI; the `--dry-run` simulates with a stand-in gas
+coin, so it passes even when the real balance cannot), then `sui client
+upgrade --upgrade-capability <cap from Published.toml>` from `move/` — the
+CLI holds the deployer key and rewrites `Published.toml` itself.
 
 **Mainnet (decided 2026-10-18)**: mainnet launches on a FRESH package
 lineage; the runbook is `docs/mainnet-publish-scope.md`. Never run
 `sui client upgrade` against the March 2026 v1 package `0x7bf52748…`
 (`[published.mainnet]` in `move/Published.toml`, and still the mainnet
-entry in `src/lib/circle-chain.ts` and `src/services/circle-service.ts`).
+entry in `src/lib/package-lineage.ts` and `src/lib/app-packages.ts`).
 A compatible upgrade cannot remove public functions, so that lineage
 would keep its retired entry points for good. The fresh lineage's
 UpgradeCap and its AssetRegistry admin (`transfer_registry_admin`) both
