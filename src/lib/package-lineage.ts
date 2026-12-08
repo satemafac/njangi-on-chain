@@ -21,6 +21,13 @@ export interface PublishedPackageMetadata {
    * Null on lineages without v11 (mainnet today).
    */
   assetTermsPackageId?: string | null;
+  /**
+   * Package version that DEFINED the planned-close types and event
+   * (CircleCompleted, CompletionKey, CircleCompletion). Same rule again:
+   * it stays here after published-at moves on. Null on lineages without
+   * v12 (mainnet today).
+   */
+  circleCompletionPackageId?: string | null;
   publishedAt: string | null;
   originalId: string | null;
 }
@@ -31,6 +38,7 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
     originalId: '0x7bf5274804a6008ebfbd9bfe766defb7fd5aa5fe6777419c2b6531ec99120b55',
     timedEntriesPackageId: null,
     assetTermsPackageId: null,
+    circleCompletionPackageId: null,
   },
   // Testnet lineage. Original published 2026-06-12; v2 (2026-06-15) added
   // njangi_goal_pool; v3 (2026-06-15) added combined "amount by date" goals;
@@ -52,7 +60,10 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
   // anchored to it; v11 (2026-10-05, PR #109) pins each circle's coin and
   // amounts, keeps security deposits as per-member records in the circle's
   // custody wallet, refunds per coin, and guards round opens — it defines
-  // new types and events (`assetTermsPackageId`).
+  // new types and events (`assetTermsPackageId`); v12 (2026-12-08, commit
+  // 1f3346ed) floors a round's due date at open time + 7 days, keeps one
+  // rotation seat per member, and adds the planned close `complete_circle`
+  // — it defines new types and an event (`circleCompletionPackageId`).
   //
   // published-at = latest package (move-call target); original-id stays v1
   // (type identity + event filters). Every version since has been an UPGRADE,
@@ -63,7 +74,7 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
   // Either would have been upgrade-incompatible and forced a new lineage,
   // stranding every existing circle.
   testnet: {
-    publishedAt: '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee',
+    publishedAt: '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
     originalId: '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02',
     // v6 introduced the timed-escrow types; they stay anchored here even
     // after future upgrades move published-at.
@@ -72,6 +83,9 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
     // v11 introduced the asset-terms types and events.
     assetTermsPackageId:
       '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee',
+    // v12 introduced the planned-close types and event.
+    circleCompletionPackageId:
+      '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
   },
 };
 
@@ -108,6 +122,9 @@ export function getPublishedPackageMetadata(
       : null,
     assetTermsPackageId: metadata.assetTermsPackageId
       ? normalizePackageId(metadata.assetTermsPackageId)
+      : null,
+    circleCompletionPackageId: metadata.circleCompletionPackageId
+      ? normalizePackageId(metadata.circleCompletionPackageId)
       : null,
   };
 }
@@ -152,8 +169,13 @@ export function getPackageLookupIds(args: {
   const { network, packageId, currentPackageId } = args;
   const normalizedPackageId = normalizePackageId(packageId);
   const normalizedCurrentPackageId = normalizePackageId(currentPackageId);
-  const { publishedAt, originalId, timedEntriesPackageId, assetTermsPackageId } =
-    getPublishedPackageMetadata(network);
+  const {
+    publishedAt,
+    originalId,
+    timedEntriesPackageId,
+    assetTermsPackageId,
+    circleCompletionPackageId,
+  } = getPublishedPackageMetadata(network);
   const lookupIds = new Set<string>();
   const add = (value: string | null | undefined) => {
     const normalized = normalizePackageId(value);
@@ -168,7 +190,8 @@ export function getPackageLookupIds(args: {
     normalizedPackageId === publishedAt ||
     normalizedPackageId === originalId ||
     normalizedPackageId === timedEntriesPackageId ||
-    normalizedPackageId === assetTermsPackageId;
+    normalizedPackageId === assetTermsPackageId ||
+    normalizedPackageId === circleCompletionPackageId;
 
   if (isCurrentLineagePackage) {
     add(normalizedCurrentPackageId);
@@ -178,8 +201,10 @@ export function getPackageLookupIds(args: {
     // v6). Event filters key on the defining package, so a lineage lookup
     // must keep returning it after published-at moves past it.
     add(timedEntriesPackageId);
-    // Same for the version that defined the asset-terms types (v11).
+    // Same for the version that defined the asset-terms types (v11)
+    // and the one that defined the planned-close types (v12).
     add(assetTermsPackageId);
+    add(circleCompletionPackageId);
   } else {
     add(normalizedPackageId);
   }
