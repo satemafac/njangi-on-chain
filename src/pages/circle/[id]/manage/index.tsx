@@ -31,6 +31,7 @@ import {
 } from '@/lib/recovery-execution';
 import { getRecoveryProposalUiState, getRecoveryDelegateCardCopy } from '@/lib/recovery-ui';
 import { startDelegateStep, type StartDelegateStep } from '@/lib/start-delegate-step';
+import { DELEGATE_SETTINGS_UNREAD, startDelegateGate } from '@/lib/start-delegate-step';
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { recoveryCoinTypeErrorMessage, resolveRecoveryCoinType } from '@/lib/recovery-coin-type';
 import { resolveStablecoinMetadata } from '@/lib/stablecoin-metadata';
@@ -3091,6 +3092,18 @@ export default function ManageCircle() {
   const handleActivateCircle = async () => {
     if (!circle) return;
 
+    // Unread or still-loading away settings are not "no delegate needed":
+    // hold Start and read them again.
+    if (delegateStartGate.kind === 'unread' || delegateStartGate.kind === 'checking') {
+      if (delegateStartGate.kind === 'unread') {
+        toast.error(DELEGATE_SETTINGS_UNREAD.title);
+        void fetchRecoveryStatus();
+      } else {
+        toast(DELEGATE_SETTINGS_UNREAD.checking);
+      }
+      return;
+    }
+
     // A circle with the away-period protection on cannot start without a
     // delegate the contract accepts (aborts 68/71). Lead to the picker
     // instead of letting Start reach the abort.
@@ -3545,6 +3558,12 @@ export default function ManageCircle() {
     if (loadingRecoveryStatus || !recoveryStatus) {
       return false;
     }
+
+    // The last read of the away settings failed: the snapshot above may be
+    // stale (the delegate may have changed), so Start waits for a good read.
+    if (recoveryStatusError) {
+      return false;
+    }
     
     // 2. Check if all members have paid their security deposits
     const depositsPaid = allDepositsPaid === true;
@@ -3588,7 +3607,7 @@ export default function ManageCircle() {
     
     // All conditions must be true
     return depositsPaid && rotationSet && hasMinimumMembers && hasEligibleRecoveryDelegate && notAlreadyActive && migrationSettled;
-  }, [circle, allDepositsPaid, loadingRecoveryStatus, members, recoveryStatus, migrationRatification]);
+  }, [circle, allDepositsPaid, loadingRecoveryStatus, recoveryStatusError, members, recoveryStatus, migrationRatification]);
 
   // Add this function to debug member deposit status
   const debugMemberDeposits = () => {
@@ -4570,6 +4589,17 @@ export default function ManageCircle() {
     organizerAddress: circle?.admin,
     choosableMemberAddresses: eligibleRecoveryDelegateMembers.map((member) => member.address),
   });
+  // The same inputs, plus whether the away settings could be read at all.
+  const delegateStartGate = startDelegateGate({
+    circleIsActive: Boolean(circle?.isActive),
+    settingsKnown: recoveryStatusKnown,
+    awayProtectionOn: recoveryStatus?.autoReleaseEnabled === true,
+    configuredDelegate: recoveryStatus?.nextInCommand ?? null,
+    organizerAddress: circle?.admin,
+    choosableMemberAddresses: eligibleRecoveryDelegateMembers.map((member) => member.address),
+    loading: loadingRecoveryStatus,
+    readFailed: recoveryStatusError,
+  });
   const followDelegateStartStep = (step: StartDelegateStep) => {
     if (step.action.kind === 'members') {
       scrollToManageSection('members');
@@ -4610,11 +4640,11 @@ export default function ManageCircle() {
     if (!circle) return "Circle data not loaded.";
 
     if (loadingRecoveryStatus) {
-      return 'Recovery configuration is still loading.';
+      return DELEGATE_SETTINGS_UNREAD.checking;
     }
 
-    if (!recoveryStatus) {
-      return 'Recovery configuration could not be loaded. Refresh and try again.';
+    if (recoveryStatusError || !recoveryStatus) {
+      return DELEGATE_SETTINGS_UNREAD.short;
     }
     
     if (circle.isActive) {
@@ -6871,7 +6901,25 @@ export default function ManageCircle() {
                       Core admin actions for activation, verification, payouts, and lifecycle control.
                     </p>
                   </div>
-                  {!circle.isActive && delegateStartStep ? (
+                  {!circle.isActive && delegateStartGate.kind === 'unread' ? (
+                    <div
+                      className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                      data-testid="start-delegate-unread"
+                      role="alert"
+                    >
+                      <p className="font-semibold">{DELEGATE_SETTINGS_UNREAD.title}</p>
+                      <p className="mt-1 text-amber-800/90">{DELEGATE_SETTINGS_UNREAD.body}</p>
+                      <button
+                        type="button"
+                        onClick={() => void fetchRecoveryStatus()}
+                        disabled={loadingRecoveryStatus}
+                        className={`${secondaryActionClass} mt-3`}
+                      >
+                        {DELEGATE_SETTINGS_UNREAD.retryLabel}
+                      </button>
+                    </div>
+                  ) : null}
+                  {!circle.isActive && delegateStartStep && delegateStartGate.kind === 'step' ? (
                     <div
                       className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
                       data-testid="start-delegate-step"
