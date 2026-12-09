@@ -9,9 +9,9 @@ import { circleStatusBadge, recoveryStateCardLabel } from '../../lib/circle-stat
 import { circleStartedFromFields } from '../../lib/cycle-escrow-discovery';
 
 describe('circleStatusBadge', () => {
-  it('a circle that has never started awaits activation, whatever its resting recovery state', () => {
+  it('a circle that has never started is "Not started yet", whatever its resting recovery state', () => {
     const badge = circleStatusBadge({ isActive: false, started: 'never-started', recoveryRawState: 0 });
-    expect(badge).toEqual({ label: 'Awaiting activation', tone: 'waiting' });
+    expect(badge).toEqual({ label: 'Not started yet', tone: 'waiting' });
     expect(badge.label).not.toMatch(/^Active/);
   });
 
@@ -22,7 +22,7 @@ describe('circleStatusBadge', () => {
     });
   });
 
-  it('a stop outranks the lifecycle: a stopped circle is never "Awaiting activation"', () => {
+  it('a stop outranks the lifecycle: a stopped circle is never "Not started yet"', () => {
     for (const recoveryRawState of [2, 3]) {
       for (const started of ['never-started', 'started', 'unknown'] as const) {
         expect(circleStatusBadge({ isActive: false, started, recoveryRawState })).toEqual({
@@ -52,7 +52,7 @@ describe('circleStatusBadge', () => {
     });
   });
 
-  it('an unreadable is_active is unknown, never active or awaiting activation', () => {
+  it('an unreadable is_active is unknown, never active or "Not started yet"', () => {
     for (const recoveryRawState of [0, null, undefined]) {
       expect(circleStatusBadge({ isActive: null, started: 'unknown', recoveryRawState })).toEqual({
         label: 'Status unknown',
@@ -61,7 +61,7 @@ describe('circleStatusBadge', () => {
     }
   });
 
-  it('a circle that started and is no longer active is "Inactive", never "Awaiting activation"', () => {
+  it('a circle that started and is no longer active is "Inactive", never "Not started yet"', () => {
     expect(circleStatusBadge({ isActive: false, started: 'started', recoveryRawState: 0 })).toEqual({
       label: 'Inactive',
       tone: 'neutral',
@@ -76,7 +76,7 @@ describe('circleStatusBadge', () => {
     expect(circleStatusBadge({ isActive: true, started: 'started', recoveryRawState: null }).label).toBe(
       'Active circle',
     );
-    expect(circleStatusBadge({ isActive: false, started: 'never-started' }).label).toBe('Awaiting activation');
+    expect(circleStatusBadge({ isActive: false, started: 'never-started' }).label).toBe('Not started yet');
   });
 
   it('the field shapes testnet serves each get one status', () => {
@@ -89,7 +89,7 @@ describe('circleStatusBadge', () => {
         recoveryRawState,
       }).label;
     expect(read({ is_active: true, current_cycle: '1' }, 0)).toBe('Active circle');
-    expect(read({ is_active: false, current_cycle: '0' }, 0)).toBe('Awaiting activation');
+    expect(read({ is_active: false, current_cycle: '0' }, 0)).toBe('Not started yet');
     expect(read({ is_active: false, current_cycle: '1' }, 3)).toBe('Stopped');
   });
 });

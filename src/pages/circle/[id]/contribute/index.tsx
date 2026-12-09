@@ -3776,10 +3776,10 @@ export default function ContributeToCircle() {
                 </p>
                 <p className="text-xs text-amber-600 mt-1">
                   {!userDepositPaid 
-                    ? "Security deposits can still be paid before activation or while paused."
+                    ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
                     : circle.pausedAfterCycle
                       ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
-                      : "Regular contributions are disabled until the admin activates the circle. Please check back later."}
+                      : "You can pay your share once the organizer starts the circle."}
                 </p>
               </div>
             )}
@@ -4015,10 +4015,10 @@ export default function ContributeToCircle() {
                 </p>
                 <p className="text-xs text-amber-600 mt-1">
                   {!userDepositPaid 
-                    ? "Security deposits can still be paid before activation or while paused."
+                    ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
                     : circle.pausedAfterCycle
                       ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
-                      : "Regular contributions are disabled until the admin activates the circle. Please check back later."}
+                      : "You can pay your share once the organizer starts the circle."}
                 </p>
               </div>
             )}
@@ -4036,10 +4036,10 @@ export default function ContributeToCircle() {
                   </p>
                   <p className="text-xs text-amber-600 mt-1">
                     {!userDepositPaid
-                      ? "Security deposits can still be paid before activation or while paused."
+                      ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
                       : circle.pausedAfterCycle
                         ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
-                        : "Regular contributions are disabled until the admin activates the circle. Please check back later."}
+                        : "You can pay your share once the organizer starts the circle."}
                   </p>
                 </div>
               )}
