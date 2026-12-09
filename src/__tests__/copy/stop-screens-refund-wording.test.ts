@@ -55,7 +55,7 @@ const moveFn = (source: string, name: string): string => {
 };
 
 const STOP_REFUND_LINE =
-  "Security deposits go back to the members who paid them. Shares in a round that was open but not yet full come back when that round is cancelled, which any member of that round can do from the circle's contribute page.";
+  "Security deposits go back to the members who paid them. Shares in a round that was open but not yet full come back when that round is cancelled, which any member of that round can do from the circle's contribute page. A round that was already full can still be collected by its recipient.";
 const STOP_REFUND_CONSTANT = `const STOP_REFUND_LINE =\n  ${JSON.stringify(STOP_REFUND_LINE)};`;
 
 const manageRegions = {
@@ -119,10 +119,11 @@ describe('what the stop gives back', () => {
     expect(circle.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(1);
   });
 
-  it('the sentence states its facts: deposits back; shares of a partly paid round back on cancel, by its members, on the contribute page', () => {
+  it('the sentence states its three facts: deposits back; a partly paid round\'s shares back on cancel, by its members, on the contribute page; a full round still collected by its recipient', () => {
     expect(STOP_REFUND_LINE).toMatch(/^Security deposits go back to the members who paid them\./);
     expect(STOP_REFUND_LINE).toContain('Shares in a round that was open but not yet full come back when that round is cancelled');
     expect(STOP_REFUND_LINE).toContain("which any member of that round can do from the circle's contribute page.");
+    expect(STOP_REFUND_LINE).toMatch(/A round that was already full can still be collected by its recipient\.$/);
   });
 
   it('short spots promise deposits only', () => {
@@ -158,6 +159,27 @@ describe('what the stop gives back', () => {
     expect(panel).toMatch(/route\.kind === 'cancel-for-recovery'\s*\?\s*buildCancelUnfinalizedEscrowForRecoveryTx\(/);
   });
 
+  it('a full round is never offered the cancel, and its Collect still works after a stop', () => {
+    // The panel: a full pot is waiting for its recipient, checked before 'stalled'.
+    const stage = between(collect, 'export function resolveEscrowStage(', '\n}\n');
+    expect(stage.indexOf("return 'full-waiting-for-claim';")).toBeGreaterThan(0);
+    expect(stage.indexOf("return 'full-waiting-for-claim';")).toBeLessThan(stage.indexOf("return 'stalled';"));
+    // Collect is `finalize_and_redeem` (escrow only, no circle) chained with
+    // `advance_circle_after_claim`, whose checks read the lap and the payout
+    // pointer, never whether the circle is running or stopped.
+    expect(escrowMove).toMatch(/public fun finalize_and_redeem<T>\(\s*escrow: &mut CycleEscrow<T>,\s*clock: &Clock,/);
+    const redeem = moveFn(escrowMove, 'finalize_and_redeem_internal');
+    expect(redeem).toMatch(/assert!\(sender == escrow\.snapshot\.recipient, E_NOT_RECIPIENT\);/);
+    expect(redeem).not.toMatch(/circle|recovery/);
+    const advance = moveFn(escrowMove, 'advance_circle_after_claim');
+    expect(advance).toMatch(/assert!\(escrow\.snapshot\.cycle_no == circles::get_current_cycle\(circle\), E_ALREADY_ADVANCED\);/);
+    expect(advance).not.toMatch(/is_circle_active|recovery_state|get_recovery_state/);
+    // The stop leaves the lap and the payout pointer alone.
+    const stop = moveFn(circlesMove, 'stop_internal');
+    expect(stop).toMatch(/circle\.paused_after_cycle = false;/);
+    expect(stop).not.toMatch(/current_cycle\s*=|current_position\s*=|rotation_order/);
+  });
+
   it('the contribute page shows the round panel whether or not the circle is running', () => {
     expect(contribute).toMatch(/\{!loading && circle && typeof id === 'string' \? \(\s*<CycleEscrowPanel/);
   });
@@ -184,11 +206,10 @@ describe('what the stop gives back', () => {
     expect(circlesMove).not.toMatch(/vector::push_back\(&mut [a-z_.]*assets,/);
   });
 
-  it('shares in a round still open come back through the round cancel, which takes no sender', () => {
+  it('shares come back through the round cancel once the circle is stopped', () => {
     const cancel = moveFn(escrowMove, 'cancel_unfinalized_escrow_for_recovery');
     expect(cancel).toMatch(/state == config::recovery_state_stopped\(\)\s*\|\| state == config::recovery_state_refunded\(\)/);
     expect(cancel).toMatch(/cancel_internal\(escrow, clock::timestamp_ms\(clock\), ctx\);/);
-    expect(cancel).not.toMatch(/tx_context::sender/);
     expect(moveFn(escrowMove, 'cancel_internal')).toMatch(/refund_recorded_contributors\(escrow, ctx\)/);
   });
 

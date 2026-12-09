@@ -375,9 +375,13 @@ const START_STOPPED_LINE = "This circle is no longer running, so it can't be sta
  * Shares paid into a round that is partly paid come back when that round is
  * cancelled (`cancel_unfinalized_escrow_for_recovery`), which the round panel
  * offers to the members of that round (CycleEscrowPanel, stage 'stalled').
+ * A full round is never offered that cancel ('full-waiting-for-claim'), and
+ * its recipient's Collect works on a stopped circle: `finalize_and_redeem*`
+ * reads only the escrow, and the stop leaves the lap and the payout pointer
+ * where `advance_circle_after_claim` checks them.
  */
 const STOP_REFUND_LINE =
-  "Security deposits go back to the members who paid them. Shares in a round that was open but not yet full come back when that round is cancelled, which any member of that round can do from the circle's contribute page.";
+  "Security deposits go back to the members who paid them. Shares in a round that was open but not yet full come back when that round is cancelled, which any member of that round can do from the circle's contribute page. A round that was already full can still be collected by its recipient.";
 // Define types for SUI object field values
 type SuiFieldValue = string | number | boolean | null | undefined | SuiFieldValue[] | Record<string, unknown>;
 
