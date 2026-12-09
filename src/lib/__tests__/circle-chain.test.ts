@@ -62,13 +62,13 @@ describe('circle-chain helpers', () => {
       // A lineage lookup must return every id the lineage spans so
       // reads/event filters resolve across upgrades. The testnet lineage
       // is original 0x89cddf… (2026-06-12 v1), most recently upgraded to
-      // published-at 0xa68172… (v12, 2026-12-08, planned close). v6
-      // 0x859e3a… defined the timed-entry types and v11 0x5f71b5… the
-      // asset-terms types; both stay in the set — a current-lineage query
-      // must return every defining package so event filters keyed by
+      // published-at 0x3ba09c… (v13, 2026-12-09, Start requires an active
+      // recovery state; no new types). v6 0x859e3a… defined the timed-entry
+      // types, v11 0x5f71b5… the asset-terms types and v12 0xa68172… the
+      // planned-close types; all three stay in the set — a current-lineage
+      // query must return every defining package so event filters keyed by
       // defining package id still match (see resolveComplianceConfigId for
-      // a real consumer). v12 defined the planned-close types and is
-      // published-at today, so it appears once.
+      // a real consumer).
       expect(
         getPackageLookupIds({
           network: 'testnet',
@@ -79,9 +79,10 @@ describe('circle-chain helpers', () => {
         }),
       ).toEqual([
         '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02',
-        '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
+        '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
         '0x859e3add80ce891423d49702b2b3350addf1726ca634000c7394748c0c416c8e',
         '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee',
+        '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
       ]);
 
       // An app still configured with the retired package id is treated as
@@ -97,10 +98,11 @@ describe('circle-chain helpers', () => {
         }),
       ).toEqual([
         '0xc5aed33e4da2530d0f9b36a64d96d662b109ba2962bb6918bc3fa21be1622465',
-        '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
+        '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
         '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02',
         '0x859e3add80ce891423d49702b2b3350addf1726ca634000c7394748c0c416c8e',
         '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee',
+        '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
       ]);
     });
 
@@ -207,6 +209,14 @@ describe('getPublishedPackageMetadata passes through every lineage field', () =>
       '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
     );
     expect(getPublishedPackageMetadata('mainnet').circleCompletionPackageId).toBeNull();
+  });
+
+  it('points testnet calls at v13 while v12 stays the planned-close types package', () => {
+    const meta = getPublishedPackageMetadata('testnet');
+    expect(meta.publishedAt).toBe(
+      '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
+    );
+    expect(meta.publishedAt).not.toBe(meta.circleCompletionPackageId);
   });
 
   it('keeps every defining version in the lookup set once published-at moves on', () => {
