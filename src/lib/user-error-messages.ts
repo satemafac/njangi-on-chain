@@ -60,7 +60,7 @@ const MOVE_ABORT_COPY: readonly MoveAbortCopy[] = [
   {
     moduleName: 'njangi_cycle_escrow',
     code: 237,
-    message: 'This circle is paused between laps. Resume the cycle, then open the next round.',
+    message: 'This circle is paused between laps. Start the next lap, then open the next round.',
   },
   {
     moduleName: 'njangi_cycle_escrow',
