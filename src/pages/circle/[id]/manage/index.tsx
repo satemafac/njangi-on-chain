@@ -27,8 +27,10 @@ import {
   normalizeRecoveryDelegateAddress,
 } from '@/lib/recovery-delegate';
 import {
-  loadRecoveryExecutionStatus,
+  loadRecoveryExecutionDetail,
+  membersWithDepositReturned,
   type RecoveryExecutionStatus,
+  type RecoveryMemberDepositRefund,
 } from '@/lib/recovery-execution';
 import { getRecoveryProposalUiState, getRecoveryDelegateCardCopy } from '@/lib/recovery-ui';
 import { startDelegateStep, type StartDelegateStep } from '@/lib/start-delegate-step';
@@ -59,7 +61,14 @@ import BillingUpsellModal, {
 import { humanizeErrorMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
 import { JOIN_REQUESTS_LOAD_FAILED, joinRequestAccessMessage } from '@/lib/join-request-access-copy';
 import { JOIN_REQUEST_TIME_UNKNOWN, formatJoinRequestTime } from '@/lib/join-request-time';
-import { ADVANCED_TILE, MANAGE_PAGE_EYEBROW, MANAGE_PAGE_INTRO, safetyTile } from '@/lib/manage-page-copy';
+import {
+  ADVANCED_TILE,
+  MANAGE_PAGE_EYEBROW,
+  MANAGE_PAGE_INTRO,
+  circleNotStarted,
+  safetyTile,
+  unreadMemberStatus,
+} from '@/lib/manage-page-copy';
 import {
   ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER,
   awayDelegateState,
@@ -678,6 +687,8 @@ export default function ManageCircle() {
   // emergency stop. Null while unread or when the circle carries none.
   const [completionRecord, setCompletionRecord] = useState<CircleCompletionRecord | null>(null);
   const [recoveryExecution, setRecoveryExecution] = useState<RecoveryExecutionStatus | null>(null);
+  // Each member's deposit-only refund in that stop (contributions left out).
+  const [recoveryDepositRefunds, setRecoveryDepositRefunds] = useState<RecoveryMemberDepositRefund[]>([]);
   const [loadingRecoveryExecution, setLoadingRecoveryExecution] = useState(false);
   const [isSubmittingRecoveryAction, setIsSubmittingRecoveryAction] = useState(false);
   const [isEditingRecoveryDelegate, setIsEditingRecoveryDelegate] = useState(false);
@@ -1783,13 +1794,27 @@ export default function ManageCircle() {
         isRecipient: false,
       };
     }
-    if (!circle || !circle.isActive || contributionStatus.currentCycle <= 0) {
+    // Start sets the circle's cycle to 1 (it is 0 until then), and only a
+    // stop makes a circle not active again. A read that failed or is still
+    // running is never "Not started".
+    if (circleNotStarted(circle)) {
       return {
         label: 'Not started',
         tone: 'stone',
         detail: member.depositPaid ? 'Payments are tracked once the circle starts.' : 'Member must settle the deposit first.',
         isRecipient: false,
       };
+    }
+    // Not active after it ran: stopped, but its stop state is not read (yet).
+    // Or running, with this round's payments not read (yet).
+    const statusUnread = !circle || !circle.isActive;
+    if (statusUnread || contributionStatus.currentCycle <= 0) {
+      // The payments read runs after the circle loads: until it fails, it is
+      // still to come.
+      const checking = statusUnread
+        ? !circle || (loadingRecoveryStatus && !recoveryStatusError)
+        : !contributionStatusError;
+      return { ...unreadMemberStatus(checking), tone: 'stone', isRecipient: false };
     }
 
     const currentRecipient = contributionStatus.currentPosition !== null && contributionStatus.currentPosition !== undefined
@@ -1829,20 +1854,25 @@ export default function ManageCircle() {
       detail: member.depositPaid ? 'Not participating in the active rotation yet.' : 'Member must settle the deposit first.',
       isRecipient: false,
     };
-  }, [circle, contributionStatus, recoveryStopped, completionRecord]);
+  }, [
+    circle,
+    contributionStatus,
+    recoveryStopped,
+    completionRecord,
+    loadingRecoveryStatus,
+    recoveryStatusError,
+    contributionStatusError,
+  ]);
 
   // The circle's pinned coin is SUI (true) or not (false); null when unread.
   const refundCoinIsSui = coinTerms.status === 'pinned' ? isSuiCoinType(coinTerms.coinType) : null;
 
-  // Members the stop's refund events show money going back to.
+  // Members the stop's refund events show their security deposit going back
+  // to. Deposit amounts only: a refund of contributions alone is not a
+  // returned deposit.
   const refundedMemberAddresses = useMemo(
-    () =>
-      new Set(
-        (recoveryExecution?.memberRefunds ?? [])
-          .filter((refund) => refund.suiRefundRaw > 0n || refund.stablecoinRefundRaw > 0n)
-          .map((refund) => refund.member.toLowerCase()),
-      ),
-    [recoveryExecution],
+    () => membersWithDepositReturned(recoveryDepositRefunds),
+    [recoveryDepositRefunds],
   );
 
   const getContributionToneClasses = useCallback((tone: 'stone' | 'amber' | 'emerald' | 'sky') => {
@@ -4062,6 +4092,7 @@ export default function ManageCircle() {
   const fetchRecoveryExecutionState = useCallback(async (packageIdOverride?: string) => {
     if (!id) {
       setRecoveryExecution(null);
+      setRecoveryDepositRefunds([]);
       return;
     }
 
@@ -4074,6 +4105,7 @@ export default function ManageCircle() {
 
       if (!resolvedPackageId) {
         setRecoveryExecution(null);
+        setRecoveryDepositRefunds([]);
         return;
       }
 
@@ -4082,13 +4114,13 @@ export default function ManageCircle() {
       }
 
       const client = getReadingSuiClient();
-      setRecoveryExecution(
-        await loadRecoveryExecutionStatus({
-          client,
-          packageId: resolvedPackageId,
-          circleId: id as string,
-        }),
-      );
+      const detail = await loadRecoveryExecutionDetail({
+        client,
+        packageId: resolvedPackageId,
+        circleId: id as string,
+      });
+      setRecoveryExecution(detail?.status ?? null);
+      setRecoveryDepositRefunds(detail?.depositRefunds ?? []);
     } catch (error) {
       logSuiReadError('Failed to refresh recovery execution state:', error);
     } finally {

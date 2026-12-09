@@ -100,3 +100,19 @@ export function safetyTile({
   // Running, with no vote open (a failed vote is over and needs nothing).
   return { eyebrow: EYEBROW, title: 'Nothing needs you', detail: 'Emergency stop, if ever needed' };
 }
+
+/**
+ * The roster's "Not started" holds only for a circle that never started:
+ * Start sets its cycle to 1 (the contract keeps 0 until then), and only a
+ * stop makes a circle not active again. An unread circle is not "not started".
+ */
+export function circleNotStarted(circle: { isActive: boolean; currentCycle: number } | null): boolean {
+  return circle !== null && !circle.isActive && circle.currentCycle <= 0;
+}
+
+/** A member card's status while the read it needs is still out, or failed. */
+export function unreadMemberStatus(checking: boolean): { label: string; detail: string } {
+  return checking
+    ? { label: 'Checking…', detail: 'Reading this circle’s status.' }
+    : { label: 'Couldn’t check', detail: 'Refresh to check this circle’s status.' };
+}

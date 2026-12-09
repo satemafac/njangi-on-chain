@@ -35,6 +35,24 @@ export interface RecoveryExecutionStatus {
   memberRefunds: RecoveryMemberRefundSummary[];
 }
 
+/**
+ * What one member got back of their security deposit: the deposit fields of
+ * their RecoveryMemberRefunded event alone. memberRefunds adds contributions
+ * in, so it cannot say whether the deposit itself came back.
+ */
+export interface RecoveryMemberDepositRefund {
+  member: string;
+  timestamp: number;
+  suiDepositRaw: bigint;
+  stablecoinDepositRaw: bigint;
+}
+
+export interface RecoveryExecutionDetail {
+  status: RecoveryExecutionStatus;
+  /** Same members and order as status.memberRefunds. */
+  depositRefunds: RecoveryMemberDepositRefund[];
+}
+
 type RecoveryExecutionClient = Pick<SuiClient, 'queryEvents'>;
 
 const asRecord = (value: unknown): Record<string, unknown> | null => {
@@ -130,6 +148,15 @@ export async function loadRecoveryExecutionStatus(args: {
   packageId: string;
   circleId: string;
 }): Promise<RecoveryExecutionStatus | null> {
+  return (await loadRecoveryExecutionDetail(args))?.status ?? null;
+}
+
+/** loadRecoveryExecutionStatus, plus each member's deposit-only refund. */
+export async function loadRecoveryExecutionDetail(args: {
+  client: RecoveryExecutionClient;
+  packageId: string;
+  circleId: string;
+}): Promise<RecoveryExecutionDetail | null> {
   const { client, packageId, circleId } = args;
   // Each list is read whole (every page, readAllEvents), so a circle's events
   // are found however many other circles emitted; a page that cannot be read
@@ -154,7 +181,7 @@ export async function loadRecoveryExecutionStatus(args: {
   }
 
   const startedAt = Number(parseU64Like(startedFields.timestamp));
-  const memberRefunds = memberRefundEvents
+  const refundEntries = memberRefundEvents
     .filter((event) => matchesCircle(circleId, event))
     .map((event) => {
       const parsed = asRecord(event.parsedJson);
@@ -162,20 +189,30 @@ export async function loadRecoveryExecutionStatus(args: {
         return null;
       }
 
-      const timestamp = Number(parseU64Like(parsed.timestamp));
       return {
         member: parsed.member,
-        timestamp,
-        suiRefundRaw:
-          parseU64Like(parsed.sui_contributions_refunded) + parseU64Like(parsed.sui_deposit_refunded),
-        stablecoinRefundRaw:
-          parseU64Like(parsed.stablecoin_contributions_refunded) +
-          parseU64Like(parsed.stablecoin_deposit_refunded),
+        timestamp: Number(parseU64Like(parsed.timestamp)),
+        suiContributionsRaw: parseU64Like(parsed.sui_contributions_refunded),
+        suiDepositRaw: parseU64Like(parsed.sui_deposit_refunded),
+        stablecoinContributionsRaw: parseU64Like(parsed.stablecoin_contributions_refunded),
+        stablecoinDepositRaw: parseU64Like(parsed.stablecoin_deposit_refunded),
       };
     })
-    .filter((entry): entry is RecoveryMemberRefundSummary => entry !== null)
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     .filter((entry) => entry.timestamp >= startedAt)
     .sort((left, right) => right.timestamp - left.timestamp);
+  const memberRefunds: RecoveryMemberRefundSummary[] = refundEntries.map((entry) => ({
+    member: entry.member,
+    timestamp: entry.timestamp,
+    suiRefundRaw: entry.suiContributionsRaw + entry.suiDepositRaw,
+    stablecoinRefundRaw: entry.stablecoinContributionsRaw + entry.stablecoinDepositRaw,
+  }));
+  const depositRefunds: RecoveryMemberDepositRefund[] = refundEntries.map((entry) => ({
+    member: entry.member,
+    timestamp: entry.timestamp,
+    suiDepositRaw: entry.suiDepositRaw,
+    stablecoinDepositRaw: entry.stablecoinDepositRaw,
+  }));
 
   const latestCompleted = [...completedEvents]
     .filter((event) => matchesCircle(circleId, event))
@@ -185,7 +222,7 @@ export async function loadRecoveryExecutionStatus(args: {
     ? Number(parseU64Like(completedFields.refunded_members))
     : new Set(memberRefunds.map((refund) => refund.member.toLowerCase())).size;
 
-  return {
+  const status: RecoveryExecutionStatus = {
     startedAt,
     completedAt: completedFields ? Number(parseU64Like(completedFields.timestamp)) : null,
     executor: startedFields.executor,
@@ -197,4 +234,17 @@ export async function loadRecoveryExecutionStatus(args: {
     triggerRole: parseRecoveryTriggerRole(startedFields.trigger_role),
     memberRefunds,
   };
+  return { status, depositRefunds };
+}
+
+/**
+ * Members whose security deposit the stop's refund events show going back
+ * (lower-case addresses). Contributions alone do not count.
+ */
+export function membersWithDepositReturned(refunds: RecoveryMemberDepositRefund[]): Set<string> {
+  return new Set(
+    refunds
+      .filter((refund) => refund.suiDepositRaw > 0n || refund.stablecoinDepositRaw > 0n)
+      .map((refund) => refund.member.toLowerCase()),
+  );
 }
