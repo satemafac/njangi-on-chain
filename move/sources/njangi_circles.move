@@ -82,6 +82,8 @@ module njangi::njangi_circles {
     /// `complete_circle` refused: the circle's open-round marker still names
     /// a live escrow. Settle it (collect + advance) or release it first.
     const E_ROUND_STILL_OPEN: u64 = 95;
+    /// `activate_circle` refused: the circle's recovery state is not ACTIVE.
+    const E_RECOVERY_NOT_ACTIVE: u64 = 96;
 
     // MemberDepositKey.kind values. Only security deposits are recorded
     // today; a new kind is a new key value, never a new struct field.
@@ -898,7 +900,14 @@ module njangi::njangi_circles {
         // let a migration ledger be re-applied mid-round, moving
         // current_position after members had already contributed.
         assert!(!circle.is_active, ECircleIsActive);
-        
+
+        // A circle starts only from the ACTIVE recovery state: not while a
+        // stop proposal is pending, and never once stopped or refunded.
+        assert!(
+            config::get_recovery_state(&circle.id) == config::recovery_state_active(),
+            E_RECOVERY_NOT_ACTIVE
+        );
+
         // Circle must have at least 3 members (minimum required)
         assert!(circle.current_members >= 3, 22);
         

@@ -1901,4 +1901,89 @@ module njangi::njangi_v11_tests {
         complete_as(&mut scenario, ADMIN, &clock);
         abort 0
     }
+
+    // ==========================================================
+    // Starting a circle needs the ACTIVE recovery state
+    // ==========================================================
+
+    #[test]
+    fun test_start_from_the_active_recovery_state() {
+        let (mut scenario, clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        ts::next_tx(&mut scenario, STRANGER);
+        let circle = ts::take_shared<Circle>(&scenario);
+        assert!(circles::get_recovery_state(&circle) == 0, 1); // ACTIVE
+        ts::return_shared(circle);
+
+        activate(&mut scenario, &clock);
+
+        ts::next_tx(&mut scenario, STRANGER);
+        let circle = ts::take_shared<Circle>(&scenario);
+        assert!(circles::is_circle_active(&circle), 2);
+        ts::return_shared(circle);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_RECOVERY_NOT_ACTIVE, location = njangi::njangi_circles)]
+    fun test_start_refused_after_a_planned_close() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        run_full_usdc_lap(&mut scenario, &clock);
+        complete_as(&mut scenario, ADMIN, &clock);
+        // STOPPED, every deposit still held.
+        activate(&mut scenario, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_RECOVERY_NOT_ACTIVE, location = njangi::njangi_circles)]
+    fun test_start_refused_after_a_planned_close_and_its_refund() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        run_full_usdc_lap(&mut scenario, &clock);
+        complete_as(&mut scenario, ADMIN, &clock);
+        refund_asset_as<TESTUSDC>(&mut scenario, STRANGER, &clock);
+        // REFUNDED: the recovery-state check runs before the deposit checks.
+        activate(&mut scenario, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_RECOVERY_NOT_ACTIVE, location = njangi::njangi_circles)]
+    fun test_start_refused_after_a_member_voted_stop() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        pass_stop_vote(&mut scenario, &clock);
+        stop_as(&mut scenario, BOB, &clock);
+        // STOPPED, every deposit still held.
+        activate(&mut scenario, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_RECOVERY_NOT_ACTIVE, location = njangi::njangi_circles)]
+    fun test_start_refused_after_a_member_voted_stop_and_its_refund() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        pass_stop_vote(&mut scenario, &clock);
+        stop_as(&mut scenario, BOB, &clock);
+        refund_asset_as<TESTUSDC>(&mut scenario, STRANGER, &clock);
+        activate(&mut scenario, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_RECOVERY_NOT_ACTIVE, location = njangi::njangi_circles)]
+    fun test_start_refused_while_a_stop_proposal_is_pending() {
+        let (mut scenario, clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        circles::propose_emergency_stop(&mut circle, &clock, ts::ctx(&mut scenario));
+        assert!(circles::get_recovery_state(&circle) == 1, 1); // PROPOSAL_PENDING
+        ts::return_shared(circle);
+        activate(&mut scenario, &clock);
+        abort 0
+    }
 }
