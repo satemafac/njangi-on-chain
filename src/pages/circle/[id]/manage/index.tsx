@@ -468,29 +468,29 @@ const parseMoveError = (error: string): { code: number; message: string } => {
           )
         ) {
           switch (code) {
-            case 7: return { code, message: 'Only the circle admin can propose an emergency stop.' };
-            case 62: return { code, message: 'No eligible active members are available to vote on an emergency stop.' };
-            case 63: return { code, message: 'This wallet is not eligible to vote on the current emergency stop proposal.' };
-            case 64: return { code, message: 'This wallet has already voted on the current emergency stop proposal.' };
-            case 65: return { code, message: 'The emergency stop proposal has expired and needs to be proposed again.' };
-            case 66: return { code, message: 'Voting is already closed for this emergency stop proposal.' };
-            case 67: return { code, message: 'No emergency stop proposal is currently active for this circle.' };
+            case 7: return { code, message: 'Only the organizer can call a stop vote.' };
+            case 62: return { code, message: "No member can vote right now, so a stop vote can't be called." };
+            case 63: return { code, message: "This account can't vote in this stop vote. Only members who were active when it was called can vote." };
+            case 64: return { code, message: "You've already voted in this stop vote, and a vote can't be changed." };
+            case 65: return { code, message: 'This stop vote ran out of time. The organizer can call a new one.' };
+            case 66: return { code, message: 'This stop vote has already passed, so voting is closed.' };
+            case 67: return { code, message: 'No stop vote is open in this circle.' };
             case 68: return { code, message: 'The circle can’t be stopped yet. Wait for the members’ vote to pass or for the away period to run out.' };
-            case 69: return { code, message: 'The custody wallet does not hold enough funds to complete recovery refunds.' };
-            case 70: return { code, message: 'Recovery member snapshot is inconsistent with the circle roster. Refresh and try again.' };
+            case 69: return { code, message: "The circle wallet doesn't hold enough to send every refund." };
+            case 70: return { code, message: "The circle's member list changed. Refresh and try again." };
             case 71: return { code, message: 'Your delegate must be someone other than you.' };
             case 72: return { code, message: 'The delegate can’t be changed while a stop vote is open or after the circle has stopped.' };
             case 73: return { code, message: 'This account can’t stop the circle right now. When the away period runs out, the delegate goes first for 24 hours; then other members can.' };
-            default: return { code, message: `Emergency stop error ${code}: Operation failed.` };
+            default: return { code, message: `Stop error ${code}: it didn't go through.` };
           }
         }
 
         if (moduleName === 'njangi_circle_config') {
           switch (code) {
-            case 64: return { code, message: 'An emergency stop proposal is already active for this circle.' };
-            case 65: return { code, message: 'Recovery proposal data is missing for this circle.' };
-            case 66: return { code, message: 'The recovery deadline is invalid.' };
-            case 67: return { code, message: 'This recovery state transition is not allowed.' };
+            case 64: return { code, message: 'A stop vote is already open in this circle.' };
+            case 65: return { code, message: "This circle's stop vote couldn't be found." };
+            case 66: return { code, message: "The stop vote's deadline isn't valid." };
+            case 67: return { code, message: "The circle can't move to that stage from where it is." };
             case 68: return { code, message: 'This circle needs a delegate before it starts and for as long as it runs.' };
             default:
               break;
@@ -1768,7 +1768,7 @@ export default function ManageCircle() {
       return {
         label: `Receiving payout`,
         tone: 'sky',
-        detail: `Current cycle ${contributionStatus.currentCycle} recipient.`,
+        detail: `Recipient this round, in lap ${contributionStatus.currentCycle}.`,
         isRecipient: true,
       };
     }
@@ -1777,7 +1777,7 @@ export default function ManageCircle() {
       return {
         label: 'Contributed',
         tone: 'emerald',
-        detail: `Contribution recorded for cycle ${contributionStatus.currentCycle}.`,
+        detail: `Contribution recorded in lap ${contributionStatus.currentCycle}.`,
         isRecipient: false,
       };
     }
@@ -1786,7 +1786,7 @@ export default function ManageCircle() {
       return {
         label: 'Pending contribution',
         tone: 'amber',
-        detail: `Still expected to contribute in cycle ${contributionStatus.currentCycle}.`,
+        detail: `Still expected to contribute in lap ${contributionStatus.currentCycle}.`,
         isRecipient: false,
       };
     }
@@ -4333,7 +4333,7 @@ export default function ManageCircle() {
             same transaction, and no new round can be opened.
           </p>
           <p className="rounded-[16px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            If the group wants another lap instead, use Resume Cycle. Closing cannot be undone.
+            If the group wants another lap instead, choose Start the next lap. Closing cannot be undone.
           </p>
         </div>
       ),
@@ -4824,7 +4824,7 @@ export default function ManageCircle() {
 
     const toastId = 'resume-cycle';
     try {
-      toast.loading('Resuming cycle...', { id: toastId });
+      toast.loading('Starting the next lap…', { id: toastId });
 
       if (!account) {
         toast.error('User account not available. Please log in again.', { id: toastId });
@@ -4846,10 +4846,10 @@ export default function ManageCircle() {
       // cannot put "paused" (and the Resume button) back.
       await fetchCircleDetails();
 
-      toast.success('Successfully resumed to the next cycle', { id: toastId });
+      toast.success('The next lap has started.', { id: toastId });
     } catch (error) {
       console.error('Error resuming cycle:', error);
-      toast.error('Failed to resume cycle', { id: toastId });
+      toast.error("Couldn't start the next lap.", { id: toastId });
     }
   };
 
@@ -5280,7 +5280,7 @@ export default function ManageCircle() {
                             <p className={sectionEyebrowClass}>Contribution Progress</p>
                             <div className="mt-3 flex items-center justify-between gap-4">
                               <p className="text-sm font-medium text-slate-700">
-                                Cycle {contributionStatusError ? circle.currentCycle : contributionStatus.currentCycle}
+                                Lap {contributionStatusError ? circle.currentCycle : contributionStatus.currentCycle}
                                 {typeof contributionStatus.currentPosition === 'number' && contributionStatus.totalActiveInRotation > 0 && (
                                   <span className="ml-1 text-slate-500">
                                     (Position {contributionStatus.currentPosition + 1} of {contributionStatus.totalActiveInRotation})
@@ -5487,18 +5487,18 @@ export default function ManageCircle() {
                   <div className="rounded-[28px] border border-amber-200 bg-amber-50/80 px-5 py-5 sm:px-6 sm:py-6">
                     <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
                       <div className="flex-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-700">Cycle State</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-700">Between laps</p>
                         <h3 className="mt-2 flex items-center text-xl font-semibold tracking-tight text-amber-950">
                           <Pause className="mr-2 h-5 w-5" />
-                          Circle Paused After Cycle Completion
+                          Everyone has been paid once
                         </h3>
                         <p className="mt-3 text-sm leading-6 text-amber-900/80">
-                          The circle has been paused after completing cycle {circle.currentCycle}. As the admin, you can:
+                          Every member has collected once in lap {circle.currentCycle}, so the circle is paused. As the organizer, you can:
                         </p>
                         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-800/90">
-                          <li>Edit rotation order for the next cycle</li>
+                          <li>Change the payout order for the next lap</li>
                           <li>Approve waiting members so they get a seat in the next rotation</li>
-                          <li>Resume the circle to start the next cycle</li>
+                          <li>Start the next lap</li>
                           {isCircleWindDownEnabled() && coinTerms && (
                             <li>Close the circle to end it and send every security deposit back</li>
                           )}
@@ -5516,15 +5516,15 @@ export default function ManageCircle() {
                           onClick={() => {
                             setConfirmationModal({
                               isOpen: true,
-                              title: 'Resume Circle',
+                              title: 'Start the next lap',
                               message: (
                                 <div>
-                                  <p className="mb-2">Are you sure you want to resume the circle for the next cycle?</p>
-                                  <p className="text-amber-600 font-medium">The next cycle starts from the top of the rotation order. Security deposits stay in place, so members are not asked to pay them again; only members admitted while the circle was paused still owe theirs.</p>
+                                  <p className="mb-2">Start the next lap now?</p>
+                                  <p className="text-amber-600 font-medium">The next lap starts with the first member in the payout order. Security deposits stay in place, so members are not asked to pay them again; only members admitted while the circle was paused still owe theirs.</p>
                                 </div>
                               ),
                               onConfirm: () => handleResumeCycle(), // Use the existing handleResumeCycle function
-                              confirmText: 'Yes, Resume Circle',
+                              confirmText: 'Start the next lap',
                               cancelText: 'Cancel',
                               confirmButtonVariant: 'warning',
                             });
@@ -5532,7 +5532,7 @@ export default function ManageCircle() {
                           className={`${warningActionClass} w-full`}
                         >
                           <CheckCircle className="mr-2 h-4 w-4" />
-                          Resume Cycle
+                          Start the next lap
                         </button>
                         {isCircleWindDownEnabled() && coinTerms && (
                           <button
@@ -6230,7 +6230,7 @@ export default function ManageCircle() {
                       {circle && circle.isActive && contributionStatus.currentCycle > 0 && (
                         <div className="rounded-full border border-stone-200 bg-stone-50 px-4 py-2">
                           <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-500">
-                            Contribution Progress (Cycle {contributionStatus.currentCycle})
+                            Contribution Progress (Lap {contributionStatus.currentCycle})
                           </p>
                           <div className="flex items-center gap-2">
                             <div className="h-2.5 w-32 rounded-full bg-stone-200">
@@ -6312,7 +6312,7 @@ export default function ManageCircle() {
                                 >
                                   <p>You can now edit the rotation order for the next cycle.</p>
                                   <p className="mt-1 text-gray-300">
-                                    After you finish editing, click Resume Cycle to continue to the next cycle with the new order.
+                                    After you finish editing, choose Start the next lap to begin it with the new order.
                                   </p>
                                   <Tooltip.Arrow className="fill-gray-800" />
                                 </Tooltip.Content>
@@ -6588,11 +6588,11 @@ export default function ManageCircle() {
                                                 sideOffset={5}
                                               >
                                                 {isRecipientThisCycle
-                                                  ? `Receiving Payout (Cycle ${contributionStatus.currentCycle})`
+                                                  ? `Receiving payout (lap ${contributionStatus.currentCycle})`
                                                   : contributionStatus.contributedMembers.has(member.address)
-                                                    ? `Contribution made for cycle ${contributionStatus.currentCycle}`
+                                                    ? `Contribution made in lap ${contributionStatus.currentCycle}`
                                                     : contributionStatus.activeMembersInRotation.includes(member.address)
-                                                      ? `Contribution pending for cycle ${contributionStatus.currentCycle}`
+                                                      ? `Contribution pending in lap ${contributionStatus.currentCycle}`
                                                       : 'Member not in active rotation or deposit not paid'
                                                 }
                                                 <Tooltip.Arrow className="fill-gray-800" />
@@ -7158,7 +7158,7 @@ export default function ManageCircle() {
                           </button>
                         </div>
                         <p className="mt-3 text-sm font-medium text-slate-700">
-                          Cycle {contributionStatus.currentCycle || 0}
+                          Lap {contributionStatus.currentCycle || 0}
                         </p>
                         <div className="mt-3 h-2.5 w-full rounded-full bg-stone-200">
                           <div

@@ -335,13 +335,13 @@ function NotRunningNote({ circle, depositPaid }: { circle: Circle; depositPaid: 
   return (
     <>
       <p className="text-sm text-amber-700 font-medium">
-        {!circle.isActive ? "This circle is not active yet" : "This circle is paused after cycle completion"}
+        {!circle.isActive ? "This circle hasn't started yet" : "Everyone has been paid once"}
       </p>
       <p className="text-xs text-amber-600 mt-1">
         {!depositPaid
           ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
           : circle.pausedAfterCycle
-            ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
+            ? "There's nothing to pay until the organizer starts the next lap."
             : "You can pay your share once the organizer starts the circle."}
       </p>
     </>
@@ -2854,7 +2854,7 @@ export default function ContributeToCircle() {
 
     // If it's a contribution, check if the circle is paused
     if (!isSecurityDeposit && circle.pausedAfterCycle) {
-      toast.error('Contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle.');
+      toast.error("Shares can't be paid between laps. The organizer starts the next lap.");
       return;
     }
     
@@ -3037,7 +3037,7 @@ export default function ContributeToCircle() {
       
       // If circle is paused, just update UI and return
       if (circle?.pausedAfterCycle) {
-        toast.success('Circle is paused after cycle completion', { id: 'refresh-status' });
+        toast.success('Paused between laps: everyone has been paid once.', { id: 'refresh-status' });
         return;
       }
       
@@ -3421,10 +3421,10 @@ export default function ContributeToCircle() {
                 </svg>
               </div>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">Cycle State</p>
-                <h4 className="mt-2 text-lg font-semibold text-amber-950">Cycle Paused</h4>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">Between laps</p>
+                <h4 className="mt-2 text-lg font-semibold text-amber-950">Everyone has been paid once</h4>
                 <p className="mt-2 text-sm leading-6 text-amber-900/80">
-                  Cycle {currentCycle} has been completed, and the circle is now paused. New contributions are disabled until the admin resumes the circle to start the next cycle.
+                  Every member has collected once in lap {currentCycle}, so the circle is paused. Shares can&apos;t be paid until the organizer starts the next lap.
                 </p>
                 {!userDepositPaid && (
                   <p className="mt-3 text-sm font-medium text-amber-900">
@@ -3525,7 +3525,7 @@ export default function ContributeToCircle() {
                     ) : isCurrentRecipient ? (
                       'You Are the Current Recipient'
                     ) : circle?.pausedAfterCycle ? (
-                      'Circle is Paused After Cycle'
+                      'Paused between laps'
                     ) : (
                       `Contribute ${currentSuiBasePaymentAmount.toFixed(4)} SUI`
                     )}
@@ -3586,7 +3586,7 @@ export default function ContributeToCircle() {
                     ) : isCurrentRecipient ? (
                       `You Are the Current Recipient`
                     ) : circle?.pausedAfterCycle ? (
-                      `Circle is Paused After Cycle`
+                      `Paused between laps`
                     ) : (
                       `Contribute ${formatUsdCentsAsUsdc(circle?.contributionAmountUsd || 0)} Directly`
                     )}

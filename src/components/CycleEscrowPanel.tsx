@@ -1654,9 +1654,8 @@ export function CycleEscrowPanel({
                   </p>
                   {showAdminRoundControls && nextRound.action === 'resume-cycle' ? (
                     <p className="mt-2 text-xs text-amber-700">
-                      Use <span className="font-semibold">Resume Cycle</span> in the
-                      Circle Management section below to start the next lap, then
-                      open its first round here.
+                      Use <span className="font-semibold">Start the next lap</span> above,
+                      then open its first round here.
                     </p>
                   ) : null}
                   {showAdminRoundControls && nextRound.action === 'advance-rotation' ? (
