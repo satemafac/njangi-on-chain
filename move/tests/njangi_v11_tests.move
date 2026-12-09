@@ -1986,4 +1986,63 @@ module njangi::njangi_v11_tests {
         activate(&mut scenario, &clock);
         abort 0
     }
+
+    #[test]
+    fun test_start_after_a_stop_vote_expired_without_passing() {
+        let (mut scenario, mut clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        circles::propose_emergency_stop(&mut circle, &clock, ts::ctx(&mut scenario));
+        ts::return_shared(circle);
+        // One vote short of the majority (2 of 3), then past the deadline.
+        vote_yes(&mut scenario, BOB, &clock);
+        clock::increment_for_testing(&mut clock, WEEK_MS + 1);
+
+        activate(&mut scenario, &clock);
+
+        ts::next_tx(&mut scenario, STRANGER);
+        let circle = ts::take_shared<Circle>(&scenario);
+        assert!(circles::is_circle_active(&circle), 1);
+        assert!(circles::get_recovery_state(&circle) == 0, 2); // ACTIVE
+        assert!(!circles::has_recovery_proposal(&circle), 3);
+        ts::return_shared(circle);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_RECOVERY_NOT_ACTIVE, location = njangi::njangi_circles)]
+    fun test_start_refused_after_a_stop_vote_passed() {
+        let (mut scenario, mut clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        pass_stop_vote(&mut scenario, &clock);
+        // Passed and not yet carried out; a passed vote is never cleared,
+        // even after its deadline.
+        clock::increment_for_testing(&mut clock, WEEK_MS + 1);
+        activate(&mut scenario, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_RECOVERY_NOT_ACTIVE, location = njangi::njangi_circles)]
+    fun test_start_refused_after_a_close_during_a_stop_vote_that_then_expired() {
+        let (mut scenario, mut clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        run_full_usdc_lap(&mut scenario, &clock);
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        circles::propose_emergency_stop(&mut circle, &clock, ts::ctx(&mut scenario));
+        ts::return_shared(circle);
+        complete_as(&mut scenario, ADMIN, &clock);
+        // STOPPED, every deposit held, and the unpassed vote is still
+        // recorded. Once it expires it must not reset the stopped state.
+        clock::increment_for_testing(&mut clock, WEEK_MS + 1);
+        ts::next_tx(&mut scenario, STRANGER);
+        let circle = ts::take_shared<Circle>(&scenario);
+        assert!(circles::get_recovery_state(&circle) == 2, 1); // STOPPED
+        assert!(circles::has_recovery_proposal(&circle), 2);
+        ts::return_shared(circle);
+        activate(&mut scenario, &clock);
+        abort 0
+    }
 }

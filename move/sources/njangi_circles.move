@@ -82,7 +82,9 @@ module njangi::njangi_circles {
     /// `complete_circle` refused: the circle's open-round marker still names
     /// a live escrow. Settle it (collect + advance) or release it first.
     const E_ROUND_STILL_OPEN: u64 = 95;
-    /// `activate_circle` refused: the circle's recovery state is not ACTIVE.
+    /// `activate_circle` refused: a stop vote is open or has passed, or the
+    /// circle is stopped or refunded (an expired, unpassed vote is cleared
+    /// first).
     const E_RECOVERY_NOT_ACTIVE: u64 = 96;
 
     // MemberDepositKey.kind values. Only security deposits are recorded
@@ -901,8 +903,14 @@ module njangi::njangi_circles {
         // current_position after members had already contributed.
         assert!(!circle.is_active, ECircleIsActive);
 
-        // A circle starts only from the ACTIVE recovery state: not while a
-        // stop proposal is pending, and never once stopped or refunded.
+        // A live or passed stop vote, or a stop, refuses Start. A stop vote
+        // that expired without passing is cleared first. Only while the vote
+        // is pending: a stopped or refunded circle can still hold an expired
+        // proposal (a close or auto-release during an open vote), and
+        // clearing it would put that circle back to ACTIVE.
+        if (config::get_recovery_state(&circle.id) == config::recovery_state_proposal_pending()) {
+            clear_expired_recovery_proposal_if_needed(circle, clock);
+        };
         assert!(
             config::get_recovery_state(&circle.id) == config::recovery_state_active(),
             E_RECOVERY_NOT_ACTIVE
