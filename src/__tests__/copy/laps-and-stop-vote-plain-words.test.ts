@@ -178,11 +178,11 @@ describe('the stop vote', () => {
     }
   });
 
-  it('the return clauses keep what they said, without "custody"', () => {
-    expect(circle).toContain("message: 'This stops the circle and returns tracked funds to their recorded owners. It cannot be undone.',");
-    expect(circle).toContain("toast.success('The circle has stopped. Refunds are on their way to recorded owners.', { id: toastId });");
-    expect(circle).toContain("? 'The circle has stopped, and tracked balances were returned to their recorded owners.'");
-    expect(circle).toMatch(/Tracked contributions and security deposits return to their\s+recorded owners\./);
+  it('the return clauses promise the security deposits, and shares only where the full sentence fits', () => {
+    expect(circle).toContain('message: "This stops the circle and sends every security deposit back to the member who paid it. It can\'t be undone.",');
+    expect(circle).toContain("toast.success('The circle has stopped. Security deposits have been returned.', { id: toastId });");
+    expect(circle).toContain("? 'The circle has stopped, and the security deposits were returned.'");
+    expect(circle).toMatch(/It doesn&apos;t wait for the\s+organizer\. \{STOP_REFUND_LINE\}/);
   });
 
   it('only the organizer calls a stop vote (abort 7)', () => {

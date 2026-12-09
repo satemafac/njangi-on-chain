@@ -120,6 +120,21 @@ const STATUS_TONE_CLASS: Record<CircleStatusTone, string> = {
   unknown: 'border-[#dde5ef] bg-white text-[#51627b]',
 };
 
+/**
+ * What a stop gives back (njangi_circles.move, njangi_cycle_escrow.move):
+ * `execute_recovery<T>` refunds every recorded security deposit in the
+ * circle's one pinned coin in the same transaction (`refund_asset_internal`).
+ * Shares paid into a round that is partly paid come back when that round is
+ * cancelled (`cancel_unfinalized_escrow_for_recovery`), which the round panel
+ * offers to the members of that round (CycleEscrowPanel, stage 'stalled').
+ * A full round is never offered that cancel ('full-waiting-for-claim'), and
+ * its recipient's Collect works on a stopped circle: `finalize_and_redeem*`
+ * reads only the escrow, and the stop leaves the lap and the payout pointer
+ * where `advance_circle_after_claim` checks them.
+ */
+const STOP_REFUND_LINE =
+  "Security deposits go back to the members who paid them. Shares in a round that was open but not yet full come back when that round is cancelled, which any member of that round can do from the circle's contribute page. A round that was already full can still be collected by its recipient.";
+
 // Fix linter errors by using more specific types
 type SuiFieldValue = string | number | boolean | null | undefined | SuiFieldValue[] | Record<string, unknown>;
 
@@ -1463,7 +1478,7 @@ export default function CircleDetails() {
 
     setRecoveryConfirmation({
       title: 'Stop the circle now?',
-      message: 'This stops the circle and returns tracked funds to their recorded owners. It cannot be undone.',
+      message: "This stops the circle and sends every security deposit back to the member who paid it. It can't be undone.",
       confirmText: 'Stop the circle',
       confirmButtonVariant: 'danger',
       onConfirm: async () => {
@@ -1482,7 +1497,7 @@ export default function CircleDetails() {
             network: getCurrentNetwork(),
           });
 
-          toast.success('The circle has stopped. Refunds are on their way to recorded owners.', { id: toastId });
+          toast.success('The circle has stopped. Security deposits have been returned.', { id: toastId });
           // Re-read once the node has the stop, or the Execute button stays up.
           await waitForTxIndexed(getReadingSuiClient(), digest);
           await Promise.all([
@@ -1802,7 +1817,7 @@ export default function CircleDetails() {
                       </h2>
                       <p className="mt-3 text-sm leading-7 text-[#5f6674]">
                         {recoveryStatus?.rawState === 3
-                          ? 'The circle has stopped, and tracked balances were returned to their recorded owners.'
+                          ? 'The circle has stopped, and the security deposits were returned.'
                           : recoveryStatus?.rawState === 2
                             ? 'The circle has been stopped. Refund progress is below.'
                             : recoveryProposalPassed
@@ -1961,8 +1976,7 @@ export default function CircleDetails() {
                       </h3>
                       <p className="mt-2 text-sm leading-6 text-[#5f6674]">
                         The stop vote passed, so any member can do this. It doesn&apos;t wait for the
-                        organizer. Tracked contributions and security deposits return to their
-                        recorded owners.
+                        organizer. {STOP_REFUND_LINE}
                       </p>
                       <button
                         type="button"
