@@ -2,11 +2,13 @@
  * What the stop screens say comes back.
  *
  * A stop (`execute_recovery<T>`) refunds every recorded security deposit in
- * the circle's one pinned coin. Shares paid into a round that was still open
+ * the circle's one pinned coin. Shares paid into a round that is partly paid
  * are not part of the stop: they come back when that round is cancelled
- * (`cancel_unfinalized_escrow_for_recovery`). So no stop screen may promise
- * "tracked contributions" back, and the manage page's stop-vote dialogs and
- * card use the plain words of the circle page (no onchain/custody/unwind).
+ * (`cancel_unfinalized_escrow_for_recovery`), which the round panel offers to
+ * the members of that round on the contribute page. So no stop screen may
+ * promise "tracked contributions" back, short spots promise deposits only,
+ * and the manage page's stop-vote dialogs and card use the plain words of the
+ * circle page (no onchain/custody/unwind).
  *
  * Each claim is checked against the Move source as well as the page.
  *
@@ -21,8 +23,14 @@ const root = path.resolve(__dirname, '../../..');
 const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
 
 const MANAGE = 'src/pages/circle/[id]/manage/index.tsx';
+const CIRCLE = 'src/pages/circle/[id]/index.tsx';
+const CONTRIBUTE = 'src/pages/circle/[id]/contribute/index.tsx';
 
 const manage = read(MANAGE);
+const circle = read(CIRCLE);
+const contribute = read(CONTRIBUTE);
+const panel = read('src/components/CycleEscrowPanel.tsx');
+const collect = read('src/lib/cycle-escrow-collect.ts');
 const circlesMove = read('move/sources/njangi_circles.move');
 const escrowMove = read('move/sources/njangi_cycle_escrow.move');
 
@@ -47,7 +55,8 @@ const moveFn = (source: string, name: string): string => {
 };
 
 const STOP_REFUND_LINE =
-  'Security deposits go back to the members who paid them. Shares paid into a round that was still open come back when that round is cancelled, which anyone can do from the round panel.';
+  "Security deposits go back to the members who paid them. Shares in a round that was open but not yet full come back when that round is cancelled, which any member of that round can do from the circle's contribute page.";
+const STOP_REFUND_CONSTANT = `const STOP_REFUND_LINE =\n  ${JSON.stringify(STOP_REFUND_LINE)};`;
 
 const manageRegions = {
   stopDialogs: between(manage, 'const handleProposeEmergencyStop = () => {', '// The planned close.'),
@@ -64,6 +73,13 @@ describe('no stop screen overstates the refund or uses onchain/custody/unwind wo
   it.each(Object.entries(manageRegions))('manage page, %s', (name, region) => {
     const hits = visible(MANAGE, region).filter((text) => BANNED.test(text));
     expect([name, hits]).toEqual([name, []]);
+  });
+
+  it('circle page (whole file)', () => {
+    expect(visible(CIRCLE, circle).filter((text) => BANNED.test(text))).toEqual([]);
+    for (const old of ['tracked funds', 'tracked balances', 'recorded owners', 'Tracked contributions']) {
+      expect([old, circle.includes(old)]).toEqual([old, false]);
+    }
   });
 
   it('the old manage-page stop words are gone from the stop dialogs and card', () => {
@@ -92,17 +108,58 @@ describe('no stop screen overstates the refund or uses onchain/custody/unwind wo
 });
 
 describe('what the stop gives back', () => {
-  it('the manage page says it once, in the founder\'s sentence, wherever a full explanation fits', () => {
-    expect(manage).toContain(`const STOP_REFUND_LINE =\n  '${STOP_REFUND_LINE}';`);
-    // The card intro, the stop card, and the call-vote and stop dialogs.
+  it('both pages say it in one sentence, wherever a full explanation fits', () => {
+    expect(manage).toContain(STOP_REFUND_CONSTANT);
+    expect(circle).toContain(STOP_REFUND_CONSTANT);
+    // Manage: the card intro, the stop card, and the call-vote and stop dialogs.
     expect(manage.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(4);
     expect(manageRegions.stopDialogs.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(2);
     expect(manageRegions.recoveryCard.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(2);
+    // Circle page: the card that lets any member stop a circle whose vote passed.
+    expect(circle.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(1);
+  });
+
+  it('the sentence states its facts: deposits back; shares of a partly paid round back on cancel, by its members, on the contribute page', () => {
+    expect(STOP_REFUND_LINE).toMatch(/^Security deposits go back to the members who paid them\./);
+    expect(STOP_REFUND_LINE).toContain('Shares in a round that was open but not yet full come back when that round is cancelled');
+    expect(STOP_REFUND_LINE).toContain("which any member of that round can do from the circle's contribute page.");
   });
 
   it('short spots promise deposits only', () => {
     expect(manage).toContain("success: 'The circle has stopped. Security deposits have been returned.',");
     expect(manage).toContain("? 'Every recorded security deposit has gone back to the member who paid it.'");
+    expect(circle).toContain('message: "This stops the circle and sends every security deposit back to the member who paid it. It can\'t be undone.",');
+    expect(circle).toContain("toast.success('The circle has stopped. Security deposits have been returned.', { id: toastId });");
+    expect(circle).toContain("? 'The circle has stopped, and the security deposits were returned.'");
+    for (const short of [
+      'The circle has stopped. Security deposits have been returned.',
+      'This stops the circle and sends every security deposit back to the member who paid it.',
+      'The circle has stopped, and the security deposits were returned.',
+      'Every recorded security deposit has gone back to the member who paid it.',
+    ]) {
+      expect([short, /share|contribution/i.test(short)]).toEqual([short, false]);
+    }
+  });
+
+  it('the round panel offers that cancel only for a partly paid round, to the members of that round', () => {
+    // Stage 'stalled': something paid, the pot not full, and the circle stopped
+    // (or the cancel window open). A full pot waits for its recipient instead.
+    expect(collect).toMatch(/if \(paidSoFar >= totalRequired && totalRequired > 0\) return 'full-waiting-for-claim';/);
+    expect(collect).toMatch(/if \(paidSoFar > 0 && \(cancelWindowOpen\(state, chainNowMs\) === true \|\| circleStopped === true\)\) \{\s*return 'stalled';/);
+    expect(collect).toMatch(/return circleStopped === true \? \{ kind: 'cancel-for-recovery' \} : \{ kind: 'cancel' \};/);
+    // Offered to the organizer, a contributor, or a member of the round's snapshot.
+    const access = between(collect, 'export function resolveExpiredClaimRefundAccess(', '\n}\n');
+    expect(access).toMatch(/if \(isAdmin\) return 'offer';/);
+    expect(access).toMatch(/if \(includesViewer\(contributors\)\) return 'offer';/);
+    expect(access).toMatch(/return includesViewer\(members\) \? 'offer' : 'not-member';/);
+    expect(panel).toMatch(/const refundAccess = useMemo\(\s*\(\) =>\s*resolveExpiredClaimRefundAccess\(\{/);
+    const stalledCard = between(panel, "{stage === 'stalled' ? (", 'onClick={onCancelStalledRound}');
+    expect(stalledCard).toContain("{refundAccess === 'offer' ? (");
+    expect(panel).toMatch(/route\.kind === 'cancel-for-recovery'\s*\?\s*buildCancelUnfinalizedEscrowForRecoveryTx\(/);
+  });
+
+  it('the contribute page shows the round panel whether or not the circle is running', () => {
+    expect(contribute).toMatch(/\{!loading && circle && typeof id === 'string' \? \(\s*<CycleEscrowPanel/);
   });
 
   it('the stop refunds recorded deposits in the coin it is called with, in the same transaction', () => {

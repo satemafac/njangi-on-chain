@@ -369,14 +369,15 @@ const MS_PER_DAY = 86400000; // 24 * 60 * 60 * 1000
 const START_STOPPED_LINE = "This circle is no longer running, so it can't be started again.";
 
 /**
- * What a stop gives back, in the founder's words (njangi_circles.move):
+ * What a stop gives back (njangi_circles.move, njangi_cycle_escrow.move):
  * `execute_recovery<T>` refunds every recorded security deposit in the
- * circle's one pinned coin (`refund_asset_internal`); shares paid into a round
- * that was still open come back only when that round is cancelled
- * (`cancel_unfinalized_escrow_for_recovery`, njangi_cycle_escrow.move).
+ * circle's one pinned coin in the same transaction (`refund_asset_internal`).
+ * Shares paid into a round that is partly paid come back when that round is
+ * cancelled (`cancel_unfinalized_escrow_for_recovery`), which the round panel
+ * offers to the members of that round (CycleEscrowPanel, stage 'stalled').
  */
 const STOP_REFUND_LINE =
-  'Security deposits go back to the members who paid them. Shares paid into a round that was still open come back when that round is cancelled, which anyone can do from the round panel.';
+  "Security deposits go back to the members who paid them. Shares in a round that was open but not yet full come back when that round is cancelled, which any member of that round can do from the circle's contribute page.";
 // Define types for SUI object field values
 type SuiFieldValue = string | number | boolean | null | undefined | SuiFieldValue[] | Record<string, unknown>;
 
