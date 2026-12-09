@@ -63,7 +63,10 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
   // new types and events (`assetTermsPackageId`); v12 (2026-12-08, commit
   // 1f3346ed) floors a round's due date at open time + 7 days, keeps one
   // rotation seat per member, and adds the planned close `complete_circle`
-  // — it defines new types and an event (`circleCompletionPackageId`).
+  // — it defines new types and an event (`circleCompletionPackageId`); v13
+  // (2026-12-09, PR #238) makes Start require an active recovery state — a
+  // body-only change that defines no new types, so nothing new is anchored
+  // to it.
   //
   // published-at = latest package (move-call target); original-id stays v1
   // (type identity + event filters). Every version since has been an UPGRADE,
@@ -74,7 +77,7 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
   // Either would have been upgrade-incompatible and forced a new lineage,
   // stranding every existing circle.
   testnet: {
-    publishedAt: '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
+    publishedAt: '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
     originalId: '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02',
     // v6 introduced the timed-escrow types; they stay anchored here even
     // after future upgrades move published-at.
