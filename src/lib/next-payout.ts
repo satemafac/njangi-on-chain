@@ -141,7 +141,7 @@ export function nextPayoutView(input: NextPayoutInput): NextPayoutView {
     return started === 'never-started'
       ? {
           headline: 'Not started yet',
-          detail: 'The first round opens after the circle admin activates the circle.',
+          detail: 'The first round opens after the organizer starts the circle.',
         }
       : { headline: 'No payout scheduled', detail: "This circle isn't running." };
   }

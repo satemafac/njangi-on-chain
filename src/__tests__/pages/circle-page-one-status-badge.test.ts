@@ -36,7 +36,7 @@ describe('circle page header: one status badge', () => {
   it('shows the one badge circleStatusBadge gives, and no recovery badge beside it', () => {
     expect(header).toMatch(/\{headerStatus\.label\}/);
     expect(header).not.toMatch(/<RecoveryStateBadge/);
-    expect(header).not.toMatch(/'Awaiting activation'/);
+    expect(header).not.toMatch(/'Not started yet'/);
     expect(header).not.toMatch(/'Active circle'/);
   });
 

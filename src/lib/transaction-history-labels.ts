@@ -104,7 +104,7 @@ export const HISTORY_LABEL_RULES: readonly HistoryLabelRule[] = [
   { label: 'Proposed an emergency stop', functions: ['propose_emergency_stop'] },
   { label: 'Voted on an emergency stop', functions: ['vote_emergency_stop'] },
   { label: 'Delete Circle', functions: ['delete_circle'] },
-  { label: 'Activate Circle', functions: ['activate_circle'] },
+  { label: 'Started the circle', functions: ['activate_circle'] },
 ];
 
 const callsOneOf = (functions: readonly string[], names: readonly string[]): boolean =>

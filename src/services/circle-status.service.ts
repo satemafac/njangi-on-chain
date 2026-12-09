@@ -479,6 +479,16 @@ export function formatRoundLine(status: Pick<CircleStatusData, 'currentCycle' | 
 }
 
 /**
+ * The status reply's "Status" word. A circle that is not active has either
+ * never started (no lap yet, as the round line reads it) or ran and is no
+ * longer running (stopped or closed): "Not started yet" is only the first.
+ */
+export function formatStatusText(status: Pick<CircleStatusData, 'isActive' | 'currentCycle'>): string {
+  if (status.isActive) return 'Active';
+  return status.currentCycle <= 0 ? 'Not started yet' : 'Not running';
+}
+
+/**
  * The status reply's "Next Payout" line (next-payout.ts), never a date read
  * from next_payout_time. A status built without one says it couldn't check.
  */
@@ -592,7 +602,7 @@ export async function formatCircleStatusForWhatsAppWithNames(status: CircleStatu
   
   // Status emoji
   const statusEmoji = status.isActive ? '🟢' : '🟡';
-  const statusText = status.isActive ? 'Active' : 'Pending Activation';
+  const statusText = formatStatusText(status);
   
   // Build the message
   const message = `📊 *${status.name}* ${statusEmoji}
@@ -703,7 +713,7 @@ export function formatCircleStatusForWhatsApp(status: CircleStatusData, circleId
   
   // Status emoji
   const statusEmoji = status.isActive ? '🟢' : '🟡';
-  const statusText = status.isActive ? 'Active' : 'Pending Activation';
+  const statusText = formatStatusText(status);
   
   // Build the message
   const message = `📊 *${status.name}* ${statusEmoji}

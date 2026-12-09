@@ -64,7 +64,7 @@ export function circleStatusBadge(input: CircleStatusInput): CircleStatusBadge {
 
   if (isActive === null) return { label: 'Status unknown', tone: 'unknown' };
   if (isActive) return { label: 'Active circle', tone: 'active' };
-  if (started === 'never-started') return { label: 'Awaiting activation', tone: 'waiting' };
+  if (started === 'never-started') return { label: 'Not started yet', tone: 'waiting' };
   // Not active, and either started (current_cycle past 0) or not placeable:
   // it is not running, and nothing read says why.
   return { label: 'Inactive', tone: 'neutral' };

@@ -110,7 +110,7 @@ describe('transaction history labels', () => {
     expect(label(['njangi_circles::create_circle_with_asset'])).toBe('Create Circle');
     expect(label(['njangi_circles::join_circle'])).toBe('Join Circle');
     expect(label(['njangi_circles::delete_circle'])).toBe('Delete Circle');
-    expect(label(['njangi_circles::activate_circle'])).toBe('Activate Circle');
+    expect(label(['njangi_circles::activate_circle'])).toBe('Started the circle');
     expect(label(['some_dex::swap_a2b'])).toBe('Swap');
   });
 
