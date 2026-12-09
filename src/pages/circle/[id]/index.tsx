@@ -1314,8 +1314,8 @@ export default function CircleDetails() {
     if (recoveryInFlightRef.current.vote) return;
 
     setRecoveryConfirmation({
-      title: `Vote ${yesVote ? 'yes' : 'no'} on the emergency stop?`,
-      message: `This casts a ${yesVote ? 'YES' : 'NO'} vote on the emergency stop proposal. It is recorded onchain and cannot be changed.`,
+      title: `Vote ${yesVote ? 'yes' : 'no'} in the stop vote?`,
+      message: `You're voting ${yesVote ? 'yes' : 'no'} on stopping this circle. You can't change your vote afterwards.`,
       confirmText: yesVote ? 'Vote yes' : 'Vote no',
       confirmButtonVariant: yesVote ? 'warning' : 'primary',
       onConfirm: async () => {
@@ -1462,9 +1462,9 @@ export default function CircleDetails() {
     if (recoveryInFlightRef.current.execute) return;
 
     setRecoveryConfirmation({
-      title: 'Execute the emergency stop now?',
-      message: 'This halts the circle and returns tracked funds to their recorded owners. It cannot be undone.',
-      confirmText: 'Execute emergency stop',
+      title: 'Stop the circle now?',
+      message: 'This stops the circle and returns tracked funds to their recorded owners. It cannot be undone.',
+      confirmText: 'Stop the circle',
       confirmButtonVariant: 'danger',
       onConfirm: async () => {
         if (recoveryInFlightRef.current.execute) return;
@@ -1473,7 +1473,7 @@ export default function CircleDetails() {
         const toastId = 'execute-recovery-member';
 
         try {
-          toast.loading('Executing the emergency stop...', { id: toastId });
+          toast.loading('Stopping the circle…', { id: toastId });
           const zkLoginClient = ZkLoginClient.getInstance();
           const { digest } = await zkLoginClient.executeRecovery(account, {
             circleId: circle.id,
@@ -1482,7 +1482,7 @@ export default function CircleDetails() {
             network: getCurrentNetwork(),
           });
 
-          toast.success('Emergency stop executed. Refunds are on their way to recorded owners.', { id: toastId });
+          toast.success('The circle has stopped. Refunds are on their way to recorded owners.', { id: toastId });
           // Re-read once the node has the stop, or the Execute button stays up.
           await waitForTxIndexed(getReadingSuiClient(), digest);
           await Promise.all([
@@ -1499,7 +1499,7 @@ export default function CircleDetails() {
           }
           toast.error(
             moveAbortUserMessage(error)
-              ?? humanizeErrorMessage(error instanceof Error ? error.message : '', 'Failed to execute the emergency stop'),
+              ?? humanizeErrorMessage(error instanceof Error ? error.message : '', "Couldn't stop the circle"),
             { id: toastId },
           );
         } finally {
@@ -1802,15 +1802,15 @@ export default function CircleDetails() {
                       </h2>
                       <p className="mt-3 text-sm leading-7 text-[#5f6674]">
                         {recoveryStatus?.rawState === 3
-                          ? 'The emergency recovery path finished onchain and tracked balances were returned to their recorded owners.'
+                          ? 'The circle has stopped, and tracked balances were returned to their recorded owners.'
                           : recoveryStatus?.rawState === 2
-                            ? 'The circle has been stopped for recovery. Refund progress below reflects the unwind events emitted from custody.'
+                            ? 'The circle has been stopped. Refund progress is below.'
                             : recoveryProposalPassed
-                              ? 'This emergency stop proposal has majority approval. Any member can now execute the stop-and-refund path.'
+                              ? 'The stop vote passed. Any member can now stop the circle and start the refunds.'
                               : recoveryProposalFailed
-                                ? 'This emergency stop proposal closed without majority approval. The vote path is no longer active.'
+                                ? 'The stop vote closed without a majority, so it no longer applies.'
                                 : recoveryProposal
-                                  ? 'An emergency stop proposal is active for this circle. Eligible members can cast one vote to approve or reject the stop-and-refund action.'
+                                  ? 'A stop vote is open in this circle. Each member who was active when it was called can vote yes or no, once.'
                                   : !recoveryStatus
                                     ? AWAY_SETTINGS_LOADING
                                     : !recoveryStatus.autoReleaseEnabled
@@ -1851,7 +1851,7 @@ export default function CircleDetails() {
                             ? `Execution started: ${formatDate(recoveryExecution.startedAt, true)}`
                             : recoveryStatus?.autoReleaseEnabled
                               ? `Away period runs out: ${recoveryStatus.autoReleaseTriggerTime ? formatDate(recoveryStatus.autoReleaseTriggerTime, true) : 'Not set up'}`
-                              : 'No emergency recovery proposal is active right now.'}
+                              : 'No stop vote is open right now.'}
                       </p>
                       <p className="mt-1 text-sm leading-6 text-[#5f6674]">
                         {recoveryProposalUi?.deadlineSummary
@@ -1859,14 +1859,14 @@ export default function CircleDetails() {
                           : recoveryProposal && !recoveryDeadlinePassed
                             ? `${formatRelativeDuration(recoveryProposal.deadline - Date.now())} remaining`
                             : recoveryExecutionCompleted
-                              ? 'Recovery execution has finalized onchain.'
+                              ? 'Recovery has finished.'
                               : recoveryExecutionStarted
                                 ? 'Refund execution is still in progress.'
                                 : recoveryStatus?.autoReleaseEnabled
                                   ? autoReleaseUi.ready
                                     ? 'The away period has run out, so the circle can be stopped.'
                                     : `${formatRelativeDuration(autoReleaseUi.remainingMs)} left in the away period.`
-                                  : 'Refresh this card to pull the latest onchain recovery events.'}
+                                  : 'Refresh this card to see the latest.'}
                       </p>
                     </div>
                   </div>
@@ -1877,10 +1877,10 @@ export default function CircleDetails() {
                       title={`Emergency stop ${recoveryProposalUi.titleLabel}`}
                       description={
                         recoveryProposalPassed
-                          ? 'Member-majority approval is locked in. Any member — not only the admin — can execute the stop-and-refund path below.'
+                          ? 'The stop vote passed. Any member, not only the organizer, can stop the circle below.'
                           : recoveryProposalFailed
                             ? 'This proposal closed without meeting the majority threshold.'
-                            : 'Eligible members can cast one irreversible onchain vote on whether this circle should halt and unwind funds.'
+                            : "Each member who was active when the vote was called can vote once, yes or no, on stopping this circle. A vote can't be changed."
                       }
                       stateLabel={recoveryStatus?.stateLabel || 'Proposal Pending'}
                       rawState={recoveryStatus?.rawState ?? 1}
@@ -1915,7 +1915,7 @@ export default function CircleDetails() {
                           <div className="rounded-[24px] border border-[#e9e1d6] bg-white p-5">
                             <p className={detailLabelClass}>Cast your vote</p>
                             <p className="mt-3 text-sm leading-7 text-[#5f6674]">
-                              Votes are submitted onchain individually by each eligible member and cannot be changed after confirmation.
+                              Each member votes for themselves. Once you confirm, your vote can&apos;t be changed.
                             </p>
                             <div className="mt-5 flex flex-wrap gap-3">
                               <button
@@ -1957,12 +1957,12 @@ export default function CircleDetails() {
                     <div className={`${detailCardClass} mt-6 border-[#ead6d0] bg-[#fdf2f1] p-5`}>
                       <p className={detailLabelClass}>Execute</p>
                       <h3 className="mt-2 text-xl font-semibold tracking-[-0.03em] text-[#8f3f34]">
-                        Execute the emergency stop
+                        Stop the circle
                       </h3>
                       <p className="mt-2 text-sm leading-6 text-[#5f6674]">
-                        The member vote passed, so execution is open to every member — it does not
-                        wait on the admin. Tracked contributions and security deposits return from
-                        custody to their recorded owners.
+                        The stop vote passed, so any member can do this. It doesn&apos;t wait for the
+                        organizer. Tracked contributions and security deposits return to their
+                        recorded owners.
                       </p>
                       <button
                         type="button"
@@ -1971,12 +1971,12 @@ export default function CircleDetails() {
                         className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-[#a5443a] px-4 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#8f3f34] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <AlertTriangle className="h-4 w-4" />
-                        {isExecutingRecovery ? 'Executing...' : 'Execute emergency stop'}
+                        {isExecutingRecovery ? 'Stopping…' : 'Stop the circle'}
                       </button>
                       {!circle?.custody?.walletId && (
                         <p className="mt-2 text-xs text-[#8f3f34]/80">
-                          Waiting for the circle&rsquo;s custody wallet to resolve — the refund
-                          transaction is built against it. Refresh if this persists.
+                          Still finding the circle&rsquo;s wallet, which the stop needs. Refresh if
+                          this persists.
                         </p>
                       )}
                     </div>
@@ -2004,7 +2004,7 @@ export default function CircleDetails() {
                             Vote window closed
                           </h3>
                           <p className="mt-3 text-sm leading-7 text-[#5f6674]">
-                            The circle is already in a recovery lifecycle state, so proposal voting is no longer the active control path.
+                            The circle has stopped, so there is nothing left to vote on.
                             {completionReadFailed
                               ? ' We could not check whether the organizer closed it; refresh to try again.'
                               : ''}
@@ -2178,7 +2178,7 @@ export default function CircleDetails() {
                           <p className={detailLabelClass}>Execution</p>
                           <h3 className="mt-2 text-xl font-semibold tracking-[-0.03em] text-[#171923]">Refund progress</h3>
                           <p className="mt-2 text-sm leading-6 text-[#5f6674]">
-                            Recovery execution emits per-member refund events and a completion summary when the unwind finishes.
+                            Each refund shows here as it goes through, with a summary when they&apos;re done.
                           </p>
                         </div>
                         <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
@@ -2212,7 +2212,7 @@ export default function CircleDetails() {
                                 {recoveryExecution.usedAutoRelease ? STOP_PATH_LABEL.organizerAway : STOP_PATH_LABEL.memberVote}
                               </p>
                               <p className="mt-1 text-sm text-[#5f6674]">
-                                {recoveryExecutionCompleted ? 'Execution finalized onchain' : 'Awaiting completion signal'}
+                                {recoveryExecutionCompleted ? 'Finished' : 'Still in progress'}
                               </p>
                             </div>
                             <div className={`${detailCardClass} p-5`}>
