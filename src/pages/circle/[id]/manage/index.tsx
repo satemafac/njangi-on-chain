@@ -367,6 +367,16 @@ const MS_PER_DAY = 86400000; // 24 * 60 * 60 * 1000
 
 /** What the Start area says for a circle that is stopped or closed. */
 const START_STOPPED_LINE = "This circle is no longer running, so it can't be started again.";
+
+/**
+ * What a stop gives back, in the founder's words (njangi_circles.move):
+ * `execute_recovery<T>` refunds every recorded security deposit in the
+ * circle's one pinned coin (`refund_asset_internal`); shares paid into a round
+ * that was still open come back only when that round is cancelled
+ * (`cancel_unfinalized_escrow_for_recovery`, njangi_cycle_escrow.move).
+ */
+const STOP_REFUND_LINE =
+  'Security deposits go back to the members who paid them. Shares paid into a round that was still open come back when that round is cancelled, which anyone can do from the round panel.';
 // Define types for SUI object field values
 type SuiFieldValue = string | number | boolean | null | undefined | SuiFieldValue[] | Record<string, unknown>;
 
@@ -4185,16 +4195,15 @@ export default function ManageCircle() {
 
     setConfirmationModal({
       isOpen: true,
-      title: 'Propose Emergency Stop',
+      title: 'Call a stop vote?',
       message: (
         <div className="space-y-3">
           <p>
-            This will open a member vote to stop the circle and return every tracked contribution and security deposit
-            from the custody wallet.
+            Every member who is active now can vote yes or no, once, within seven days. If a majority votes yes, any
+            member can then stop the circle.
           </p>
           <p className="rounded-[16px] border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            Use this only for worst-case recovery. Once the proposal passes and recovery is executed, the current cycle
-            ends and refunds are sent back to each owner.
+            Use this only if something has gone badly wrong. {STOP_REFUND_LINE}
           </p>
         </div>
       ),
@@ -4203,12 +4212,12 @@ export default function ManageCircle() {
           'proposeEmergencyStop',
           {},
           {
-            loading: 'Creating emergency stop proposal...',
-            success: 'Emergency stop proposal created.',
+            loading: 'Calling the stop vote…',
+            success: 'The stop vote is open.',
           },
         );
       },
-      confirmText: 'Create Proposal',
+      confirmText: 'Call the vote',
       cancelText: 'Cancel',
       confirmButtonVariant: 'danger',
     });
@@ -4217,14 +4226,14 @@ export default function ManageCircle() {
   const handleVoteEmergencyStop = (yesVote: boolean) => {
     setConfirmationModal({
       isOpen: true,
-      title: yesVote ? 'Approve Emergency Stop' : 'Reject Emergency Stop',
+      title: `Vote ${yesVote ? 'yes' : 'no'} in the stop vote?`,
       message: (
         <div className="space-y-3">
           <p>
-            You are about to {yesVote ? 'approve' : 'reject'} the current emergency stop proposal.
+            You&apos;re voting {yesVote ? 'yes' : 'no'} on stopping this circle.
           </p>
           <p className="text-sm text-slate-600">
-            Your vote is recorded onchain and cannot be changed after submission.
+            You can&apos;t change your vote afterwards.
           </p>
         </div>
       ),
@@ -4238,7 +4247,7 @@ export default function ManageCircle() {
           },
         );
       },
-      confirmText: yesVote ? 'Vote Yes' : 'Vote No',
+      confirmText: yesVote ? 'Vote yes' : 'Vote no',
       cancelText: 'Cancel',
       confirmButtonVariant: yesVote ? 'warning' : 'primary',
     });
@@ -4246,7 +4255,7 @@ export default function ManageCircle() {
 
   const handleExecuteRecovery = async () => {
     if (!circle?.custody?.walletId) {
-      toast.error('Custody wallet information is unavailable.');
+      toast.error("The circle's wallet couldn't be found. Refresh and try again.");
       return;
     }
     const recoveryWalletId = circle.custody.walletId;
@@ -4269,15 +4278,14 @@ export default function ManageCircle() {
 
     setConfirmationModal({
       isOpen: true,
-      title: 'Execute Emergency Stop',
+      title: 'Stop the circle now?',
       message: (
         <div className="space-y-3">
           <p>
-            Majority approval has been reached. Executing recovery will stop the circle and return all tracked
-            contributions and security deposits from custody.
+            The stop vote passed. {STOP_REFUND_LINE}
           </p>
           <p className="rounded-[16px] border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            This is irreversible. Once submitted, the circle enters terminal recovery and the current cycle ends.
+            This can&apos;t be undone.
           </p>
         </div>
       ),
@@ -4286,12 +4294,12 @@ export default function ManageCircle() {
           'executeRecovery',
           { walletId: recoveryWalletId, stablecoinType: recoveryCoinType },
           {
-            loading: 'Executing emergency recovery...',
-            success: 'Emergency recovery executed.',
+            loading: 'Stopping the circle…',
+            success: 'The circle has stopped. Security deposits have been returned.',
           },
         );
       },
-      confirmText: 'Execute Recovery',
+      confirmText: 'Stop the circle',
       cancelText: 'Cancel',
       confirmButtonVariant: 'danger',
     });
@@ -5590,8 +5598,7 @@ export default function ManageCircle() {
                       <h3 className={`${sectionTitleClass} mt-2`}>Emergency Stop</h3>
                       <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
                         Use this only if something has gone badly wrong. You can ask the members to vote on stopping the
-                        circle. If a majority vote yes, the circle can be stopped and the money it holds returned to the
-                        members it was recorded for.
+                        circle. If a majority vote yes, the circle can be stopped. {STOP_REFUND_LINE}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -5621,12 +5628,12 @@ export default function ManageCircle() {
                         : 'border-amber-200 bg-amber-50 text-amber-900'
                     }`}>
                       <p className="font-medium">
-                        {recoveryStatus.rawState === 3 ? 'Recovery completed.' : 'Recovery execution is in progress.'}
+                        The circle has stopped.
                       </p>
                       <p className="mt-2 leading-6">
                         {recoveryStatus.rawState === 3
-                          ? 'The circle is in a terminal refunded state and recorded recovery balances have been unwound.'
-                          : 'The circle has been stopped for recovery and refund processing details are shown below.'}
+                          ? 'Every recorded security deposit has gone back to the member who paid it.'
+                          : 'Refund progress is below.'}
                       </p>
                     </div>
                   )}
@@ -5637,12 +5644,12 @@ export default function ManageCircle() {
                         <div>
                           <p className={sectionEyebrowClass}>Proposal</p>
                           <h4 className="mt-2 text-lg font-semibold text-slate-950">
-                            {recoveryProposal ? 'Member vote in progress' : 'No emergency stop proposal'}
+                            {recoveryProposal ? 'Member vote in progress' : 'No stop vote is open'}
                           </h4>
                           <p className="mt-2 text-sm leading-6 text-slate-500">
                             {recoveryProposal
-                              ? 'Eligible members vote yes or no. Recovery can proceed only after majority approval.'
-                              : 'Creating a proposal snapshots eligible voters and opens a seven-day voting window.'}
+                              ? 'Each member who was active when it was called can vote yes or no, once. The circle can be stopped only if a majority votes yes.'
+                              : 'A stop vote lets every member who is active now vote yes or no, once, within seven days.'}
                           </p>
                         </div>
                         {!recoveryProposal && recoveryStatus?.rawState === 0 && (
@@ -5653,7 +5660,7 @@ export default function ManageCircle() {
                             className={dangerActionClass}
                           >
                             <AlertTriangle className="mr-2 h-4 w-4" />
-                            Propose Emergency Stop
+                            Call a stop vote
                           </button>
                         )}
                       </div>
@@ -5752,7 +5759,7 @@ export default function ManageCircle() {
                             <div className="rounded-[18px] border border-stone-200 bg-white p-4">
                               <p className="text-sm font-medium text-slate-900">Your vote</p>
                               <p className="mt-1 text-sm text-slate-500">
-                                Each eligible member must submit their own onchain vote. Your vote cannot be changed after it is recorded.
+                                Each member votes for themselves. You can&apos;t change your vote afterwards.
                               </p>
                               <div className="mt-4 flex flex-wrap gap-3">
                                 <button
@@ -5761,7 +5768,7 @@ export default function ManageCircle() {
                                   disabled={isSubmittingRecoveryAction}
                                   className={warningActionClass}
                                 >
-                                  Vote Yes
+                                  Vote yes
                                 </button>
                                 <button
                                   type="button"
@@ -5769,7 +5776,7 @@ export default function ManageCircle() {
                                   disabled={isSubmittingRecoveryAction}
                                   className={secondaryActionClass}
                                 >
-                                  Vote No
+                                  Vote no
                                 </button>
                               </div>
                             </div>
@@ -5789,10 +5796,9 @@ export default function ManageCircle() {
 
                           {canExecuteRecovery && (
                             <div className="rounded-[18px] border border-red-200 bg-red-50 p-4">
-                              <p className="text-sm font-medium text-red-900">Execute recovery</p>
+                              <p className="text-sm font-medium text-red-900">Stop the circle</p>
                               <p className="mt-1 text-sm leading-6 text-red-800">
-                                Majority approval is locked in. Executing recovery will halt the circle and return all
-                                tracked funds from custody to their recorded owners.
+                                The stop vote passed, so the circle can be stopped now. {STOP_REFUND_LINE}
                               </p>
                               <button
                                 type="button"
@@ -5811,13 +5817,12 @@ export default function ManageCircle() {
                                 className={`${dangerActionClass} mt-4`}
                               >
                                 <AlertTriangle className="mr-2 h-4 w-4" />
-                                {isSubmittingRecoveryAction ? 'Executing...' : 'Execute Emergency Stop'}
+                                {isSubmittingRecoveryAction ? 'Stopping…' : 'Stop the circle'}
                               </button>
                               {!circle?.custody?.walletId && (
                                 <p className="mt-2 text-xs text-red-700/80">
-                                  Waiting for the circle&rsquo;s custody wallet to resolve —
-                                  the refund transaction is built against it. Refresh if this
-                                  persists.
+                                  Still finding the circle&rsquo;s wallet, which the stop needs. Refresh if
+                                  this persists.
                                 </p>
                               )}
                             </div>
@@ -6095,8 +6100,7 @@ export default function ManageCircle() {
                           <p className={sectionEyebrowClass}>Execution</p>
                           <h4 className="mt-2 text-lg font-semibold text-slate-950">Refund progress</h4>
                           <p className="mt-2 text-sm leading-6 text-slate-500">
-                            Recovery execution emits one event per refunded member plus a completion summary when the
-                            unwind finishes.
+                            Each refund shows here as it goes through, with a summary when they&apos;re done.
                           </p>
                         </div>
                         <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
@@ -6130,7 +6134,7 @@ export default function ManageCircle() {
                                 {recoveryExecution.usedAutoRelease ? STOP_PATH_LABEL.organizerAway : STOP_PATH_LABEL.memberVote}
                               </p>
                               <p className="mt-1 text-xs text-slate-500">
-                                {recoveryExecutionCompleted ? 'Execution finalized onchain' : 'Awaiting completion signal'}
+                                {recoveryExecutionCompleted ? 'Finished' : 'Still in progress'}
                               </p>
                             </div>
                             <div className={mutedPanelClass}>
@@ -6206,8 +6210,7 @@ export default function ManageCircle() {
                         </>
                       ) : (
                         <div className="mt-5 rounded-[18px] border border-stone-200 bg-white p-4 text-sm leading-6 text-slate-600">
-                          The circle is in a terminal recovery state. Event details have not been loaded yet from the
-                          current RPC response.
+                          The circle has stopped. Its refund details haven&apos;t loaded yet; refresh to try again.
                         </div>
                       )}
                     </div>
