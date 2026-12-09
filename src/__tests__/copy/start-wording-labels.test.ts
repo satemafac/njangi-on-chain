@@ -1,8 +1,8 @@
 /**
  * The organizer's button says "Start circle". The labels that describe that
  * step say "start" too: the transaction history's entry for it, the circle
- * page's status badge and the WhatsApp /status reply. None of them says
- * "activate" or "activation" any more.
+ * page's status badge, "Next payout" and the WhatsApp /status reply. None
+ * of them says "activate" or "activation" any more.
  *
  * The WhatsApp reply's status word also tells a circle that never started
  * from one that ran and is no longer running (stopped or closed): before,
@@ -28,6 +28,7 @@ jest.mock('@/services/join-request-database', () => ({
 
 import { HISTORY_LABEL_RULES, transactionHistoryLabel } from '@/lib/transaction-history-labels';
 import { circleStatusBadge, type CircleStatusInput } from '@/lib/circle-status-badge';
+import { nextPayoutView } from '@/lib/next-payout';
 import {
   type CircleStatusData,
   formatCircleStatusForWhatsApp,
@@ -103,6 +104,16 @@ describe("the circle page's status badge", () => {
           expect(badge.label).not.toMatch(ACTIVATION);
         }
       }
+    }
+  });
+});
+
+describe('"Next payout" for a circle that is not running', () => {
+  it('never says "activate"', () => {
+    for (const started of ['never-started', 'started', 'unknown'] as const) {
+      const view = nextPayoutView({ isActive: false, pausedAfterCycle: false, started, round: 'loading' });
+      expect(view.headline).not.toMatch(ACTIVATION);
+      expect(view.detail ?? '').not.toMatch(ACTIVATION);
     }
   });
 });

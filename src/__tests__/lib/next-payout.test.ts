@@ -163,7 +163,7 @@ describe('nextPayoutView: the lifecycle answers first', () => {
       nextPayoutView({ isActive: false, pausedAfterCycle: false, started: 'never-started', round: 'loading' }),
     ).toEqual({
       headline: 'Not started yet',
-      detail: 'The first round opens after the circle admin activates the circle.',
+      detail: 'The first round opens after the organizer starts the circle.',
     });
   });
 
