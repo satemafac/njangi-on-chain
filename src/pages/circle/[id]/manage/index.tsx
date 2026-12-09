@@ -2901,7 +2901,7 @@ export default function ManageCircle() {
             <div className="space-y-4">
               {pinnedCoinBlock}
               <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4 text-center text-gray-500">
-                <p>Custody wallet information not available</p>
+                <p>The circle&rsquo;s wallet hasn&rsquo;t loaded. Refresh if this persists.</p>
               </div>
             </div>
           ) : (
@@ -4262,7 +4262,7 @@ export default function ManageCircle() {
 
   const handleExecuteRecovery = async () => {
     if (!circle?.custody?.walletId) {
-      toast.error("The circle's wallet couldn't be found. Refresh and try again.");
+      toast.error("The circle's wallet couldn't be loaded. Refresh and try again.");
       return;
     }
     const recoveryWalletId = circle.custody.walletId;
@@ -4320,7 +4320,7 @@ export default function ManageCircle() {
   // same transaction; nothing else moves.
   const handleCompleteCircle = async () => {
     if (!circle?.custody?.walletId) {
-      toast.error('Custody wallet information is unavailable.');
+      toast.error("The circle's wallet couldn't be loaded. Refresh and try again.");
       return;
     }
     const closeWalletId = circle.custody.walletId;

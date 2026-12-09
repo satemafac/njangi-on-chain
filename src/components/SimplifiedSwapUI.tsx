@@ -1048,7 +1048,7 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
     }
     
     if (!walletId) {
-      toast.error("Custody wallet ID not available. Please refresh and try again.", { id: 'deposit-step' });
+      toast.error("The circle's wallet couldn't be loaded. Refresh and try again.", { id: 'deposit-step' });
       console.error('Missing walletId for deposit');
       return;
     }
@@ -1768,7 +1768,7 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
         <div className="bg-[#1E1E2E] border border-blue-600/30 rounded-lg p-3 mb-3 text-sm">
           <div className="flex items-start space-x-2">
             <Info size={16} className="text-blue-400 flex-shrink-0 mt-0.5" />
-            <span>Step 2: Deposit the swapped USDC to the circle&apos;s custody wallet as {currentDepositPaid ? 'your contribution' : 'security deposit'}.</span>
+            <span>Step 2: Pay the swapped USDC into the circle as {currentDepositPaid ? 'your contribution' : 'your security deposit'}.</span>
           </div>
         </div>
       )}
@@ -1972,7 +1972,7 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
           </div>
           <div className="flex justify-between items-center text-sm text-gray-400">
             <span>Destination:</span>
-            <span className="font-medium text-white">Circle Custody Wallet</span>
+            <span className="font-medium text-white">The circle&apos;s wallet</span>
           </div>
         </div>
       )}
