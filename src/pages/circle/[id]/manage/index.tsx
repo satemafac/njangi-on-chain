@@ -10,6 +10,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { RecoveryRefundTable } from '@/components/recovery/RecoveryRefundTable';
 import { RecoveryStateBadge } from '@/components/recovery/RecoveryStateBadge';
 import { getCircleConfigFieldsFromDynamicFields } from '@/lib/circle-config';
+import { isRecoveryStopped, parseRecoveryStateValue } from '@/lib/circle-recovery-state';
 import { isResolvedSuiObjectId } from '@/lib/sui-object-id';
 import {
   getMigrationLedgerFromDynamicFields,
@@ -363,6 +364,9 @@ const checkMemberDepositStatus = async (
 
 // Constants for time calculations
 const MS_PER_DAY = 86400000; // 24 * 60 * 60 * 1000
+
+/** What the Start area says for a circle that is stopped or closed. */
+const START_STOPPED_LINE = "This circle is no longer running, so it can't be started again.";
 // Define types for SUI object field values
 type SuiFieldValue = string | number | boolean | null | undefined | SuiFieldValue[] | Record<string, unknown>;
 
@@ -647,6 +651,10 @@ export default function ManageCircle() {
   // Distinguishes "read failed" from "still loading"; the catch below used to
   // leave both looking identical to a successfully-loaded disabled circle.
   const [recoveryStatusError, setRecoveryStatusError] = useState(false);
+  // Stopped or refunded (recovery_state 2 or 3, read with
+  // circle-recovery-state.ts). Null until a read gives a state: an unread
+  // state holds Start, it never reads as running.
+  const [recoveryStopped, setRecoveryStopped] = useState<boolean | null>(null);
   const [recoveryExecution, setRecoveryExecution] = useState<RecoveryExecutionStatus | null>(null);
   const [loadingRecoveryExecution, setLoadingRecoveryExecution] = useState(false);
   const [isSubmittingRecoveryAction, setIsSubmittingRecoveryAction] = useState(false);
@@ -1042,6 +1050,7 @@ export default function ManageCircle() {
           // A read that succeeded ends an earlier failure, so Start is not
           // held until the next Retry or poll.
           setRecoveryStatusError(false);
+          setRecoveryStopped(isRecoveryStopped(parseRecoveryStateValue(resolvedConfigFields)));
           setMigrationLedger(await getMigrationLedgerFromDynamicFields(client, dynamicFields));
 
           if (resolvedConfigFields.contribution_amount) {
@@ -1075,6 +1084,7 @@ export default function ManageCircle() {
         } else {
           setRecoveryStatus(null);
           setRecoveryStatusError(false);
+          setRecoveryStopped(null);
         }
       } catch (error) {
         // A failed read is not a circle without a config: the amounts, cycle
@@ -3096,6 +3106,12 @@ export default function ManageCircle() {
   const handleActivateCircle = async () => {
     if (!circle) return;
 
+    // A stopped or closed circle gets no confirmation and no transaction.
+    if (recoveryStopped === true) {
+      toast.error(START_STOPPED_LINE);
+      return;
+    }
+
     // Unread or still-loading away settings are not "no delegate needed":
     // hold Start and read them again.
     if (delegateStartGate.kind === 'unread' || delegateStartGate.kind === 'checking') {
@@ -3114,6 +3130,13 @@ export default function ManageCircle() {
     if (delegateStartStep) {
       toast.error(delegateStartStep.title);
       followDelegateStartStep(delegateStartStep);
+      return;
+    }
+
+    // The circle's state did not read: hold Start and read it again.
+    if (recoveryStopped !== false) {
+      toast.error(DELEGATE_SETTINGS_UNREAD.title);
+      void fetchRecoveryStatus();
       return;
     }
     
@@ -3566,6 +3589,12 @@ export default function ManageCircle() {
     if (recoveryStatusError) {
       return false;
     }
+
+    // Stopped or refunded: the circle does not start again. A state that
+    // did not read is held, never taken as running.
+    if (recoveryStopped !== false) {
+      return false;
+    }
     
     // 2. Check if all members have paid their security deposits
     const depositsPaid = allDepositsPaid === true;
@@ -3609,7 +3638,7 @@ export default function ManageCircle() {
     
     // All conditions must be true
     return depositsPaid && rotationSet && hasMinimumMembers && hasEligibleRecoveryDelegate && notAlreadyActive && migrationSettled;
-  }, [circle, allDepositsPaid, loadingRecoveryStatus, recoveryStatusError, members, recoveryStatus, migrationRatification]);
+  }, [circle, allDepositsPaid, loadingRecoveryStatus, recoveryStatusError, recoveryStopped, members, recoveryStatus, migrationRatification]);
 
   // Add this function to debug member deposit status
   const debugMemberDeposits = () => {
@@ -3959,6 +3988,7 @@ export default function ManageCircle() {
   const fetchRecoveryStatus = useCallback(async () => {
     if (!id) {
       setRecoveryStatus(null);
+      setRecoveryStopped(null);
       return;
     }
 
@@ -3969,6 +3999,7 @@ export default function ManageCircle() {
       const dynamicFields = await listDynamicFields(id as string);
       const configFields = await getCircleConfigFieldsFromDynamicFields(client, dynamicFields);
       setRecoveryStatus(parseRecoveryStatus(configFields));
+      setRecoveryStopped(isRecoveryStopped(parseRecoveryStateValue(configFields)));
       setMigrationLedger(await getMigrationLedgerFromDynamicFields(client, dynamicFields));
       setRecoveryStatusError(false);
     } catch (error) {
@@ -4600,7 +4631,8 @@ export default function ManageCircle() {
     organizerAddress: circle?.admin,
     choosableMemberAddresses: eligibleRecoveryDelegateMembers.map((member) => member.address),
     loading: loadingRecoveryStatus,
-    readFailed: recoveryStatusError,
+    // A config that read without a recovery state is held like a failed read.
+    readFailed: recoveryStatusError || (recoveryStatusKnown && recoveryStopped === null),
   });
   const followDelegateStartStep = (step: StartDelegateStep) => {
     if (step.action.kind === 'members') {
@@ -4651,6 +4683,13 @@ export default function ManageCircle() {
     
     if (circle.isActive) {
       return "This circle has already started.";
+    }
+
+    if (recoveryStopped === true) {
+      return START_STOPPED_LINE;
+    }
+    if (recoveryStopped === null) {
+      return DELEGATE_SETTINGS_UNREAD.short;
     }
     
     if (circle.currentMembers < 3) {
@@ -5034,7 +5073,7 @@ export default function ManageCircle() {
                             Actions
                           </p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {circle.isActive ? 'Payout flow' : 'Before you start'}
+                            {circle.isActive ? 'Payout flow' : recoveryStopped === true ? 'No longer running' : 'Before you start'}
                           </p>
                           <p className="mt-1 text-xs text-slate-500">Open admin controls</p>
                         </button>
@@ -6830,7 +6869,11 @@ export default function ManageCircle() {
                         admin&rsquo;s lifecycle handle.
                       </p>
                     </div>
-                    {!circle.isActive ? (
+                    {!circle.isActive && recoveryStopped === true ? (
+                      <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                        <p className="font-semibold">{START_STOPPED_LINE}</p>
+                      </div>
+                    ) : !circle.isActive ? (
                       <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                         <p className="font-semibold">This circle hasn&apos;t started yet.</p>
                         <div className="mt-1 text-amber-800/90">
@@ -6903,75 +6946,86 @@ export default function ManageCircle() {
                       Core admin actions for starting the circle, verification, payouts, and lifecycle control.
                     </p>
                   </div>
-                  {!circle.isActive && delegateStartGate.kind === 'unread' ? (
-                    <div
-                      className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-                      data-testid="start-delegate-unread"
-                      role="alert"
+                  {!circle.isActive && recoveryStopped === true ? (
+                    <p
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700"
+                      data-testid="start-stopped"
                     >
-                      <p className="font-semibold">{DELEGATE_SETTINGS_UNREAD.title}</p>
-                      <p className="mt-1 text-amber-800/90">{DELEGATE_SETTINGS_UNREAD.body}</p>
-                      <button
-                        type="button"
-                        onClick={() => void fetchRecoveryStatus()}
-                        disabled={loadingRecoveryStatus}
-                        className={`${secondaryActionClass} mt-3`}
+                      {START_STOPPED_LINE}
+                    </p>
+                  ) : (
+                    <>
+                    {!circle.isActive && delegateStartGate.kind === 'unread' ? (
+                      <div
+                        className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                        data-testid="start-delegate-unread"
+                        role="alert"
                       >
-                        {DELEGATE_SETTINGS_UNREAD.retryLabel}
-                      </button>
-                    </div>
-                  ) : null}
-                  {!circle.isActive && delegateStartStep && delegateStartGate.kind === 'step' ? (
-                    <div
-                      className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-                      data-testid="start-delegate-step"
-                    >
-                      <p className="font-semibold">{delegateStartStep.title}</p>
-                      <p className="mt-1 text-amber-800/90">{delegateStartStep.body}</p>
-                      <button
-                        type="button"
-                        onClick={() => followDelegateStartStep(delegateStartStep)}
-                        className={`${secondaryActionClass} mt-3`}
+                        <p className="font-semibold">{DELEGATE_SETTINGS_UNREAD.title}</p>
+                        <p className="mt-1 text-amber-800/90">{DELEGATE_SETTINGS_UNREAD.body}</p>
+                        <button
+                          type="button"
+                          onClick={() => void fetchRecoveryStatus()}
+                          disabled={loadingRecoveryStatus}
+                          className={`${secondaryActionClass} mt-3`}
+                        >
+                          {DELEGATE_SETTINGS_UNREAD.retryLabel}
+                        </button>
+                      </div>
+                    ) : null}
+                    {!circle.isActive && delegateStartStep && delegateStartGate.kind === 'step' ? (
+                      <div
+                        className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                        data-testid="start-delegate-step"
                       >
-                        {delegateStartStep.action.label}
-                      </button>
-                    </div>
-                  ) : null}
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    <Tooltip.Provider>
-                      <Tooltip.Root>
-                        <Tooltip.Trigger asChild>
-                          <div>
-                            <button
-                              onClick={handleActivateCircle}
-                              className={`w-full ${
-                                !canActivate
-                                  ? 'inline-flex cursor-not-allowed items-center justify-center rounded-full bg-stone-300 px-4 py-2.5 text-sm font-medium text-white/90'
-                                  : successActionClass
-                              }`}
-                              disabled={!canActivate}
-                            >
-                              <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-                              Start circle
-                            </button>
-                          </div>
-                        </Tooltip.Trigger>
-                        {circle && !canActivate && (
-                          <Tooltip.Portal>
-                            <Tooltip.Content
-                              className="bg-gray-800 text-white px-3 py-2 rounded text-xs max-w-xs"
-                              sideOffset={5}
-                            >
-                              {getActivationRequirementMessage()}
-                              <p className="mt-1 text-gray-300">Current: {circle.currentMembers}/{circle.maxMembers} members</p>
-                              <Tooltip.Arrow className="fill-gray-800" />
-                            </Tooltip.Content>
-                          </Tooltip.Portal>
-                        )}
-                      </Tooltip.Root>
-                    </Tooltip.Provider>
+                        <p className="font-semibold">{delegateStartStep.title}</p>
+                        <p className="mt-1 text-amber-800/90">{delegateStartStep.body}</p>
+                        <button
+                          type="button"
+                          onClick={() => followDelegateStartStep(delegateStartStep)}
+                          className={`${secondaryActionClass} mt-3`}
+                        >
+                          {delegateStartStep.action.label}
+                        </button>
+                      </div>
+                    ) : null}
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                      <Tooltip.Provider>
+                        <Tooltip.Root>
+                          <Tooltip.Trigger asChild>
+                            <div>
+                              <button
+                                onClick={handleActivateCircle}
+                                className={`w-full ${
+                                  !canActivate
+                                    ? 'inline-flex cursor-not-allowed items-center justify-center rounded-full bg-stone-300 px-4 py-2.5 text-sm font-medium text-white/90'
+                                    : successActionClass
+                                }`}
+                                disabled={!canActivate}
+                              >
+                                <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
+                                Start circle
+                              </button>
+                            </div>
+                          </Tooltip.Trigger>
+                          {circle && !canActivate && (
+                            <Tooltip.Portal>
+                              <Tooltip.Content
+                                className="bg-gray-800 text-white px-3 py-2 rounded text-xs max-w-xs"
+                                sideOffset={5}
+                              >
+                                {getActivationRequirementMessage()}
+                                <p className="mt-1 text-gray-300">Current: {circle.currentMembers}/{circle.maxMembers} members</p>
+                                <Tooltip.Arrow className="fill-gray-800" />
+                              </Tooltip.Content>
+                            </Tooltip.Portal>
+                          )}
+                        </Tooltip.Root>
+                      </Tooltip.Provider>
                     
-                  </div>
+                    </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Circle Token Routing Configuration */}
