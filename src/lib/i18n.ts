@@ -149,9 +149,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.completed.openNextRound.noNumber':
       "✓ This round is complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.",
     'escrow.completed.resumeCycle':
-      '✓ Round {round} complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to resume the cycle to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
+      '✓ Round {round} complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
     'escrow.completed.resumeCycle.noNumber':
-      "✓ This round is complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to resume the cycle to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.",
+      "✓ This round is complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.",
     'escrow.completed.advanceRotation':
       '✓ Round {round} complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The circle admin needs to advance the rotation before the next round can open.',
     'escrow.completed.advanceRotation.noNumber':
