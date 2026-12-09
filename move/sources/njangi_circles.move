@@ -903,14 +903,10 @@ module njangi::njangi_circles {
         // current_position after members had already contributed.
         assert!(!circle.is_active, ECircleIsActive);
 
-        // A live or passed stop vote, or a stop, refuses Start. A stop vote
-        // that expired without passing is cleared first. Only while the vote
-        // is pending: a stopped or refunded circle can still hold an expired
-        // proposal (a close or auto-release during an open vote), and
-        // clearing it would put that circle back to ACTIVE.
-        if (config::get_recovery_state(&circle.id) == config::recovery_state_proposal_pending()) {
-            clear_expired_recovery_proposal_if_needed(circle, clock);
-        };
+        // A live or passed stop vote, or a stop, refuses Start. A pending stop
+        // vote that expired without passing is cleared first (the helper
+        // never touches a stopped or refunded circle).
+        clear_expired_recovery_proposal_if_needed(circle, clock);
         assert!(
             config::get_recovery_state(&circle.id) == config::recovery_state_active(),
             E_RECOVERY_NOT_ACTIVE
@@ -3417,7 +3413,14 @@ module njangi::njangi_circles {
         }
     }
 
+    /// Clears a stop vote only while it is pending and has expired without
+    /// passing. Never touches a stopped or refunded circle: such a circle can
+    /// still hold an expired proposal (a close or auto-release during an open
+    /// vote), and clearing it sets the recovery state back to ACTIVE.
     fun clear_expired_recovery_proposal_if_needed(circle: &mut Circle, clock: &Clock) {
+        if (config::get_recovery_state(&circle.id) != config::recovery_state_proposal_pending()) {
+            return
+        };
         if (!config::has_recovery_proposal(&circle.id)) {
             return
         };

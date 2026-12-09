@@ -2045,4 +2045,28 @@ module njangi::njangi_v11_tests {
         activate(&mut scenario, &clock);
         abort 0
     }
+
+    // A closed circle takes no new stop vote, even once the vote that was
+    // open at the close has expired: the expired-vote clear leaves a stopped
+    // circle alone, so the proposal is refused by the config's state check
+    // (EInvalidRecoveryStateTransition, 67) and the circle stays STOPPED.
+    #[test]
+    #[expected_failure(abort_code = njangi::njangi_circle_config::EInvalidRecoveryStateTransition, location = njangi::njangi_circle_config)]
+    fun test_no_new_stop_vote_on_a_circle_closed_during_an_expired_vote() {
+        let (mut scenario, mut clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        run_full_usdc_lap(&mut scenario, &clock);
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        circles::propose_emergency_stop(&mut circle, &clock, ts::ctx(&mut scenario));
+        ts::return_shared(circle);
+        complete_as(&mut scenario, ADMIN, &clock);
+        clock::increment_for_testing(&mut clock, WEEK_MS + 1);
+
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        assert!(circles::get_recovery_state(&circle) == 2, 1); // STOPPED
+        circles::propose_emergency_stop(&mut circle, &clock, ts::ctx(&mut scenario));
+        abort 0
+    }
 }
