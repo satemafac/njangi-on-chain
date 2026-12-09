@@ -54,6 +54,7 @@ import {
 } from '@/lib/onramp-provider';
 import { RAMP_PROVIDER_LABELS, anyRampProviderEnabled, type RampProviderId } from '@/lib/ramp-geo';
 import { getCircleConfigFieldsFromDynamicFields } from '@/lib/circle-config';
+import { isRecoveryStopped, parseRecoveryStateValue } from '@/lib/circle-recovery-state';
 import {
   getMigrationLedgerFromDynamicFields,
   hasMemberAcknowledged,
@@ -182,6 +183,11 @@ interface Circle {
   nextPayoutTime?: number; 
   cycleLength?: number; 
   pausedAfterCycle?: boolean; 
+  /**
+   * Stopped or closed (recovery_state STOPPED or REFUNDED, from the
+   * CircleConfig this page loads). Null when that state did not read.
+   */
+  stopped?: boolean | null;
 }
 
 // Define a type for the fields from the SUI object
@@ -314,6 +320,33 @@ const readOutstandingSecurityDepositRaw = async (circleId: string): Promise<bigi
 
 const shortenAddress = (value: string): string =>
   value.length > 12 ? `${value.slice(0, 6)}...${value.slice(-4)}` : value;
+
+/**
+ * The note shown while the circle takes no shares: it has not started, it is
+ * paused between laps, or it was stopped or closed. A stopped or closed
+ * circle refuses security deposits (post_security_deposit<T>), so its note
+ * promises no payment. When the stop state did not read, the note is the one
+ * for a circle that is not running yet: an unread state is not "stopped".
+ */
+function NotRunningNote({ circle, depositPaid }: { circle: Circle; depositPaid: boolean }) {
+  if (circle.stopped === true && !circle.isActive) {
+    return <p className="text-sm text-amber-700 font-medium">This circle is no longer running</p>;
+  }
+  return (
+    <>
+      <p className="text-sm text-amber-700 font-medium">
+        {!circle.isActive ? "This circle is not active yet" : "This circle is paused after cycle completion"}
+      </p>
+      <p className="text-xs text-amber-600 mt-1">
+        {!depositPaid
+          ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
+          : circle.pausedAfterCycle
+            ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
+            : "You can pay your share once the organizer starts the circle."}
+      </p>
+    </>
+  );
+}
 
 export default function ContributeToCircle() {
   const router = useRouter();
@@ -1323,6 +1356,7 @@ export default function ContributeToCircle() {
         isActive: isActive, 
         maxMembers: maxMembers, 
         pausedAfterCycle: isPausedAfterCycle,
+        stopped: isRecoveryStopped(parseRecoveryStateValue(circleConfigFields)),
       });
       
       console.log('Contribute - Final walletId set in circle:', walletId);
@@ -3771,16 +3805,7 @@ export default function ContributeToCircle() {
           <>
             {(!circle.isActive || circle.pausedAfterCycle) && (
               <div className={`${warningPanelClass} mb-4`}>
-                <p className="text-sm text-amber-700 font-medium">
-                  {!circle.isActive ? "This circle is not active yet" : "This circle is paused after cycle completion"}
-                </p>
-                <p className="text-xs text-amber-600 mt-1">
-                  {!userDepositPaid 
-                    ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
-                    : circle.pausedAfterCycle
-                      ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
-                      : "You can pay your share once the organizer starts the circle."}
-                </p>
+                <NotRunningNote circle={circle} depositPaid={userDepositPaid} />
               </div>
             )}
             <SimplifiedSwapUI
@@ -4008,18 +4033,7 @@ export default function ContributeToCircle() {
             {/* Add inactive or paused circle message */}
             {circle && (!circle.isActive || circle.pausedAfterCycle) && (
               <div className="mt-3 p-3 bg-amber-50 rounded-lg border border-amber-200">
-                <p className="text-sm text-amber-700 font-medium">
-                  {!circle.isActive 
-                    ? "This circle is not active yet"
-                    : "This circle is paused after cycle completion"}
-                </p>
-                <p className="text-xs text-amber-600 mt-1">
-                  {!userDepositPaid 
-                    ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
-                    : circle.pausedAfterCycle
-                      ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
-                      : "You can pay your share once the organizer starts the circle."}
-                </p>
+                <NotRunningNote circle={circle} depositPaid={userDepositPaid} />
               </div>
             )}
           </div>
@@ -4029,18 +4043,7 @@ export default function ContributeToCircle() {
             <div className="space-y-3">
               {circle && (!circle.isActive || circle.pausedAfterCycle) && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-sm text-amber-700 font-medium">
-                    {!circle.isActive
-                      ? "This circle is not active yet"
-                      : "This circle is paused after cycle completion"}
-                  </p>
-                  <p className="text-xs text-amber-600 mt-1">
-                    {!userDepositPaid
-                      ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
-                      : circle.pausedAfterCycle
-                        ? "Regular contributions are disabled while the circle is paused. Please wait for the admin to resume the cycle."
-                        : "You can pay your share once the organizer starts the circle."}
-                  </p>
+                  <NotRunningNote circle={circle} depositPaid={userDepositPaid} />
                 </div>
               )}
             </div>
