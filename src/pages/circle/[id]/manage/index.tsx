@@ -62,12 +62,13 @@ import { JOIN_REQUEST_TIME_UNKNOWN, formatJoinRequestTime } from '@/lib/join-req
 import { ADVANCED_TILE, MANAGE_PAGE_EYEBROW, MANAGE_PAGE_INTRO, safetyTile } from '@/lib/manage-page-copy';
 import {
   ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER,
-  STOP_PATH_LABEL,
   awayDelegateState,
   organizerAwayIntroForOrganizer,
   organizerAwayTitleForOrganizer,
   plainDelegateProblem,
+  stopPathLabel,
 } from '@/lib/organizer-away-copy';
+import { isSuiCoinType, readCircleCompletion, type CircleCompletionRecord } from '@/lib/v11-circle-tx';
 import { memberListLabel, memberListText, organizerTagShown } from '@/lib/member-list-label';
 import {
   ZkLoginClient,
@@ -672,6 +673,10 @@ export default function ManageCircle() {
   // circle-recovery-state.ts). Null until a read gives a state: an unread
   // state holds Start, it never reads as running.
   const [recoveryStopped, setRecoveryStopped] = useState<boolean | null>(null);
+  // The organizer's close record, read once the circle is stopped, as the
+  // circle page reads it: a planned close is said as one, never as an
+  // emergency stop. Null while unread or when the circle carries none.
+  const [completionRecord, setCompletionRecord] = useState<CircleCompletionRecord | null>(null);
   const [recoveryExecution, setRecoveryExecution] = useState<RecoveryExecutionStatus | null>(null);
   const [loadingRecoveryExecution, setLoadingRecoveryExecution] = useState(false);
   const [isSubmittingRecoveryAction, setIsSubmittingRecoveryAction] = useState(false);
@@ -1768,10 +1773,20 @@ export default function ManageCircle() {
     detail: string;
     isRecipient: boolean;
   } => {
+    // The deposit has its own badge beside this one; this one never repeats
+    // it ("Deposit pending" showed twice on every card).
+    if (recoveryStopped === true) {
+      return {
+        label: completionRecord ? 'Circle closed' : 'Circle stopped',
+        tone: 'stone',
+        detail: 'No more rounds or payments in this circle.',
+        isRecipient: false,
+      };
+    }
     if (!circle || !circle.isActive || contributionStatus.currentCycle <= 0) {
       return {
-        label: member.depositPaid ? 'Waiting for cycle' : 'Deposit pending',
-        tone: member.depositPaid ? 'stone' : 'amber',
+        label: 'Not started',
+        tone: 'stone',
         detail: member.depositPaid ? 'Payments are tracked once the circle starts.' : 'Member must settle the deposit first.',
         isRecipient: false,
       };
@@ -1809,12 +1824,26 @@ export default function ManageCircle() {
     }
 
     return {
-      label: member.depositPaid ? 'Out of rotation' : 'Deposit pending',
+      label: member.depositPaid ? 'Out of rotation' : 'Not in rotation',
       tone: member.depositPaid ? 'stone' : 'amber',
       detail: member.depositPaid ? 'Not participating in the active rotation yet.' : 'Member must settle the deposit first.',
       isRecipient: false,
     };
-  }, [circle, contributionStatus]);
+  }, [circle, contributionStatus, recoveryStopped, completionRecord]);
+
+  // The circle's pinned coin is SUI (true) or not (false); null when unread.
+  const refundCoinIsSui = coinTerms.status === 'pinned' ? isSuiCoinType(coinTerms.coinType) : null;
+
+  // Members the stop's refund events show money going back to.
+  const refundedMemberAddresses = useMemo(
+    () =>
+      new Set(
+        (recoveryExecution?.memberRefunds ?? [])
+          .filter((refund) => refund.suiRefundRaw > 0n || refund.stablecoinRefundRaw > 0n)
+          .map((refund) => refund.member.toLowerCase()),
+      ),
+    [recoveryExecution],
+  );
 
   const getContributionToneClasses = useCallback((tone: 'stone' | 'amber' | 'emerald' | 'sky') => {
     if (tone === 'emerald') {
@@ -4541,7 +4570,29 @@ export default function ManageCircle() {
   const canCurrentUserVote = recoveryProposalUi?.canVote ?? false;
   const recoveryVoteProgress = recoveryProposalUi?.progressPercent ?? 0;
   // The phone shortcut tile for the safety section (manage-page-copy.ts).
+  useEffect(() => {
+    if (typeof id !== 'string' || recoveryStopped !== true) {
+      setCompletionRecord(null);
+      return;
+    }
+    let cancelled = false;
+    readCircleCompletion(getReadingSuiClient(), id)
+      .then((record) => {
+        if (!cancelled) setCompletionRecord(record);
+      })
+      .catch((error) => {
+        // Unread: the page keeps the plain "stopped" wording, which is true
+        // of a close too.
+        console.error('Manage - close record unreadable:', error);
+        if (!cancelled) setCompletionRecord(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, recoveryStopped]);
+
   const safetyTileCopy = safetyTile({
+    closedByOrganizer: completionRecord !== null,
     statusKnown: recoveryStatus !== null,
     loadError: recoveryStatusError,
     rawState: recoveryStatus?.rawState ?? null,
@@ -5602,11 +5653,21 @@ export default function ManageCircle() {
                   <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div>
                       <p className={sectionEyebrowClass}>Recovery</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>Emergency Stop</h3>
-                      <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-                        Use this only if something has gone badly wrong. You can ask the members to vote on stopping the
-                        circle. If a majority vote yes, the circle can be stopped. {STOP_REFUND_LINE}
-                      </p>
+                      <h3 className={`${sectionTitleClass} mt-2`}>
+                        {completionRecord ? 'Circle closed' : 'Emergency Stop'}
+                      </h3>
+                      {completionRecord ? (
+                        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+                          The organizer closed this circle on {new Date(completionRecord.completedAtMs).toLocaleDateString()}{' '}
+                          after lap {completionRecord.cycleNo}. Every security deposit goes back to the member who paid it,
+                          and no new round can be opened.
+                        </p>
+                      ) : (
+                        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+                          Use this only if something has gone badly wrong. You can ask the members to vote on stopping the
+                          circle. If a majority vote yes, the circle can be stopped. {STOP_REFUND_LINE}
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <RecoveryStateBadge
@@ -5635,7 +5696,7 @@ export default function ManageCircle() {
                         : 'border-amber-200 bg-amber-50 text-amber-900'
                     }`}>
                       <p className="font-medium">
-                        The circle has stopped.
+                        {completionRecord ? 'The circle is closed.' : 'The circle has stopped.'}
                       </p>
                       <p className="mt-2 leading-6">
                         {recoveryStatus.rawState === 3
@@ -5869,6 +5930,9 @@ export default function ManageCircle() {
                       )}
                     </div>
 
+                    {/* The away period guards a running circle; once it is stopped
+                        or closed there is nothing left for it to do. */}
+                    {recoveryStopped !== true && (
                     <div className={panelCardClass}>
                       <p className={sectionEyebrowClass}>{ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER}</p>
                       <h4 className="mt-2 text-lg font-semibold text-slate-950">
@@ -6098,6 +6162,7 @@ export default function ManageCircle() {
                         </div>
                       </div>
                     </div>
+                    )}
                   </div>
 
                   {(recoveryExecutionStarted || recoveryStatus?.rawState === 3) && (
@@ -6138,7 +6203,7 @@ export default function ManageCircle() {
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Path</p>
                               <p className="mt-2 text-sm font-semibold text-slate-950">
-                                {recoveryExecution.usedAutoRelease ? STOP_PATH_LABEL.organizerAway : STOP_PATH_LABEL.memberVote}
+                                {stopPathLabel(recoveryExecution)}
                               </p>
                               <p className="mt-1 text-xs text-slate-500">
                                 {recoveryExecutionCompleted ? 'Finished' : 'Still in progress'}
@@ -6180,12 +6245,16 @@ export default function ManageCircle() {
                           </div>
 
                           <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                            {/* Only the circle's own coin, unless the other one was refunded too. */}
+                            {(refundCoinIsSui !== false || recoveryExecution.totalSuiRefundRaw > 0n) && (
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Total SUI refund</p>
                               <p className="mt-2 text-sm font-semibold text-slate-950">
                                 {formatRecoveryAssetAmount(recoveryExecution.totalSuiRefundRaw, 9, 'SUI')}
                               </p>
                             </div>
+                            )}
+                            {(refundCoinIsSui !== true || recoveryExecution.totalStablecoinRefundRaw > 0n) && (
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Total stablecoin refund</p>
                               <p className="mt-2 text-sm font-semibold text-slate-950">
@@ -6196,6 +6265,7 @@ export default function ManageCircle() {
                                 )}
                               </p>
                             </div>
+                            )}
                           </div>
 
                           <RecoveryRefundTable
@@ -6281,7 +6351,7 @@ export default function ManageCircle() {
                           </div>
                         </div>
                       )}
-                      {!isEditingRotation && (
+                      {!isEditingRotation && recoveryStopped !== true && (
                         <Tooltip.Provider>
                           <Tooltip.Root>
                             <Tooltip.Trigger asChild>
@@ -6420,13 +6490,25 @@ export default function ManageCircle() {
                               }`}>
                                 {member.status.charAt(0).toUpperCase() + member.status.slice(1)}
                               </span>
-                              <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                                member.depositPaid
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-amber-100 text-amber-800'
-                              }`}>
-                                {member.depositPaid ? 'Deposit paid' : 'Deposit pending'}
-                              </span>
+                              {recoveryStopped === true ? (
+                                // Sending a deposit back clears the member's
+                                // deposit flag, so on a stopped circle the
+                                // flag says nothing: "returned" only with a
+                                // refund event for this member, else no badge.
+                                refundedMemberAddresses.has(member.address.toLowerCase()) && (
+                                  <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
+                                    Deposit returned
+                                  </span>
+                                )
+                              ) : (
+                                <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                                  member.depositPaid
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}>
+                                  {member.depositPaid ? 'Deposit paid' : 'Deposit pending'}
+                                </span>
+                              )}
                               <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium ${getContributionToneClasses(contributionState.tone)}`}>
                                 {contributionState.label}
                               </span>

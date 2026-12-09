@@ -26,7 +26,12 @@ export interface RecoveryExecutionStatus {
   totalSuiRefundRaw: bigint;
   totalStablecoinRefundRaw: bigint;
   usedAutoRelease: boolean;
-  triggerRole: 'vote_execution' | 'delegate' | 'member_fallback' | null;
+  /**
+   * Who stopped it (the event's trigger_role): the members' vote, the
+   * delegate or another member after the away period, or the organizer's
+   * planned close (`complete_circle`, RECOVERY_TRIGGER_ROLE_ADMIN_COMPLETION).
+   */
+  triggerRole: 'vote_execution' | 'delegate' | 'member_fallback' | 'admin_completion' | null;
   memberRefunds: RecoveryMemberRefundSummary[];
 }
 
@@ -60,6 +65,7 @@ const parseRecoveryTriggerRole = (
   if (numericValue === 0) return 'vote_execution';
   if (numericValue === 1) return 'delegate';
   if (numericValue === 2) return 'member_fallback';
+  if (numericValue === 3) return 'admin_completion';
   return null;
 };
 
