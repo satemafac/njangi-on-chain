@@ -82,6 +82,10 @@ module njangi::njangi_circles {
     /// `complete_circle` refused: the circle's open-round marker still names
     /// a live escrow. Settle it (collect + advance) or release it first.
     const E_ROUND_STILL_OPEN: u64 = 95;
+    /// `activate_circle` refused: a stop vote is open or has passed, or the
+    /// circle is stopped or refunded (an expired, unpassed vote is cleared
+    /// first).
+    const E_RECOVERY_NOT_ACTIVE: u64 = 96;
 
     // MemberDepositKey.kind values. Only security deposits are recorded
     // today; a new kind is a new key value, never a new struct field.
@@ -898,7 +902,16 @@ module njangi::njangi_circles {
         // let a migration ledger be re-applied mid-round, moving
         // current_position after members had already contributed.
         assert!(!circle.is_active, ECircleIsActive);
-        
+
+        // A live or passed stop vote, or a stop, refuses Start. A pending stop
+        // vote that expired without passing is cleared first (the helper
+        // never touches a stopped or refunded circle).
+        clear_expired_recovery_proposal_if_needed(circle, clock);
+        assert!(
+            config::get_recovery_state(&circle.id) == config::recovery_state_active(),
+            E_RECOVERY_NOT_ACTIVE
+        );
+
         // Circle must have at least 3 members (minimum required)
         assert!(circle.current_members >= 3, 22);
         
@@ -3400,7 +3413,14 @@ module njangi::njangi_circles {
         }
     }
 
+    /// Clears a stop vote only while it is pending and has expired without
+    /// passing. Never touches a stopped or refunded circle: such a circle can
+    /// still hold an expired proposal (a close or auto-release during an open
+    /// vote), and clearing it sets the recovery state back to ACTIVE.
     fun clear_expired_recovery_proposal_if_needed(circle: &mut Circle, clock: &Clock) {
+        if (config::get_recovery_state(&circle.id) != config::recovery_state_proposal_pending()) {
+            return
+        };
         if (!config::has_recovery_proposal(&circle.id)) {
             return
         };

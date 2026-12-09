@@ -417,6 +417,8 @@ const parseMoveError = (error: string): { code: number; message: string } => {
                 case 55: return { code, message: 'This circle has already started.' }; // ECircleIsActive
                 case 71: return { code, message: 'The circle could not start: your delegate must be a member of the circle other than you.' };
                 case 79: return { code, message: 'The circle could not start: every member must confirm where this circle currently stands first.' };
+                // E_RECOVERY_NOT_ACTIVE: stopped, refunded, or a stop proposal pending.
+                case 96: return { code, message: "This circle can't be started: it has been stopped, or a stop has been proposed." };
                 default: return { code, message: `The circle could not start (error ${code}).` };
             }
         }
