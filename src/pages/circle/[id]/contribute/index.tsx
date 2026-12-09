@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useRouter } from 'next/router';
+import Link from 'next/link';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
 import { AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react';
@@ -19,7 +20,20 @@ import {
   getCurrentNetwork,
 } from '../../../../services/network-config';
 import { readCustodyBalances, splitUsdcCustody } from '@/lib/custody-wallet-balance';
-import { supportedCoinBySymbol } from '@/lib/supported-coins';
+import {
+  formatCoinAmount as formatSupportedCoinAmount,
+  resolveSupportedCoin,
+  supportedCoinBySymbol,
+} from '@/lib/supported-coins';
+import { readCircleCompletion } from '@/lib/v11-circle-tx';
+import {
+  endedCircleCopy,
+  readEndedCircleDeposit,
+  type CircleEnding,
+  type EndedCircleDeposit,
+  type EndedDepositReader,
+  type EndedDepositView,
+} from '@/lib/ended-circle-deposit';
 import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
 import { cetusService } from '../../../../lib/cetus-service';
 import { ZkLoginClient } from '@/services/zkLoginClient';
@@ -484,6 +498,47 @@ export default function ContributeToCircle() {
       return;
     }
   }, [authLoading, isAuthenticated, router]);
+
+  // A stopped or closed circle takes no deposit and no share: the page shows
+  // how it ended (the circle page's close record) and what happened to the
+  // viewer's deposit (ended-circle-deposit.ts) instead of payment controls.
+  const circleEnded = circle?.stopped === true;
+  const [circleEnding, setCircleEnding] = useState<CircleEnding>({ kind: 'unknown' });
+  const [endedDepositRead, setEndedDepositRead] = useState<
+    { status: 'loading' } | { status: 'unreadable' } | { status: 'read'; deposit: EndedCircleDeposit }
+  >({ status: 'loading' });
+  const [endedReadAttempt, setEndedReadAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!circleEnded || typeof id !== 'string' || !userAddress) return;
+    let cancelled = false;
+    setEndedDepositRead({ status: 'loading' });
+    const client = getReadingSuiClient();
+    readCircleCompletion(client, id)
+      .then((record) => {
+        if (cancelled) return;
+        setCircleEnding(
+          record
+            ? { kind: 'closed-by-organizer', completedAtMs: record.completedAtMs, cycleNo: record.cycleNo }
+            : { kind: 'stopped' },
+        );
+      })
+      .catch((error) => {
+        logSuiReadError('Contribute - close record unreadable:', error);
+        if (!cancelled) setCircleEnding({ kind: 'unknown' });
+      });
+    readEndedCircleDeposit(client as unknown as EndedDepositReader, id, userAddress)
+      .then((deposit) => {
+        if (!cancelled) setEndedDepositRead({ status: 'read', deposit });
+      })
+      .catch((error) => {
+        logSuiReadError('Contribute - deposit record unreadable:', error);
+        if (!cancelled) setEndedDepositRead({ status: 'unreadable' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [circleEnded, id, userAddress, endedReadAttempt]);
 
   // Circle-wide token mode is admin-managed; force tab to match active mode.
   useEffect(() => {
@@ -3084,14 +3139,40 @@ export default function ContributeToCircle() {
     'inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-slate-600';
   const mobileWorkspaceButtonClass =
     'rounded-[18px] border border-stone-200 bg-white px-3 py-3 text-left transition hover:border-stone-300 hover:bg-stone-50 sm:rounded-[20px]';
-  const circleStatusLabel = circle?.pausedAfterCycle ? 'Paused' : circle?.isActive ? 'Active' : 'Inactive';
+  // With no record to go by (no pinned terms), "no deposit record" says
+  // nothing about the viewer's deposit.
+  const endedDepositView: EndedDepositView =
+    endedDepositRead.status === 'read' && endedDepositRead.deposit.kind === 'none' && coinTerms.status !== 'pinned'
+      ? coinTerms.status === 'loading' ? { status: 'loading' } : { status: 'not-recorded' }
+      : endedDepositRead;
+  const endedCopy = circleEnded
+    ? endedCircleCopy({
+        ending: circleEnding,
+        view: endedDepositView,
+        formatAmount: (amountRaw, coinType) => {
+          const network = getCurrentNetwork() as NetworkType;
+          const coin = coinType
+            ? resolveSupportedCoin(coinType, network)
+            : coinTerms.status === 'pinned' ? resolveSupportedCoin(coinTerms.coinType, network) : null;
+          return coin ? formatSupportedCoinAmount(amountRaw, coin) : null;
+        },
+        formatDate: (ms) => new Date(ms).toLocaleDateString(),
+      })
+    : null;
+  const circleStatusLabel = endedCopy
+    ? circleEnding.kind === 'closed-by-organizer' ? 'Closed' : circleEnding.kind === 'stopped' ? 'Stopped' : 'Ended'
+    : circle?.pausedAfterCycle ? 'Paused' : circle?.isActive ? 'Active' : 'Inactive';
   const roundStatusCopy = roundMemberStatusCopy(roundStatus);
-  const paymentStatusLabel = depositStatusUnreadable
-    ? 'Deposit status unknown'
-    : !userDepositPaid ? 'Deposit required' : roundStatusCopy.label;
-  const paymentStatusDetail = depositStatusUnreadable
-    ? "Couldn't check your deposit just now."
-    : !userDepositPaid ? 'Deposit still required.' : roundStatusCopy.detail;
+  const paymentStatusLabel = endedCopy
+    ? endedCopy.depositTag
+    : depositStatusUnreadable
+      ? 'Deposit status unknown'
+      : !userDepositPaid ? 'Deposit required' : roundStatusCopy.label;
+  const paymentStatusDetail = endedCopy
+    ? endedCopy.deposit
+    : depositStatusUnreadable
+      ? "Couldn't check your deposit just now."
+      : !userDepositPaid ? 'Deposit still required.' : roundStatusCopy.detail;
   const circleModeLabel = isSuiCircleModeEnabled ? 'SUI' : 'USDC';
   // The wallet's balance in the circle's own coin, and the other coin on its
   // own line: never one coin converted into the other (wallet-balance-headline.ts).
@@ -3278,6 +3359,41 @@ export default function ContributeToCircle() {
     // the security-deposit step (which still uses that path). Once the deposit
     // is paid, suppress it: otherwise members see a second "contribute" button
     // that pays the wrong place and never reflects in the escrow tracker.
+    if (endedCopy) {
+      // post_security_deposit<T> refuses a stopped circle: no payment here.
+      return (
+        <div className={sectionCardClass} ref={(element) => setContributeSectionRef('payment', element)}>
+          <p className={sectionEyebrowClass}>Circle ended</p>
+          <h3 className={`${sectionTitleClass} mt-2`}>{endedCopy.heading}</h3>
+          {endedCopy.ending && (
+            <p className="mt-2 text-sm leading-6 text-slate-600">{endedCopy.ending}</p>
+          )}
+          <div
+            className={`mt-4 ${
+              endedCopy.tone === 'done' ? successPanelClass : endedCopy.tone === 'waiting' ? warningPanelClass : mutedPanelClass
+            }`}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Your security deposit</p>
+            <p className="mt-2 text-sm leading-6 text-slate-800">{endedCopy.deposit}</p>
+            {endedCopy.showCollectLink && typeof id === 'string' && (
+              <Link href={`/circle/${id}`} className={`${secondaryActionClass} mt-3`}>
+                Go to the circle&apos;s page
+              </Link>
+            )}
+            {endedCopy.retry && (
+              <button
+                type="button"
+                onClick={() => setEndedReadAttempt((attempt) => attempt + 1)}
+                className={`${secondaryActionClass} mt-3`}
+              >
+                <RefreshCw className="mr-2 h-4 w-4" />
+                Try again
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
     if (depositStatusUnreadable) {
       // Paid or not is unknown: offer no deposit payment, only a re-check.
       return (
@@ -4121,6 +4237,10 @@ export default function ContributeToCircle() {
                     void fetchUserWalletInfo();
                   }}
                   openCoin={resolveCircleSettlementCoin(circle.autoSwapEnabled)}
+                  // An ended circle's last round, once collected or sent
+                  // back, is history: the panel stays only while a round
+                  // still has something to collect or send back.
+                  hideSettledRound={circleEnded}
                 />
               ) : null}
 
@@ -4330,7 +4450,22 @@ export default function ContributeToCircle() {
 
                     <div className={mutedPanelClass}>
                       <p className={sectionEyebrowClass}>Deposit Status</p>
-                      {fetchingBalance ? (
+                      {endedCopy ? (
+                        <div className="mt-3 flex items-center gap-3">
+                          <span
+                            className={`h-2.5 w-2.5 rounded-full ${
+                              endedCopy.tone === 'done' ? 'bg-emerald-500' : endedCopy.tone === 'waiting' ? 'bg-amber-500' : 'bg-stone-400'
+                            }`}
+                          ></span>
+                          <span
+                            className={`font-medium ${
+                              endedCopy.tone === 'done' ? 'text-emerald-700' : endedCopy.tone === 'waiting' ? 'text-amber-700' : 'text-slate-600'
+                            }`}
+                          >
+                            {endedCopy.depositLabel}
+                          </span>
+                        </div>
+                      ) : fetchingBalance ? (
                         <div className="mt-3 h-6 w-28 animate-pulse rounded bg-stone-200"></div>
                       ) : depositStatusUnreadable ? (
                         <div className="mt-3 flex items-center gap-3">
