@@ -87,23 +87,23 @@ function storage(values: Record<string, string>) {
   return { getItem: (key: string) => values[key] ?? null };
 }
 
-/** One render of the page: a hook itself, so the hook rules hold. */
-function useRenderedPage(): Element {
+/** One render of the page: calls the page component as React would. */
+function renderPage(): Element {
   mockStateCursor = 0;
   mockRefCursor = 0;
   return AuthCallback();
 }
 
 /** The status shell's props as the page renders them now. */
-function useShellProps(): Record<string, unknown> {
-  const tree = useRenderedPage();
+function shellProps(): Record<string, unknown> {
+  const tree = renderPage();
   const children = tree.props.children as Element[];
   const shell = children.find((child) => child.type === 'CallbackStatusShell');
   if (!shell) throw new Error('no status shell rendered');
   return shell.props;
 }
 
-async function useFailedCallback(error: unknown, localStorage: Record<string, string>): Promise<void> {
+async function runFailedCallback(error: unknown, localStorage: Record<string, string>): Promise<void> {
   (global as unknown as { window: unknown }).window = {
     localStorage: storage(localStorage),
     location: { search: '', href: 'https://app.example.test/auth/callback' },
@@ -111,7 +111,7 @@ async function useFailedCallback(error: unknown, localStorage: Record<string, st
   mockHandleCallback.mockImplementation(async () => {
     throw error;
   });
-  useRenderedPage();
+  renderPage();
   for (const effect of mockEffects) effect();
   for (let i = 0; i < 20; i += 1) await Promise.resolve();
   jest.advanceTimersByTime(5000);
@@ -144,10 +144,10 @@ afterEach(() => {
 
 describe('/auth/callback after a failed sign-in', () => {
   it('with another account in localStorage and no signer of its own, shows the error and stays', async () => {
-    await useFailedCallback(otherTabError, ANOTHER_ACCOUNT);
+    await runFailedCallback(otherTabError, ANOTHER_ACCOUNT);
 
     expect(mockRouter.replace).not.toHaveBeenCalled();
-    const shell = useShellProps();
+    const shell = shellProps();
     expect(shell.tone).toBe('error');
     expect(shell.status).toBe('Sign-in didn’t finish');
     expect(shell.helper).toBe(SIGNIN_OTHER_TAB_PAGE_MESSAGE);
@@ -158,27 +158,27 @@ describe('/auth/callback after a failed sign-in', () => {
 
   it("a signer for a different address is not this tab's sign-in either", async () => {
     mockSigner = { userAddress: '0xaddress-this-tab' };
-    await useFailedCallback(new Error('zkp service error: 400'), ANOTHER_ACCOUNT);
+    await runFailedCallback(new Error('zkp service error: 400'), ANOTHER_ACCOUNT);
 
     expect(mockRouter.replace).not.toHaveBeenCalled();
-    const shell = useShellProps();
+    const shell = shellProps();
     expect(shell.tone).toBe('error');
     expect(shell.helper).toBe(SIGNIN_FAILED_PAGE_MESSAGE);
   });
 
   it('with no provider on record, offers the provider buttons instead', async () => {
     mockPending = null;
-    await useFailedCallback(otherTabError, ANOTHER_ACCOUNT);
+    await runFailedCallback(otherTabError, ANOTHER_ACCOUNT);
 
-    expect(((useShellProps().action as Element).props as { provider?: unknown }).provider).toBeNull();
+    expect(((shellProps().action as Element).props as { provider?: unknown }).provider).toBeNull();
   });
 
   it('with its own signer for the stored account (a duplicate run in this tab), still succeeds', async () => {
     mockSigner = { userAddress: '0xaddress-this-tab' };
-    await useFailedCallback(new Error('Session not found for handleCallback'), THIS_TABS_ACCOUNT);
+    await runFailedCallback(new Error('Session not found for handleCallback'), THIS_TABS_ACCOUNT);
 
     expect(mockRouter.replace).toHaveBeenCalledWith('/dashboard');
-    const shell = useShellProps();
+    const shell = shellProps();
     expect(shell.tone).toBe('success');
     expect(shell.status).toBe('Authentication successful! Redirecting...');
   });
