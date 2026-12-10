@@ -33,6 +33,8 @@ import {
 } from '@/lib/round-sponsorship';
 import { assertTransactionSucceeded, isOnChainFailure } from '@/lib/tx-effects-status';
 import { useTranslation } from '@/hooks/useTranslation';
+import { textLocaleFor } from '@/lib/i18n';
+import { COMPLETED_PARTS_PROBE_KEY, completedRoundSentence } from '@/lib/completed-round-sentence';
 import {
   findCurrentCycleEscrow,
   listContributors,
@@ -260,7 +262,6 @@ export function CycleEscrowPanel({
   // effect re-evaluates even when a re-read leaves the summary identical
   // (null again, most often) and React skips the re-render.
   const [refreshSeq, setRefreshSeq] = useState(0);
-  const [lastDigest, setLastDigest] = useState<string | null>(null);
   // The payout moment (PayoutCelebration). Set once per successful claim,
   // keyed by the claim digest so a re-render or refresh never re-fires it.
   const [celebration, setCelebration] = useState<{
@@ -420,14 +421,15 @@ export function CycleEscrowPanel({
     [liveState?.cycleNo, summary?.cycleNo, recipient, liveState?.members],
   );
 
-  // Join-request name, else "Circle admin" for the admin's address, else
-  // the short address.
+  // Join-request name, else "The organizer" for the admin's address (as the
+  // "Whose turn it is" tile says), else the short address. The organizer
+  // never files a join request, so no name is stored for them.
   const nameFor = useCallback(
     (addr: string): string => {
       const name = memberNames?.[addr.toLowerCase()] ?? memberNames?.[addr];
       if (name) return name;
       if (adminAddress && adminAddress.toLowerCase() === addr.toLowerCase()) {
-        return t('escrow.member.circleAdmin');
+        return t('escrow.whoseTurn.organizer');
       }
       return shortenAddress(addr);
     },
@@ -566,6 +568,24 @@ export function CycleEscrowPanel({
   }, [recipient, statusViewer, memberNames, adminAddress, t]);
   const shareTile = shareTileLabel({ viewerIsRecipient, stage });
 
+  // A settled round's sentence, for its reader (completed-round-sentence.ts):
+  // "You collected the payout", and "You can open the next round" for the
+  // organizer. A language without the parts keeps its whole sentence.
+  const viewerIsOrganizer = !!statusViewer && !!adminAddress && adminAddress.toLowerCase() === statusViewer;
+  const completedSentence =
+    textLocaleFor(COMPLETED_PARTS_PROBE_KEY, locale) === locale
+      ? completedRoundSentence(t, {
+          action: nextRound.action,
+          roundNo: roundLabel,
+          recipientLabel,
+          viewerIsRecipient,
+          viewerIsOrganizer,
+        })
+      : t(roundCopyKey(completedRoundCopyKey(nextRound.action), roundLabel), {
+          round: roundLabel ?? '',
+          recipient: recipientLabel,
+        });
+
   const progressLabel = useMemo(() => {
     if (!summary || totalRequired === 0) return '';
     return t('escrow.progressLabel', { paid: paidSoFar, required: totalRequired });
@@ -598,12 +618,13 @@ export function CycleEscrowPanel({
       const hasContributed = paid.has(lower);
       return {
         addr,
-        label: nameFor(addr),
+        // The reader's own row says "You", as the "Whose turn it is" tile does.
+        label: statusViewer && lower === statusViewer ? t('escrow.whoseTurn.you') : nameFor(addr),
         isRecipient,
         hasContributed,
       };
     });
-  }, [liveState?.members, contributors, recipient, nameFor]);
+  }, [liveState?.members, contributors, recipient, nameFor, statusViewer, t]);
 
   // Who still owes this round's share, named for the stalled notice. The
   // recipient pays nothing in, so they are never listed.
@@ -672,7 +693,6 @@ export function CycleEscrowPanel({
       setBusy(action);
       try {
         const result = await signAndExecute({ build, gasBudget }, { sponsor });
-        setLastDigest(result.digest);
         // Landed is not succeeded: a refused transaction still has a digest.
         assertTransactionSucceeded(result);
         toast.success(
@@ -849,7 +869,6 @@ export function CycleEscrowPanel({
         { build, gasBudget: 80_000_000 },
         { sponsor: openRoundSponsorRequest(circleId, open.coin.coinType) },
       );
-      setLastDigest(result.digest);
       // A refused open (abort 234 above all) lands with a digest too. Without
       // this the catch below never saw it: the toast said "opened" and the
       // lock waited out its timeout for a round that did not exist.
@@ -1385,9 +1404,9 @@ export function CycleEscrowPanel({
               <p className="mt-1 text-lg font-semibold text-slate-900">
                 {whoseTurnText}
               </p>
-              {/* "Your payout is waiting" only while it can still be collected. */}
-              {isUserRecipient &&
-              (stage === 'in-progress' || stage === 'stalled' || stage === 'full-waiting-for-claim') ? (
+              {/* "Your payout is waiting" only once the pot is full: before
+                  that, the share tile says it comes once everyone has paid. */}
+              {isUserRecipient && stage === 'full-waiting-for-claim' ? (
                 <p className="mt-1 text-xs font-medium text-emerald-700">
                   {t('escrow.yourTurn')}
                 </p>
@@ -1533,8 +1552,8 @@ export function CycleEscrowPanel({
               isUserRecipient ? (
                 <p className="text-sm font-medium text-emerald-700">
                   You&rsquo;re the recipient this round. You don&rsquo;t pay your
-                  own share — just wait for the others to contribute, then
-                  click <span className="font-semibold">Collect payout</span>{' '}
+                  own share — just wait for the others to pay in, then tap{' '}
+                  <span className="font-semibold">{t('escrow.action.collect')}</span>{' '}
                   when the pot is full.
                 </p>
               ) : userHasPaid ? (
@@ -1664,10 +1683,7 @@ export function CycleEscrowPanel({
               <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="sm:max-w-md">
                   <p className="text-sm font-medium text-emerald-700">
-                    {t(roundCopyKey(completedRoundCopyKey(nextRound.action), roundLabel), {
-                      round: roundLabel ?? '',
-                      recipient: recipientLabel,
-                    })}
+                    {completedSentence}
                   </p>
                   {showAdminRoundControls && nextRound.action === 'resume-cycle' ? (
                     <p className="mt-2 text-xs text-amber-700">
@@ -1771,12 +1787,6 @@ export function CycleEscrowPanel({
           ) : null}
         </>
       )}
-
-      {lastDigest ? (
-        <p className="mt-4 text-[11px] text-slate-500">
-          {t('escrow.lastTx', { digest: lastDigest })}
-        </p>
-      ) : null}
 
       <VerificationRequiredModal
         open={showVerificationRequired}

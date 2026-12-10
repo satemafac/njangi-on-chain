@@ -160,7 +160,22 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "✓ Round {round} complete. {recipient} has collected the payout. We couldn't confirm this circle's next step, so none is shown yet.",
     'escrow.completed.unknown.noNumber':
       "✓ This round is complete. {recipient} has collected the payout. We couldn't confirm this circle's next step, so none is shown yet.",
-    'escrow.lastTx': 'Last transaction: {digest}',
+    // A settled round, built for its reader (completed-round-sentence.ts).
+    'escrow.done.round': '✓ Round {round} complete.',
+    'escrow.done.noNumber': '✓ This round is complete.',
+    'escrow.done.collected': '{recipient} has collected the payout.',
+    'escrow.done.youCollected': 'You collected the payout.',
+    'escrow.next.openNextRound': 'The organizer can open the next round whenever everyone is ready.',
+    'escrow.next.openNextRound.you': 'You can open the next round whenever everyone is ready.',
+    'escrow.next.resumeCycle':
+      'This round paid the last member of the lap, so everyone in it has now been paid once. To continue, the organizer needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
+    'escrow.next.resumeCycle.you':
+      'This round paid the last member of the lap, so everyone in it has now been paid once. To continue, start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
+    'escrow.next.advanceRotation':
+      'The circle has not yet moved on to the next member. The organizer needs to advance the rotation before the next round can open.',
+    'escrow.next.advanceRotation.you':
+      'The circle has not yet moved on to the next member. Advance the rotation before the next round can open.',
+    'escrow.next.unknown': "We couldn't confirm this circle's next step, so none is shown yet.",
     // Toasts
     'toast.roundOpened': 'This round is now open — members can pay their share.',
     'toast.sharePaid': 'Thanks! Your share is in the pot.',
@@ -749,7 +764,22 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "✓ Tour {round} terminé. {recipient} a récupéré le versement. Nous n'avons pas pu confirmer la prochaine étape pour ce cercle, donc aucune n'est affichée pour le moment.",
     'escrow.completed.unknown.noNumber':
       "✓ Ce tour est terminé. {recipient} a récupéré le versement. Nous n'avons pas pu confirmer la prochaine étape pour ce cercle, donc aucune n'est affichée pour le moment.",
-    'escrow.lastTx': 'Dernière transaction : {digest}',
+    'escrow.done.round': '✓ Tour {round} terminé.',
+    'escrow.done.noNumber': '✓ Ce tour est terminé.',
+    'escrow.done.collected': '{recipient} a récupéré le versement.',
+    'escrow.done.youCollected': 'Vous avez récupéré le versement.',
+    'escrow.next.openNextRound': "L'organisateur peut ouvrir le prochain tour quand tout le monde est prêt.",
+    'escrow.next.openNextRound.you': 'Vous pouvez ouvrir le prochain tour quand tout le monde est prêt.',
+    'escrow.next.resumeCycle':
+      "Ce tour a payé le dernier membre de la rotation : chacun a maintenant été payé une fois. Pour continuer, l'organisateur doit lancer une nouvelle rotation, puis en ouvrir le premier tour. Les dépôts de garantie déjà versés restent en place : personne n'a à en verser un autre.",
+    'escrow.next.resumeCycle.you':
+      "Ce tour a payé le dernier membre de la rotation : chacun a maintenant été payé une fois. Pour continuer, lancez une nouvelle rotation, puis ouvrez-en le premier tour. Les dépôts de garantie déjà versés restent en place : personne n'a à en verser un autre.",
+    'escrow.next.advanceRotation':
+      "Le cercle n'est pas encore passé au membre suivant. L'organisateur doit faire avancer la rotation avant que le prochain tour puisse être ouvert.",
+    'escrow.next.advanceRotation.you':
+      "Le cercle n'est pas encore passé au membre suivant. Faites avancer la rotation avant que le prochain tour puisse être ouvert.",
+    'escrow.next.unknown':
+      "Nous n'avons pas pu confirmer la prochaine étape pour ce cercle, donc aucune n'est affichée pour le moment.",
     // Toasts
     'toast.roundOpened':
       'Le tour est ouvert — les membres peuvent maintenant verser leur part.',
@@ -1260,7 +1290,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       '✓ Round {round} don finish. {recipient} don collect di payout, but di circle neva move go di next person. Di admin need to advance di rotation before di next round fit open.',
     'escrow.completed.unknown':
       '✓ Round {round} don finish. {recipient} don collect di payout. We no fit confirm di next step for dis circle, so we neva show any step.',
-    'escrow.lastTx': 'Last transaction: {digest}',
     'toast.roundOpened': 'Di round don open — members fit pay dem share now.',
     'toast.sharePaid': 'Thanks! Your share dey inside di pot.',
     'toast.payoutSent': 'Your payout dey on di way to your wallet.',
@@ -1323,7 +1352,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       '✓ Raundi {round} imekamilika. {recipient} amechukua malipo, lakini duara bado halijasonga kwa mwanachama anayefuata. Msimamizi anahitaji kusogeza mzunguko mbele kabla ya raundi inayofuata kufunguliwa.',
     'escrow.completed.unknown':
       '✓ Raundi {round} imekamilika. {recipient} amechukua malipo. Hatukuweza kuthibitisha hatua inayofuata ya duara hili, kwa hivyo hakuna hatua inayoonyeshwa bado.',
-    'escrow.lastTx': 'Muamala wa mwisho: {digest}',
     'toast.roundOpened': 'Raundi imefunguliwa — wanachama wanaweza kulipa mchango wao.',
     'toast.sharePaid': 'Asante! Mchango wako uko kwenye kibanda.',
     'toast.payoutSent': 'Malipo yako yanaelekea kwenye pochi yako.',
@@ -1386,7 +1414,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       '✓ ዙር {round} ተጠናቅቋል። {recipient} ክፍያውን ወስዷል፣ ነገር ግን ክበቡ ገና ወደ ቀጣዩ አባል አልተሸጋገረም። ቀጣዩ ዙር ከመከፈቱ በፊት አስተዳዳሪው መዞሪያውን ማራመድ አለበት።',
     'escrow.completed.unknown':
       '✓ ዙር {round} ተጠናቅቋል። {recipient} ክፍያውን ወስዷል። የዚህን ክበብ ቀጣይ እርምጃ ማረጋገጥ አልቻልንም፣ ስለዚህ ገና ምንም እርምጃ አልታየም።',
-    'escrow.lastTx': 'የመጨረሻ ግብይት: {digest}',
     'toast.roundOpened': 'ዙሩ ተከፍቷል — አባላት አሁን ድርሻቸውን ሊከፍሉ ይችላሉ።',
     'toast.sharePaid': 'እናመሰግናለን! ድርሻዎ በገንዘቡ ውስጥ ነው።',
     'toast.payoutSent': 'ክፍያዎ ወደ ኪስ ቦርሳዎ በመንገድ ላይ ነው።',
@@ -1447,7 +1474,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       '✓ اكتملت الجولة {round}. لقد استلم {recipient} المستحقات، لكن الدائرة لم تنتقل بعد إلى العضو التالي. يحتاج المشرف إلى تقديم الدوران قبل أن يمكن فتح الجولة التالية.',
     'escrow.completed.unknown':
       '✓ اكتملت الجولة {round}. لقد استلم {recipient} المستحقات. لم نتمكن من التأكد من الخطوة التالية لهذه الدائرة، لذا لا تُعرض أي خطوة بعد.',
-    'escrow.lastTx': 'آخر معاملة: {digest}',
     'toast.roundOpened': 'الجولة مفتوحة الآن — يمكن للأعضاء دفع حصتهم.',
     'toast.sharePaid': 'شكراً لك! حصتك في الصندوق.',
     'toast.payoutSent': 'مستحقاتك في طريقها إلى محفظتك.',
@@ -1508,7 +1534,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       '✓ دور {round} به پایان رسید. {recipient} مبلغ را دریافت کرده است، اما حلقه هنوز به عضو بعدی نرفته است. مدیر باید پیش از باز شدن دور بعدی، چرخش را جلو ببرد.',
     'escrow.completed.unknown':
       '✓ دور {round} به پایان رسید. {recipient} مبلغ را دریافت کرده است. نتوانستیم گام بعدی این حلقه را مشخص کنیم، بنابراین هنوز گامی نمایش داده نمی‌شود.',
-    'escrow.lastTx': 'آخرین تراکنش: {digest}',
     'toast.roundOpened': 'دور باز شد — اعضا اکنون می‌توانند سهم خود را پرداخت کنند.',
     'toast.sharePaid': 'ممنون! سهم شما در صندوق است.',
     'toast.payoutSent': 'مبلغ شما به‌سوی کیف‌پول‌تان در راه است.',

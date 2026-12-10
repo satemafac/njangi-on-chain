@@ -5628,7 +5628,7 @@ export default function ManageCircle() {
                         <p className="mt-4 flex items-start rounded-[18px] border border-amber-200 bg-white/70 p-3 text-sm font-medium text-amber-900">
                           <Info className="mr-2 h-4 w-4 flex-shrink-0 mt-0.5" />
                           <span>
-                            Security deposits stay in place between cycles. Resuming starts the next cycle from the top of
+                            Security deposits stay in place between laps. Starting the next lap begins again from the top of
                             the rotation order; members keep their existing deposit and are not asked to pay it again.
                           </span>
                         </p>
@@ -6469,7 +6469,7 @@ export default function ManageCircle() {
                         </svg>
                         Warning: Rotation order is not properly set
                       </p>
-                      <p className="text-xs mt-1">Set the rotation order for every member before you start the circle. Click &quot;Edit Rotation Order&quot; to fix this.</p>
+                      <p className="text-xs mt-1">Set the rotation order for every member before you start the circle. Use &quot;Edit Rotation Order&quot; to fix this.</p>
                     </div>
                   )}
                   
