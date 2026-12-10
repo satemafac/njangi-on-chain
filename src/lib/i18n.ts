@@ -355,6 +355,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'This tab is signed in as {signer}, but this browser now shows {shown}, signed in from another tab. Sign in again to act here.',
     'auth.signedInElsewhere.signInAgain': 'Sign in again',
     'auth.signedInElsewhere.opening': 'Opening sign-in…',
+    // Beside the signed-in account: which sign-in option this wallet belongs
+    // to; each option opens its own wallet (signin-provider.ts).
+    'auth.signedInWith': 'Signed in with {provider}',
     // Create circle
     'create.eyebrow': 'Create circle',
     'create.stepCounter': 'Step {current} of {total}',
@@ -481,6 +484,14 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'dashboard.emptyBody': 'Start by creating a circle or joining one with an invite link.',
     'dashboard.emptyJoin': 'Join a circle',
     'dashboard.emptyCreate': 'Create a circle',
+    // Under "No circles yet" when the list was read in full and is empty
+    // (signin-provider.ts): the circles may belong to another sign-in option.
+    'dashboard.emptyOtherSignIn.Google':
+      "You're signed in with Google. Each sign-in option opens its own wallet. If you started or joined your circles with Facebook or Apple, sign out and sign in with that one.",
+    'dashboard.emptyOtherSignIn.Facebook':
+      "You're signed in with Facebook. Each sign-in option opens its own wallet. If you started or joined your circles with Google or Apple, sign out and sign in with that one.",
+    'dashboard.emptyOtherSignIn.Apple':
+      "You're signed in with Apple. Each sign-in option opens its own wallet. If you started or joined your circles with Google or Facebook, sign out and sign in with that one.",
     'dashboard.loadMore': 'Load more circles',
     'dashboard.loadingMore': 'Loading circles...',
     'dashboard.roleAdmin': 'Admin',
@@ -977,6 +988,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'Cet onglet est connecté en tant que {signer}, mais ce navigateur affiche maintenant {shown}, connecté depuis un autre onglet. Reconnectez-vous pour agir ici.',
     'auth.signedInElsewhere.signInAgain': 'Se reconnecter',
     'auth.signedInElsewhere.opening': 'Ouverture de la connexion…',
+    'auth.signedInWith': 'Session ouverte avec {provider}',
     // Création de cercle
     'create.eyebrow': 'Créer un cercle',
     'create.stepCounter': 'Étape {current} sur {total}',
@@ -1099,6 +1111,12 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Commencez par créer un cercle ou rejoignez-en un avec un lien d'invitation.",
     'dashboard.emptyJoin': 'Rejoindre un cercle',
     'dashboard.emptyCreate': 'Créer un cercle',
+    'dashboard.emptyOtherSignIn.Google':
+      'Votre session est ouverte avec Google. Chaque option de connexion ouvre son propre portefeuille. Si vous avez créé ou rejoint vos cercles avec Facebook ou Apple, déconnectez-vous et reconnectez-vous avec cette option.',
+    'dashboard.emptyOtherSignIn.Facebook':
+      'Votre session est ouverte avec Facebook. Chaque option de connexion ouvre son propre portefeuille. Si vous avez créé ou rejoint vos cercles avec Google ou Apple, déconnectez-vous et reconnectez-vous avec cette option.',
+    'dashboard.emptyOtherSignIn.Apple':
+      'Votre session est ouverte avec Apple. Chaque option de connexion ouvre son propre portefeuille. Si vous avez créé ou rejoint vos cercles avec Google ou Facebook, déconnectez-vous et reconnectez-vous avec cette option.',
     'dashboard.loadMore': 'Charger plus de cercles',
     'dashboard.loadingMore': 'Chargement des cercles...',
     'dashboard.roleAdmin': 'Administrateur',

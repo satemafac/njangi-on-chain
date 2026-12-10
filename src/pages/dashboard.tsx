@@ -16,6 +16,7 @@ import RampPicker from '@/components/RampPicker';
 import ReceiveFundsModal from '@/components/ReceiveFundsModal';
 import CashOutGuide from '@/components/CashOutGuide';
 import NjangiRoundAlerts from '@/components/NjangiRoundAlerts';
+import { OtherSignInHint, SignInProviderBadge } from '@/components/SignInProvider';
 import NextLink from 'next/link';
 import {
   joinRequestPromptFor,
@@ -7370,6 +7371,7 @@ export default function Dashboard() {
                       <p className="mt-2 font-mono text-sm text-slate-900">
                         {shortenAddress(userAddress)}
                       </p>
+                      <SignInProviderBadge className="mt-2" />
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -7454,6 +7456,7 @@ export default function Dashboard() {
                         <p className="mt-3 break-all font-mono text-sm text-slate-900">
                           {walletAddressDisplay}
                         </p>
+                        <SignInProviderBadge className="mt-3" />
                       </div>
                       <button
                         type="button"
@@ -8205,6 +8208,7 @@ export default function Dashboard() {
                     <p className="mt-2 text-sm text-slate-500">
                       {t('dashboard.emptyBody')}
                     </p>
+                    <OtherSignInHint loading={loading} circleCount={circles.length} readFailed={Boolean(error) || networkError.type !== null} readIncomplete={circleScanNoticeText !== null} />
                     {/* Create first: on a phone the buttons stack, and the
                         primary action should be the one the eye lands on. */}
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
