@@ -11,6 +11,8 @@
 
 import { SuiClient } from '@mysten/sui/client';
 import { getCircleConfigFields } from './circle-config';
+import { resolveCircleLifecycleState } from './circle-chain';
+import { circleCoinFromConfig, formatUsdcFromCents, type CircleCoin } from './circle-coin-display';
 import { getNetworkConfig, type NetworkType } from '../services/network-config';
 
 export interface InvitePreview {
@@ -21,6 +23,40 @@ export interface InvitePreview {
   contributionUsd: number | null;
   /** 0 weekly, 1 monthly, 2 quarterly, 3 bi-weekly — the contract's encoding. */
   cycleLength: number | null;
+}
+
+/**
+ * The rest of what the join page shows before its own read finishes: the
+ * same server read as the share card, so a friend on a slow phone sees the
+ * circle's terms in the first HTML instead of a spinner. The page replaces
+ * all of it with its live read; every field is null when it was not read.
+ */
+export interface InviteTerms {
+  /** USD security deposit, from the on-chain local amount (cents). */
+  depositUsd: number | null;
+  /** The contribution and deposit in SUI (9 decimals stored), for a SUI circle. */
+  contributionSui: number | null;
+  depositSui: number | null;
+  /** The coin members pay in (the CircleConfig's mode); null when not read. */
+  coin: CircleCoin | null;
+  /** A USDC circle's amounts, e.g. "0.30 USDC", from the stored USD cents. */
+  contributionUsdc: string | null;
+  depositUsdc: string | null;
+  /** The currency the amounts are quoted in, e.g. "USD". */
+  currencyType: string | null;
+  /** The day of the week or month payments are due (the contract's cycle_day). */
+  cycleDay: number | null;
+  /**
+   * Whether the organizer can approve requests now: the circle has not
+   * started, or is between laps (the join page's own rule). Null when the
+   * circle's state was not read.
+   */
+  requestsOpen: boolean | null;
+}
+
+export interface InviteDetails {
+  preview: InvitePreview;
+  terms: InviteTerms;
 }
 
 export interface InviteShareCopy {
@@ -110,13 +146,26 @@ export async function readInvitePreview(
   network: NetworkType,
   client?: PreviewClient,
 ): Promise<InvitePreview | null> {
+  return (await readInviteDetails(circleId, network, client))?.preview ?? null;
+}
+
+/**
+ * The share card's facts and the terms the join page shows first, from one
+ * server read (the circle and its CircleConfig). Bounded by the same short
+ * timeout and never throws: any failure returns null.
+ */
+export async function readInviteDetails(
+  circleId: string,
+  network: NetworkType,
+  client?: PreviewClient,
+): Promise<InviteDetails | null> {
   const rpc: PreviewClient = client ?? new SuiClient({ url: getNetworkConfig(network).rpcUrl });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), READ_TIMEOUT_MS);
   });
 
-  const read = (async (): Promise<InvitePreview | null> => {
+  const read = (async (): Promise<InviteDetails | null> => {
     const obj = await rpc.getObject({ id: circleId, options: { showContent: true } });
     const content = obj.data?.content;
     if (!content || content.dataType !== 'moveObject') return null;
@@ -127,6 +176,17 @@ export async function readInvitePreview(
     let contributionUsd: number | null = null;
     let cycleLength: number | null = null;
     let maxMembers: number | null = null;
+    const terms: InviteTerms = {
+      depositUsd: null,
+      contributionSui: null,
+      depositSui: null,
+      coin: null,
+      contributionUsdc: null,
+      depositUsdc: null,
+      currencyType: null,
+      cycleDay: null,
+      requestsOpen: null,
+    };
     try {
       const config = await getCircleConfigFields(rpc, circleId);
       if (config) {
@@ -134,17 +194,36 @@ export async function readInvitePreview(
         contributionUsd = cents === null ? null : cents / 100;
         cycleLength = num(config.cycle_length);
         maxMembers = num(config.max_members);
+        const depositCents = num(config.security_deposit_local);
+        terms.depositUsd = depositCents === null ? null : depositCents / 100;
+        const contributionMist = num(config.contribution_amount);
+        terms.contributionSui = contributionMist === null ? null : contributionMist / 1e9;
+        const depositMist = num(config.security_deposit);
+        terms.depositSui = depositMist === null ? null : depositMist / 1e9;
+        terms.coin = circleCoinFromConfig(config.auto_swap_enabled);
+        terms.contributionUsdc = formatUsdcFromCents(config.contribution_amount_usd);
+        terms.depositUsdc = formatUsdcFromCents(config.security_deposit_usd);
+        terms.currencyType =
+          typeof config.currency_type === 'string' && config.currency_type ? config.currency_type : null;
+        terms.cycleDay = num(config.cycle_day);
       }
     } catch {
       // Terms are a nicety; the name alone still makes an invitation.
     }
+    if (fields.is_active !== undefined) {
+      const lifecycle = resolveCircleLifecycleState(fields);
+      terms.requestsOpen = !lifecycle.isActive || lifecycle.isPausedAfterCycle;
+    }
 
     return {
-      name,
-      currentMembers: num(fields.current_members),
-      maxMembers,
-      contributionUsd,
-      cycleLength,
+      preview: {
+        name,
+        currentMembers: num(fields.current_members),
+        maxMembers,
+        contributionUsd,
+        cycleLength,
+      },
+      terms,
     };
   })().catch(() => null);
 

@@ -21,21 +21,19 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { decodeSuiPrivateKey } from '@mysten/sui/cryptography';
 import { genAddressSeed, getZkLoginSignature } from '@mysten/sui/zklogin';
-import type { ZkLoginProofs, AccountData } from '../services/zkLoginService';
 import { txTransportFor } from './tx-transport';
+import type { ClientSignerSession } from './zklogin-signer-session';
 
-const SESSION_KEY = 'njangi.zklogin.signer';
-
-export interface ClientSignerSession {
-  ephemeralPrivateKey: string; // base64-encoded Sui keypair private key
-  zkProofs: ZkLoginProofs;
-  userSalt: string;
-  userAddress: string;
-  sub: string;
-  aud: string;
-  maxEpoch: number;
-  network: 'testnet' | 'mainnet';
-}
+// The session helpers live in zklogin-signer-session.ts, which does not
+// import `@mysten/sui/zklogin` (and its Poseidon tables): AuthContext loads
+// on every page and needs only these. Re-exported for this module's callers.
+export {
+  accountToSignerSession,
+  clearSignerSession,
+  loadSignerSession,
+  saveSignerSession,
+} from './zklogin-signer-session';
+export type { ClientSignerSession } from './zklogin-signer-session';
 
 export interface ClientSignerResult {
   digest: string;
@@ -85,68 +83,6 @@ export type SignTransactionInput =
   | BuildTransactionInput
   | PrebuiltTransactionInput
   | PrebuiltBytesInput;
-
-/**
- * Persist the AccountData required for client-side signing. Stored in
- * `sessionStorage` only — clearing the tab logs the user out and
- * eliminates the key. Production deployments may want to additionally
- * encrypt at rest with a passphrase.
- */
-export function saveSignerSession(
-  session: ClientSignerSession,
-): void {
-  if (typeof window === 'undefined') return;
-  window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-}
-
-export function clearSignerSession(): void {
-  if (typeof window === 'undefined') return;
-  window.sessionStorage.removeItem(SESSION_KEY);
-}
-
-export function loadSignerSession(): ClientSignerSession | null {
-  if (typeof window === 'undefined') return null;
-  const raw = window.sessionStorage.getItem(SESSION_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as ClientSignerSession;
-  } catch (err) {
-    console.error('[zklogin-client-signer] Failed to parse session', err);
-    return null;
-  }
-}
-
-/**
- * Convenience: derive the signer session payload from the existing
- * AccountData type that the OAuth callback already returns. Use this in
- * the callback page to populate sessionStorage so subsequent calls can
- * sign locally without revisiting the server.
- */
-export function accountToSignerSession(
-  account: AccountData,
-  network: 'testnet' | 'mainnet',
-): ClientSignerSession {
-  if (!account.ephemeralPrivateKey) {
-    // The server does not supply this — the browser merges in the key it
-    // generated at beginLogin (see `zklogin-ephemeral-key.ts`). Reaching here
-    // means that merge did not happen, most likely because the OAuth redirect
-    // landed in a different browser context than the one that started it.
-    throw new Error(
-      'Cannot build a signing session: no ephemeral key is present for this account.',
-    );
-  }
-
-  return {
-    ephemeralPrivateKey: account.ephemeralPrivateKey,
-    zkProofs: account.zkProofs,
-    userSalt: account.userSalt,
-    userAddress: account.userAddr,
-    sub: account.sub,
-    aud: account.aud,
-    maxEpoch: account.maxEpoch,
-    network,
-  };
-}
 
 function buildKeypair(privateKey: string): Ed25519Keypair {
   const decoded = decodeSuiPrivateKey(privateKey);
