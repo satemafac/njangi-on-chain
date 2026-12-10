@@ -115,7 +115,7 @@ describe('signer-account', () => {
   });
 
   it('shortens an address for a sentence', () => {
-    expect(shortAccount(`0x${'AB'.repeat(32)}`)).toBe('0xababab…abab');
+    expect(shortAccount(`0x${'CC'.repeat(32)}`)).toBe('0xcccccc…cccc');
   });
 
   it('nothing on the mismatch path writes localStorage', () => {

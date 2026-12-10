@@ -46,7 +46,7 @@ export function signerIsAnotherAccount(
   return signerAddress.toLowerCase() !== shownAddress.toLowerCase();
 }
 
-/** "0x1a2b3c…9f0e": enough to tell two accounts apart in a sentence. */
+/** "0xaaaaaa…aaaa": enough to tell two accounts apart in a sentence. */
 export function shortAccount(address: string): string {
   const lower = address.toLowerCase();
   return lower.length > 14 ? `${lower.slice(0, 8)}…${lower.slice(-4)}` : lower;
