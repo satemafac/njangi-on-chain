@@ -42,3 +42,17 @@ export const SIGN_IN_AGAIN_KEYS = {
 } as const;
 
 export type MoneyButton = keyof typeof SIGN_IN_AGAIN_KEYS;
+
+/**
+ * The same lines when this tab's signer belongs to another account than the
+ * page shows (a sign-in in another tab; src/lib/signer-account.ts): signing
+ * in again here is what lets this account act.
+ */
+export const SIGN_IN_AS_THIS_ACCOUNT_KEYS: Record<MoneyButton, string> = {
+  pay: 'escrow.signInAs.pay',
+  collect: 'escrow.signInAs.collect',
+  sendBack: 'escrow.signInAs.sendBack',
+  cancel: 'escrow.signInAs.cancel',
+  advance: 'escrow.signInAs.advance',
+  open: 'escrow.signInAs.open',
+};

@@ -23,7 +23,7 @@ import {
 import { readChainClockMs } from '@/lib/chain-clock';
 import { readCircleRecoveryStopped } from '@/lib/circle-recovery-state';
 import { preparePaymentCoin } from '@/lib/payment-coin-builder';
-import { useZkLoginSigner, type SponsorRequest } from '@/hooks/useZkLoginSigner';
+import { signerPauseReason, useZkLoginSigner, type SponsorRequest } from '@/hooks/useZkLoginSigner';
 import type { TransactionBuilder } from '@/lib/zklogin-client-signer';
 import {
   cancelStalledRoundSponsorRequest,
@@ -35,7 +35,12 @@ import { assertTransactionSucceeded, isOnChainFailure } from '@/lib/tx-effects-s
 import { useTranslation } from '@/hooks/useTranslation';
 import { textLocaleFor } from '@/lib/i18n';
 import { COMPLETED_PARTS_PROBE_KEY, completedRoundSentence } from '@/lib/completed-round-sentence';
-import { pressWithBusy, SIGN_IN_AGAIN_KEYS, type MoneyButton } from '@/lib/money-press';
+import {
+  pressWithBusy,
+  SIGN_IN_AGAIN_KEYS,
+  SIGN_IN_AS_THIS_ACCOUNT_KEYS,
+  type MoneyButton,
+} from '@/lib/money-press';
 import {
   findCurrentCycleEscrow,
   listContributors,
@@ -216,6 +221,11 @@ export function CycleEscrowPanel({
   hideSettledRound = false,
 }: CycleEscrowPanelProps) {
   const { isReady, userAddress, recheckSigner, signAndExecute } = useZkLoginSigner();
+  // 'other-account': this tab's signer is someone else's (a sign-in in another
+  // tab). The hook then reports the account the page shows as `userAddress`,
+  // so the status below describes the person the header names, and nothing
+  // signs until this tab signs in again (src/lib/signer-account.ts).
+  const signerPause = signerPauseReason({ isReady, userAddress });
   const { t, locale } = useTranslation();
   const [summary, setSummary] = useState<CycleEscrowSummary | null>(null);
   const [liveState, setLiveState] = useState<CycleEscrowLiveState | null>(null);
@@ -573,9 +583,15 @@ export function CycleEscrowPanel({
   // but it says why instead of only dimming (money-press.ts).
   const signInAgainLine = (button: MoneyButton) =>
     !isReady ? (
-      <p className="text-xs font-medium text-amber-800" data-testid={`sign-in-again-${button}`}>
-        {t(SIGN_IN_AGAIN_KEYS[button])}
-      </p>
+      signerPause === 'other-account' ? (
+        <p className="text-xs font-medium text-amber-800" data-testid={`sign-in-as-this-account-${button}`}>
+          {t(SIGN_IN_AS_THIS_ACCOUNT_KEYS[button])}
+        </p>
+      ) : (
+        <p className="text-xs font-medium text-amber-800" data-testid={`sign-in-again-${button}`}>
+          {t(SIGN_IN_AGAIN_KEYS[button])}
+        </p>
+      )
     ) : null;
 
   // A settled round's sentence, for its reader (completed-round-sentence.ts):

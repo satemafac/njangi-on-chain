@@ -65,6 +65,12 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.signInTo.cancel': 'Sign in again to cancel the round and send the shares back.',
     'escrow.signInTo.advance': 'Sign in again to move the circle on to the next member.',
     'escrow.signInTo.open': 'Sign in again to open the round.',
+    'escrow.signInAs.pay': 'Sign in again to pay your share as this account.',
+    'escrow.signInAs.collect': 'Sign in again to collect your payout as this account.',
+    'escrow.signInAs.sendBack': 'Sign in again to send the contributions back as this account.',
+    'escrow.signInAs.cancel': 'Sign in again to cancel the round and send the shares back as this account.',
+    'escrow.signInAs.advance': 'Sign in again to move the circle on to the next member as this account.',
+    'escrow.signInAs.open': 'Sign in again to open the round as this account.',
     'escrow.loading': "Looking up this round's pot on the blockchain…",
     'escrow.loadFailed':
       "We couldn't reach the network to check this round. It may already be open — retry in a moment.",
@@ -344,6 +350,10 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'auth.startFailed.refresh':
       'Something went wrong preparing your sign-in. Refresh the page and try again.',
     'auth.startFailed.generic': "We couldn't start your sign-in. Please try again in a moment.",
+    'auth.signedInElsewhere':
+      'This tab is signed in as {signer}, but this browser now shows {shown}, signed in from another tab. Sign in again to act here.',
+    'auth.signedInElsewhere.signInAgain': 'Sign in again',
+    'auth.signedInElsewhere.opening': 'Opening sign-in…',
     // Create circle
     'create.eyebrow': 'Create circle',
     'create.stepCounter': 'Step {current} of {total}',
@@ -678,6 +688,12 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.signInTo.cancel': 'Reconnectez-vous pour annuler le tour et renvoyer les parts.',
     'escrow.signInTo.advance': 'Reconnectez-vous pour faire passer le cercle au membre suivant.',
     'escrow.signInTo.open': 'Reconnectez-vous pour ouvrir le tour.',
+    'escrow.signInAs.pay': 'Reconnectez-vous avec ce compte pour verser votre part.',
+    'escrow.signInAs.collect': 'Reconnectez-vous avec ce compte pour récupérer votre versement.',
+    'escrow.signInAs.sendBack': 'Reconnectez-vous avec ce compte pour renvoyer les contributions.',
+    'escrow.signInAs.cancel': 'Reconnectez-vous avec ce compte pour annuler le tour et renvoyer les parts.',
+    'escrow.signInAs.advance': 'Reconnectez-vous avec ce compte pour faire passer le cercle au membre suivant.',
+    'escrow.signInAs.open': 'Reconnectez-vous avec ce compte pour ouvrir le tour.',
     'escrow.loading': 'Recherche de la cagnotte de ce tour sur la blockchain…',
     'escrow.loadFailed':
       "We couldn't reach the network to check this round. It may already be open — retry in a moment.",
@@ -955,6 +971,10 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'auth.startFailed.refresh':
       'Un problème est survenu pendant la préparation de votre connexion. Actualisez la page et réessayez.',
     'auth.startFailed.generic': 'Impossible de démarrer votre connexion. Réessayez dans un instant.',
+    'auth.signedInElsewhere':
+      'Cet onglet est connecté en tant que {signer}, mais ce navigateur affiche maintenant {shown}, connecté depuis un autre onglet. Reconnectez-vous pour agir ici.',
+    'auth.signedInElsewhere.signInAgain': 'Se reconnecter',
+    'auth.signedInElsewhere.opening': 'Ouverture de la connexion…',
     // Création de cercle
     'create.eyebrow': 'Créer un cercle',
     'create.stepCounter': 'Étape {current} sur {total}',

@@ -3,6 +3,11 @@ import { AccountData, OAuthProvider } from '@/services/zkLoginService';
 import { ZkLoginClient } from '@/services/zkLoginClient';
 import { LegalAcceptanceGate } from '@/components/LegalAcceptanceModal';
 import { AddressDriftGate } from '@/components/AddressDriftModal';
+import {
+  publishShownAccount,
+  SEND_OTHER_ACCOUNT_MESSAGE,
+  signerIsAnotherAccount,
+} from '@/lib/signer-account';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { getCurrentNetwork } from '@/services/network-config';
 import { getSigningSuiClient } from '@/lib/signing-sui-client';
@@ -184,6 +189,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setIsLoading(false);
     }
   }, [zkLogin]);
+
+  // Tell the signer hook which account the page shows, so it can refuse a
+  // tab signer that belongs to another one (src/lib/signer-account.ts). Read
+  // only: the comparison never writes localStorage.
+  useEffect(() => {
+    publishShownAccount(userAddress);
+  }, [userAddress]);
 
   // Persist state changes to localStorage
   useEffect(() => {
@@ -507,6 +519,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const signerSession = signerModule.loadSignerSession();
       if (!signerSession) {
         throw new Error('Your signing session is unavailable. Please sign in again.');
+      }
+      // The page shows `userAddress`. After a sign-in in another tab this
+      // tab's signer can be someone else's: never send from an account the
+      // page does not name (src/lib/signer-account.ts).
+      if (signerIsAnotherAccount(signerSession.userAddress, userAddress)) {
+        throw new Error(SEND_OTHER_ACCOUNT_MESSAGE);
       }
       const suiClient = getSigningSuiClient(signerSession.network);
 
