@@ -85,6 +85,16 @@ export function attachV2ReadSource<T extends object>(client: T, source: V2ReadSo
 // Lazy: @mysten/sui 2.x is ESM-only and loads on the first read, not with the page.
 const loadV2 = () => import('./v2-sui-client');
 
+/**
+ * Starts loading @mysten/sui 2.x before the first read asks for it. The
+ * dashboard's first object read comes after its first GraphQL answers, and
+ * then waited about 0.6 s on a mid phone for this download; started on mount,
+ * it loads alongside them. A failed download is left to that read to report.
+ */
+export function preloadV2Reads(): void {
+  loadV2().catch(() => undefined);
+}
+
 export function lazyV2ReadSource(network: NetworkType): V2ReadSource {
   return {
     network,
