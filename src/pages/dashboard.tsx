@@ -83,6 +83,7 @@ import {
 import { getReadingSuiClient } from '@/lib/reading-sui-client';
 import type { NetworkType as CoinTermsNetworkType } from '@/config/public-env';
 import { clearWalletBalanceCache, refreshWalletBalances } from '@/lib/wallet';
+import { walletTotalBalance } from '@/lib/address-balance';
 import {
   afterBalanceRead,
   isWalletBalanceKnown,
@@ -2415,7 +2416,8 @@ export default function Dashboard() {
       client.getBalance({ owner: userAddress, coinType: sui.coinType }),
       client.getBalance({ owner: userAddress, coinType: usdc.coinType }),
     ]);
-    return { SUI: BigInt(suiBalance.totalBalance), USDC: BigInt(usdcBalance.totalBalance) };
+    // Coins plus address balance: a transfer sent with send_funds lands there.
+    return { SUI: walletTotalBalance(suiBalance), USDC: walletTotalBalance(usdcBalance) };
   }, [userAddress]);
 
   // When funds land, re-read the wallet. One identity per wallet, like

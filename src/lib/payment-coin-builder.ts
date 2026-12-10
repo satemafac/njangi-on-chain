@@ -5,11 +5,15 @@
 //
 // Behavior:
 //   1. Fetch the user's owned `Coin<T>` objects from RPC.
-//   2. If the total balance is insufficient, throw a clear error.
-//   3. Merge secondary coins into the primary coin so the txb has a single
-//      base coin to split from.
-//   4. Split off the exact contribution amount — returns the TransactionResult
-//      arg the caller passes straight to `moveCall` as the contribution arg.
+//   2. If they cover the amount, merge secondary coins into the primary coin
+//      so the txb has a single base coin to split from, and split off the
+//      exact contribution amount — the TransactionResult arg the caller passes
+//      straight to `moveCall` as the contribution arg.
+//   3. If they fall short, read the member's Sui ADDRESS BALANCE of the coin
+//      (funds credited by `send_funds` sit there with no Coin object). When
+//      coins plus address balance cover the amount, the coin comes from the
+//      SDK's CoinWithBalance intent, which the 2.x build resolves from both
+//      (address-balance.ts). Otherwise, throw a clear error counting both.
 //
 // SUI has a native "gas coin" quirk: when CoinType is native SUI we split
 // from `txb.gas` so the user doesn't have to hand-select a SUI coin. For
@@ -17,6 +21,7 @@
 
 import type { SuiClient, CoinStruct } from '@mysten/sui/client';
 import type { Transaction, TransactionArgument } from '@mysten/sui/transactions';
+import { addressBalanceBackedCoin, planCoinFunding } from './address-balance';
 
 const NATIVE_SUI_TYPE =
   '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI';
@@ -45,7 +50,10 @@ export interface PreparePaymentCoinParams {
 export interface PreparePaymentCoinResult {
   /** The resulting split coin, ready to hand to `txb.moveCall`. */
   coinArg: TransactionArgument;
-  /** Gross balance the user holds in this coin type across all coin objects. */
+  /**
+   * Gross balance the user holds in this coin type across all coin objects,
+   * plus their address balance when the coins alone fell short.
+   */
   availableBalance: bigint;
 }
 
@@ -82,10 +90,17 @@ export async function preparePaymentCoin(
     (sum, c) => sum + BigInt(c.balance),
     0n,
   );
-  if (totalBalance < amount) {
+  const funding = await planCoinFunding({ client, owner, coinType, amount, coinTotal: totalBalance });
+  if (funding.kind === 'short') {
     throw new Error(
-      `Insufficient ${coinType} balance: need ${amount.toString()} but wallet holds ${totalBalance.toString()}.`,
+      `Insufficient ${coinType} balance: need ${amount.toString()} but wallet holds ${funding.available.toString()}.`,
     );
+  }
+  if (funding.kind === 'address-balance') {
+    return {
+      coinArg: addressBalanceBackedCoin(txb, coinType, amount),
+      availableBalance: funding.available,
+    };
   }
 
   if (coins.length === 0) {

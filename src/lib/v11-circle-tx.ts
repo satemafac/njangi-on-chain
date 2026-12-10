@@ -19,6 +19,7 @@ import type { SuiClient } from '@mysten/sui/client';
 import { Transaction } from '@mysten/sui/transactions';
 import { fromBase64 } from '@mysten/sui/utils';
 import { normalizePackageId } from '@/lib/circle-chain';
+import { addressBalanceBackedCoin, planCoinFunding } from '@/lib/address-balance';
 import { attachedV2Reads } from '@/lib/tx-transport';
 import { isTxTransportError } from '@/lib/v2-tx-mapping';
 import { normalizeRequiredObjectId } from '@/lib/sui-object-id';
@@ -420,7 +421,8 @@ export class InsufficientCoinBalanceError extends Error {
   }
 }
 
-type CoinReaderClient = Pick<SuiClient, 'getCoins'>;
+/** Lists coins; reads the address balance too when it can (address-balance.ts). */
+type CoinReaderClient = Pick<SuiClient, 'getCoins'> & Partial<Pick<SuiClient, 'getBalance'>>;
 
 async function getAllCoins(client: CoinReaderClient, owner: string, coinType: string) {
   const out: Array<{ coinObjectId: string; balance: string }> = [];
@@ -446,8 +448,10 @@ export interface PostSecurityDepositInput {
  * Populates `txb` with `njangi_circles::post_security_deposit<T>`: exactly the
  * circle's pinned deposit, in its pinned coin, into the circle's bound custody
  * wallet. A non-SUI coin is merged from the member's own coin objects and
- * split there (never from `txb.gas`), which keeps the call sponsorable; SUI
- * comes from the gas coin and so must not be sponsored.
+ * split there (never from `txb.gas`), which keeps the call sponsorable; when
+ * the coins fall short, the member's address balance makes up the rest
+ * (address-balance.ts). SUI comes from the gas coin and so must not be
+ * sponsored.
  */
 export async function buildPostSecurityDepositTx(
   txb: Transaction,
@@ -468,12 +472,19 @@ export async function buildPostSecurityDepositTx(
   } else {
     const coins = await getAllCoins(client, input.userAddress, coinType);
     const total = coins.reduce((sum, c) => sum + BigInt(c.balance), 0n);
-    if (total < amount) throw new InsufficientCoinBalanceError(amount, total, coinType);
-    const [primary, ...rest] = coins.map((c) => c.coinObjectId);
-    if (rest.length > 0) {
-      txb.mergeCoins(txb.object(primary), rest.map((id) => txb.object(id)));
+    const funding = await planCoinFunding({ client, owner: input.userAddress, coinType, amount, coinTotal: total });
+    if (funding.kind === 'short') throw new InsufficientCoinBalanceError(amount, funding.available, coinType);
+    if (funding.kind === 'address-balance') {
+      // The coins fall short and the member's address balance makes up the
+      // rest: the 2.x build redeems it and merges it with their coins.
+      depositCoin = addressBalanceBackedCoin(txb, coinType, amount);
+    } else {
+      const [primary, ...rest] = coins.map((c) => c.coinObjectId);
+      if (rest.length > 0) {
+        txb.mergeCoins(txb.object(primary), rest.map((id) => txb.object(id)));
+      }
+      [depositCoin] = txb.splitCoins(txb.object(primary), [txb.pure.u64(amount)]);
     }
-    [depositCoin] = txb.splitCoins(txb.object(primary), [txb.pure.u64(amount)]);
   }
 
   txb.moveCall({

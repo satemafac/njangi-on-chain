@@ -3,6 +3,7 @@ import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { getRpcUrlForNetwork } from '@/services/network-config';
 import { SUI_COIN_TYPE, usdcCoinTypeForNetwork } from '@/config/coin-types';
 import { fetchSuiGraphql } from './sui-graphql-request';
+import { walletTotalBalance } from './address-balance';
 
 export type WalletNetwork = 'testnet' | 'mainnet';
 
@@ -178,7 +179,12 @@ async function readCoinBalanceViaGraphql(
   }
 }
 
-/** The same balance from the pooled JSON-RPC client, held to the same rule. */
+/**
+ * The same balance from the pooled JSON-RPC client, held to the same rule.
+ * Coins plus address balance, as GraphQL's `totalBalance` counts them: the
+ * pooled client may answer through the 2.x reads, whose `totalBalance` is the
+ * coins alone (address-balance.ts).
+ */
 async function readCoinBalanceViaJsonRpc(
   network: WalletNetwork,
   rpcUrl: string,
@@ -193,11 +199,12 @@ async function readCoinBalanceViaJsonRpc(
     owner,
     coinType,
   });
-  const totalBalance = isRecord(balance) ? balance.totalBalance : undefined;
-  if (typeof totalBalance !== 'string' || !DECIMAL_BALANCE.test(totalBalance)) {
+  try {
+    return walletTotalBalance(balance).toString();
+  } catch {
+    const totalBalance = isRecord(balance) ? balance.totalBalance : undefined;
     throw new Error(`JSON-RPC returned an unreadable ${coinType} balance: ${String(totalBalance)}`);
   }
-  return totalBalance;
 }
 
 /**

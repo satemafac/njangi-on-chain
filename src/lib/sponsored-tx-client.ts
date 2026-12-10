@@ -31,6 +31,7 @@ import {
   type ClientSignerSession,
 } from './zklogin-client-signer';
 import { kindUsesGasCoin } from './sponsorable-kind';
+import { usesAddressBalanceIntent } from './address-balance';
 import { txTransportFor } from './tx-transport';
 
 export interface SponsorPrepareResponse {
@@ -167,6 +168,18 @@ export async function trySponsoredExecute(args: {
     } else {
       return null;
     }
+
+    // A payment that draws on the member's address balance builds a kind with
+    // a FundsWithdrawal input and `0x2::coin::redeem_funds`, which neither
+    // sponsor check (here and /api/sponsor/prepare, both reading with 1.x)
+    // can parse, and which the sponsor allowlist does not hold. It is not
+    // sponsored in this stage: say so and pay own gas, without building the
+    // kind or spending a sponsor round trip (address-balance.ts).
+    if (usesAddressBalanceIntent(txb.getData())) {
+      console.info('[sponsored-tx] sponsorship declined, paying own gas:', 'address_balance_payment');
+      return null;
+    }
+
     const kindBytes = await txTransportFor(args.client).build(txb, { onlyTransactionKind: true });
 
     // A kind that touches the gas coin would spend the sponsor's SUI: a SUI

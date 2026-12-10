@@ -10,7 +10,7 @@
 import type { Transaction } from '@mysten/sui/transactions';
 import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils';
 import { getGraphqlUrlForNetwork, type NetworkType } from '@/services/network-config';
-import type { TxTransport, V2Reads } from './tx-transport';
+import { transactionJsonForV2Build, type TxTransport, type V2Reads } from './tx-transport';
 import type { V2DynamicFieldRecord, V2ObjectResult } from './v2-read-source';
 import {
   isTxTransportError,
@@ -76,8 +76,10 @@ function transportFor(endpoint: V2Endpoint, Tx2: V2TransactionClass): TxTranspor
     name: `v2-${endpoint.name}`,
     async build(tx: Transaction, opts) {
       // 1.x and 2.x share the serialized transaction format, so the app's
-      // builders keep using 1.x and only resolution moves.
-      const tx2 = Tx2.from(await tx.toJSON());
+      // builders keep using 1.x and only resolution moves. A payment drawing
+      // on an address balance crosses as an unresolved CoinWithBalance intent,
+      // which 2.x resolves against the sender's coins and address balance.
+      const tx2 = Tx2.from(await transactionJsonForV2Build(tx));
       try {
         return await tx2.build({ client, onlyTransactionKind: opts?.onlyTransactionKind });
       } catch (error) {
