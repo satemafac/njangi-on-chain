@@ -7188,7 +7188,7 @@ export default function ManageCircle() {
                         </div>
                         <p className="mt-2 text-xs text-amber-800/70">
                           Use <span className="font-semibold">Start circle</span> in
-                          the Circle Management section below once the conditions above
+                          the Start the circle section below once the conditions above
                           are met.
                         </p>
                       </div>
@@ -7253,7 +7253,7 @@ export default function ManageCircle() {
                 <div className={sectionCardClass} ref={(element) => setManageSectionRef('actions', element)}>
                   <div className="mb-5">
                     <p className={sectionEyebrowClass}>{tr('manage.start.eyebrow')}</p>
-                    <h3 className={`${sectionTitleClass} mt-2`}>Circle Management</h3>
+                    <h3 className={`${sectionTitleClass} mt-2`}>{tr('manage.start.title')}</h3>
                     <p className="mt-2 text-sm leading-6 text-slate-500">{tr('manage.start.intro')}</p>
                   </div>
                   {!circle.isActive && recoveryStopped === true ? (

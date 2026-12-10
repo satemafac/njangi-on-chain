@@ -1435,7 +1435,7 @@ export function CycleEscrowPanel({
                 // for a string only the admin manage page renders.
                 <p className="mt-2 text-xs text-amber-700">
                   Start the circle first: use <span className="font-semibold">Start circle</span> in
-                  the Circle Management section below. What this circle still needs is
+                  the Start the circle section below. What this circle still needs is
                   listed above.
                 </p>
               ) : null}

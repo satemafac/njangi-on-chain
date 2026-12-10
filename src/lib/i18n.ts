@@ -143,6 +143,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'manage.rounds.intro':
       'Open each round here when it’s time. Members pay their share and collect the pot from their own circle page.',
     'manage.start.eyebrow': 'Getting started',
+    'manage.start.title': 'Start the circle',
     'manage.start.intro': 'When everything above is ready, start the circle. Once it starts, its first round opens next.',
     'manage.tile.actions.running': 'See this round',
     'manage.tile.actions.setup': 'Start the circle',
@@ -857,6 +858,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'manage.rounds.intro':
       'Ouvrez chaque tour ici le moment venu. Les membres paient leur part et récupèrent la cagnotte depuis la page de leur cercle.',
     'manage.start.eyebrow': 'Pour commencer',
+    'manage.start.title': 'Démarrer le cercle',
     'manage.start.intro':
       'Quand tout ce qui précède est prêt, démarrez le cercle. Une fois démarré, son premier tour s’ouvre ensuite.',
     'manage.tile.actions.running': 'Voir ce tour',
