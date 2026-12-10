@@ -10,6 +10,7 @@ import { ActivityDetector } from '@/components/ActivityDetector';
 import { IdleWarningModal } from '@/components/IdleWarningModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { Navbar } from '@/components/ui/Navbar';
+import { SignedInElsewhereBanner } from '@/components/SignedInElsewhereBanner';
 import LocaleDirSync from '@/components/LocaleDirSync';
 import { Toaster } from 'react-hot-toast';
 import { Analytics } from '@vercel/analytics/next';
@@ -41,6 +42,9 @@ function AppContent({ Component, pageProps }: AppProps) {
       {isAuthenticated && (
         <>
           <Navbar />
+          {/* Once for the whole app: this tab's signer is another account than
+              the one shown (src/lib/signer-account.ts). */}
+          <SignedInElsewhereBanner />
           <IdleWarningModal />
         </>
       )}

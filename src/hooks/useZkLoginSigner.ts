@@ -12,6 +12,29 @@ import {
 } from '@/lib/sponsored-first-signer';
 import { getSigningSuiClient } from '@/lib/signing-sui-client';
 import { listenForSignerChanges, sameSignerSession } from '@/lib/signer-session-watch';
+import {
+  getShownAccount,
+  onShownAccountChange,
+  SIGNER_OTHER_ACCOUNT_MESSAGE,
+  signerIsAnotherAccount,
+} from '@/lib/signer-account';
+
+/** Why a signer can't sign: none in this tab, or one for another account. */
+export type SignerPauseReason = 'no-signer' | 'other-account';
+
+/**
+ * The reason behind a hook result's `isReady: false`. Reads only the result
+ * itself: on a mismatch the hook reports the SHOWN account as `userAddress`
+ * with `isReady` false, a pair nothing else produces (with no signer,
+ * `userAddress` is null).
+ */
+export function signerPauseReason(signer: {
+  isReady: boolean;
+  userAddress: string | null;
+}): SignerPauseReason | null {
+  if (signer.isReady) return null;
+  return signer.userAddress ? 'other-account' : 'no-signer';
+}
 
 /**
  * React hook wrapper over the framework-agnostic client-side zkLogin
@@ -37,17 +60,32 @@ export function useZkLoginSigner() {
     return next;
   }, []);
 
+  // The account the page shows (AuthContext, through signer-account.ts). The
+  // tab's signer can belong to someone else after a sign-in in another tab;
+  // then nothing signs, and the hook speaks for the shown account.
+  const [shown, setShown] = useState<string | null>(() => getShownAccount());
+
   /**
    * Re-reads the tab's signer and returns its address, or null when this tab
-   * has none. Call it on a press: the rendered `isReady` can be stale.
+   * has none, or has one for another account than the page shows. Call it on
+   * a press: the rendered `isReady` can be stale.
    */
-  const recheckSigner = useCallback((): string | null => recheck()?.userAddress ?? null, [recheck]);
+  const recheckSigner = useCallback((): string | null => {
+    const current = recheck();
+    if (!current || signerIsAnotherAccount(current.userAddress, getShownAccount())) return null;
+    return current.userAddress;
+  }, [recheck]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     recheck();
     return listenForSignerChanges(window, document, recheck);
   }, [recheck]);
+
+  useEffect(() => {
+    setShown(getShownAccount());
+    return onShownAccountChange(() => setShown(getShownAccount()));
+  }, []);
 
   // Pooled per network, so there is nothing to memoise here.
   const getClient = useCallback((network: 'testnet' | 'mainnet') => getSigningSuiClient(network), []);
@@ -71,6 +109,9 @@ export function useZkLoginSigner() {
           'No client-side zkLogin session. Sign in again so the OAuth callback can persist the ephemeral key.',
         );
       }
+      if (signerIsAnotherAccount(current.userAddress, getShownAccount())) {
+        throw new Error(SIGNER_OTHER_ACCOUNT_MESSAGE);
+      }
       const network = overrides?.network ?? current.network;
       const client = getClient(network);
       return signAndExecuteSponsoredFirst(current, client, input, overrides?.sponsor);
@@ -78,9 +119,19 @@ export function useZkLoginSigner() {
     [recheck, getClient],
   );
 
+  const otherAccount = signerIsAnotherAccount(session?.userAddress, shown);
+  const isReady = Boolean(session) && !otherAccount;
+  // On a mismatch, the account the page shows: everything that describes
+  // "you" (the round panel's status) then names the same person as the
+  // header. Nothing signs for it until this tab signs in again.
+  const userAddress = otherAccount ? shown : session?.userAddress ?? null;
+
   return {
-    isReady: Boolean(session),
-    userAddress: session?.userAddress ?? null,
+    isReady,
+    userAddress,
+    /** This tab's signer, whoever the page shows. For the banner's sentence. */
+    signerAddress: session?.userAddress ?? null,
+    reason: signerPauseReason({ isReady, userAddress }),
     network: session?.network ?? null,
     recheckSigner,
     signAndExecute,
