@@ -84,7 +84,8 @@ function setUpBrowser() {
   return { win, doc };
 }
 
-function render() {
+/** One "render" of the hook: a custom hook itself, so the hook rules hold. */
+function useRenderedSigner() {
   mockCursor = 0;
   const result = useZkLoginSigner();
   mockEffectsDone = true;
@@ -107,58 +108,58 @@ afterAll(() => {
 describe('useZkLoginSigner re-reads the tab signer', () => {
   it('a missing signer, then present after the window regains focus', () => {
     const { win } = setUpBrowser();
-    expect(render().isReady).toBe(false);
+    expect(useRenderedSigner().isReady).toBe(false);
 
     win.sessionStorage.setItem(SESSION_KEY, JSON.stringify(signer));
     // Nothing has told the hook yet.
-    expect(render().isReady).toBe(false);
+    expect(useRenderedSigner().isReady).toBe(false);
 
     win.dispatchEvent(new Event('focus'));
-    const after = render();
+    const after = useRenderedSigner();
     expect(after.isReady).toBe(true);
     expect(after.userAddress).toBe(signer.userAddress);
   });
 
   it('also on pageshow and when the page becomes visible, not while hidden', () => {
     const { win, doc } = setUpBrowser();
-    render();
+    useRenderedSigner();
     win.sessionStorage.setItem(SESSION_KEY, JSON.stringify(signer));
 
     doc.visibilityState = 'hidden';
     doc.dispatchEvent(new Event('visibilitychange'));
-    expect(render().isReady).toBe(false);
+    expect(useRenderedSigner().isReady).toBe(false);
 
     doc.visibilityState = 'visible';
     doc.dispatchEvent(new Event('visibilitychange'));
-    expect(render().isReady).toBe(true);
+    expect(useRenderedSigner().isReady).toBe(true);
 
     win.sessionStorage.removeItem(SESSION_KEY);
     win.dispatchEvent(new Event('pageshow'));
-    expect(render().isReady).toBe(false);
+    expect(useRenderedSigner().isReady).toBe(false);
   });
 
   it('checks again on a press: recheckSigner gives the address now, or null', () => {
     const { win } = setUpBrowser();
     win.sessionStorage.setItem(SESSION_KEY, JSON.stringify(signer));
-    const first = render();
+    const first = useRenderedSigner();
     expect(first.isReady).toBe(true);
 
     win.sessionStorage.removeItem(SESSION_KEY);
     expect(first.recheckSigner()).toBeNull();
-    expect(render().isReady).toBe(false);
+    expect(useRenderedSigner().isReady).toBe(false);
 
     win.sessionStorage.setItem(SESSION_KEY, JSON.stringify(signer));
-    expect(render().recheckSigner()).toBe(signer.userAddress);
-    expect(render().isReady).toBe(true);
+    expect(useRenderedSigner().recheckSigner()).toBe(signer.userAddress);
+    expect(useRenderedSigner().isReady).toBe(true);
   });
 
   it('signing reads the signer at the press, and refuses with none', async () => {
     const { win } = setUpBrowser();
     win.sessionStorage.setItem(SESSION_KEY, JSON.stringify(signer));
-    const ready = render();
+    const ready = useRenderedSigner();
     win.sessionStorage.removeItem(SESSION_KEY);
     await expect(ready.signAndExecute({ build: jest.fn() } as never)).rejects.toThrow(/Sign in again/);
-    expect(render().isReady).toBe(false);
+    expect(useRenderedSigner().isReady).toBe(false);
   });
 });
 
