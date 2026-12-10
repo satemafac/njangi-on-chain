@@ -24,7 +24,8 @@ import {
 import type { CircleMemberDepositPrompt } from '@/lib/member-deposit-prompt';
 import { COLLECT_ANCHOR, circleIdSetKey } from '@/lib/circle-primary-action';
 import { roundAlertsHeadingKey } from '@/lib/round-alerts-heading';
-import { roundScanCircles, roundScanKey } from '@/lib/round-scan-key';
+import { roundScanCircles, roundScanKey, type RoundScanCircle } from '@/lib/round-scan-key';
+import { ROUND_SCAN_CONCURRENCY, mergeRoundFindings } from '@/lib/round-scan-progress';
 
 export interface CircleForAlerts {
   id: string;
@@ -132,12 +133,13 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
         network,
         rpcUrl: getNetworkConfig(network).rpcUrl,
       });
-      const collected: ActionableAlert[] = [];
-      let failed = 0;
-      for (const circle of scanCircles) {
-        // A newer scan has replaced this one: stop reading instead of
-        // finishing a scan whose result would be thrown away.
-        if (cancelled) return;
+      type CircleCheck = { alerts: ActionableAlert[]; unchecked: boolean };
+      const NOTHING: CircleCheck = { alerts: [], unchecked: false };
+      // A failed read: the circle's steps are unknown, not "nothing due".
+      const UNCHECKED: CircleCheck = { alerts: [], unchecked: true };
+      const found = (alert: ActionableAlert): CircleCheck => ({ alerts: [alert], unchecked: false });
+
+      const checkCircle = async (circle: RoundScanCircle): Promise<CircleCheck> => {
         try {
           // A circle that is not active cannot have a live round, so nothing
           // is due there — skip the escrow discovery entirely. Its event tier
@@ -147,11 +149,11 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
           // skips; an unreadable flag (null) falls through so a failed read
           // is still reported as unknown rather than as "nothing due".
           const active = await readCircleIsActive(circle.id, network, client);
-          if (active === false) continue;
+          if (active === false) return NOTHING;
           const escrow = await findCurrentCycleEscrow(network, circle.id);
-          if (!escrow) continue;
+          if (!escrow) return NOTHING;
           const state = await readCycleEscrowState(escrow.escrowId, network, client);
-          if (!state) continue;
+          if (!state) return NOTHING;
           // A collected round owes nothing. Its admin's step comes now, and
           // only if the collect moved the rotation on (round-alerts.ts).
           if (state.claimed) {
@@ -160,17 +162,16 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
                 escrow: state,
                 pointer: await readCircleRotationPointer(circle.id, network, client),
               });
-              if (next.kind === 'unreadable') {
-                failed += 1;
-              } else if (next.kind === 'open-next-round') {
-                collected.push({
+              if (next.kind === 'unreadable') return UNCHECKED;
+              if (next.kind === 'open-next-round') {
+                return found({
                   kind: 'admin-open-round',
                   circleId: circle.id,
                   roundNo: next.roundNo,
                 });
               }
             }
-            continue;
+            return NOTHING;
           }
           // Refunded: nothing is due until the admin opens the round again,
           // and paying into this escrow aborts. Both refund paths end here:
@@ -178,7 +179,7 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
           // (cancel_unfinalized_escrow* sets the same flag). A stalled round
           // nobody has cancelled yet is still open, so its share-due alert
           // below stands: paying in still works until someone cancels.
-          if (state.refunded) continue;
+          if (state.refunded) return NOTHING;
 
           // Past its claim window a round is no longer ready to collect: its
           // pot can only go back to the contributors, which the round panel
@@ -188,20 +189,14 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
             state,
             state.finalized ? await readChainClockMs(client) : null,
           );
-          if (windowClosed === true) continue;
-          if (windowClosed === null) {
-            failed += 1;
-            continue;
-          }
+          if (windowClosed === true) return NOTHING;
+          if (windowClosed === null) return UNCHECKED;
 
           // In the round's own coin, from its escrow snapshot. A default of
           // "SUI, 9 decimals" showed a 0.30 USDC share as "0.0003 SUI".
           // A coin that could not be read leaves the circle unchecked.
           const coin = resolveEscrowCoin(state, escrow, network);
-          if (!coin || coin.kind === 'unknown') {
-            failed += 1;
-            continue;
-          }
+          if (!coin || coin.kind === 'unknown') return UNCHECKED;
           const unsupported = t('coin.unsupported');
           const friendly = formatEscrowAmount(state.contributionAmount, coin, unsupported);
           const isRecipient =
@@ -211,18 +206,17 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
             state.requiredContributors > 0;
 
           if (fullyFunded && isRecipient) {
-            collected.push({
+            return found({
               kind: 'your-turn',
               circleId: circle.id,
               // The pot, not one share: it is what this member will collect.
               amount: formatEscrowAmount(potBaseUnits(state), coin, unsupported),
             });
-            continue;
           }
 
           // A full pot has every share it needs; until its recipient
           // collects, nobody else has a step (the admin's comes after).
-          if (fullyFunded) continue;
+          if (fullyFunded) return NOTHING;
 
           // Has the user already paid for this round?
           const contributors = await listContributors(escrow.escrowId, network);
@@ -230,18 +224,41 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
             (c) => c.toLowerCase() === userAddress.toLowerCase(),
           );
           if (!alreadyPaid && !isRecipient) {
-            collected.push({
+            return found({
               kind: 'share-due',
               circleId: circle.id,
               amount: friendly,
             });
           }
+          return NOTHING;
         } catch (err) {
           console.warn('[NjangiRoundAlerts] circle scan failed', circle.id, err);
-          failed += 1;
+          return UNCHECKED;
         }
+      };
+
+      // A few circles at a time, each shown as it answers (round-scan-progress.ts).
+      const circleIds = scanCircles.map((circle) => circle.id);
+      const checked = new Map<string, ActionableAlert[]>();
+      let failed = 0;
+      const running = new Set<Promise<void>>();
+      for (const circle of scanCircles) {
+        // A newer scan has replaced this one: stop reading instead of
+        // finishing a scan whose result would be thrown away.
+        if (cancelled) return;
+        const check: Promise<void> = checkCircle(circle).then((outcome) => {
+          running.delete(check);
+          if (cancelled) return;
+          if (outcome.unchecked) failed += 1;
+          checked.set(circle.id, outcome.alerts);
+          setAlerts((previous) => mergeRoundFindings(circleIds, previous, checked));
+        });
+        running.add(check);
+        if (running.size >= ROUND_SCAN_CONCURRENCY) await Promise.race(running);
       }
+      await Promise.all(running);
       if (!cancelled) {
+        const collected = circleIds.flatMap((circleId) => checked.get(circleId) ?? []);
         setAlerts(collected);
         setUnreadable(failed);
         setLoading(false);

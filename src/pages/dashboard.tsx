@@ -182,6 +182,7 @@ import {
   circleSummaryText,
   circleTotalChipText,
 } from '@/lib/circle-list-loading';
+import { preloadV2Reads } from '@/lib/v2-read-source';
 
 // Global type declaration for network config
 declare global {
@@ -1819,6 +1820,12 @@ export default function Dashboard() {
   const { isAuthenticated, isLoading: isAuthLoading, userAddress, account, deleteCircle: authDeleteCircle, sendTokens } = useAuth();
   const { t } = useTranslation();
   debugLog('🚨 DASHBOARD userAddress:', userAddress, 'isAuthenticated:', isAuthenticated);
+
+  // Every circle read loads @mysten/sui 2.x; fetch it now, with the page's
+  // first GraphQL reads, instead of after them (v2-read-source.ts).
+  useEffect(() => {
+    preloadV2Reads();
+  }, []);
   
   // Suppress "Failed to fetch" errors from deleted packages in Next.js error overlay
   useEffect(() => {
@@ -2859,7 +2866,9 @@ export default function Dashboard() {
     client: SuiClient,
     userAddress: string,
     defaultPackageId: string,
-    limit: number = 5
+    limit: number = 5,
+    /** Gets the user's created-circle events early, before the scan ends. */
+    onEarlyEvents?: (events: any[]) => void
   ): Promise<{
     circles: any[];
     adminCursor?: string;
@@ -2886,60 +2895,89 @@ export default function Dashboard() {
       };
 
       try {
-      // Always seed discovery with the current network's package lineage.
-      const packageIdsToCheck = Array.from(new Set([
-        ...getPackageLookupIdsForCurrentNetwork(defaultPackageId),
-        ...(await getCachedUserPackageIds(userAddress)),
-      ]));
-
-      // Then expand with package IDs this user has interacted with.
-      debugLog('🔍 Getting user package IDs...');
-      debugLog(`Found ${packageIdsToCheck.length} package IDs for user/network:`, packageIdsToCheck);
-      
-      // Collect all admin events across all package IDs
+      // The circle events of the current network's package lineage are read
+      // at once. Packages this user used outside it (older deployments) come
+      // from a walk of their history, several seconds on a phone, and are read
+      // when it answers; the lineage scan no longer waits for it. The three
+      // event types are read together. Same packages, same events as before.
       const eventClient = withCircleListEventReads(client);
+      const scanCircleEvents = (packageIdsToCheck: string[]) =>
+        Promise.all([
+          batchQueryEvents(
+            packageIdsToCheck,
+            'CircleCreated',
+            eventClient,
+            {
+              maxConcurrent: 5,
+              limit: 1000,
+              order: 'descending',
+              throwOnFailure: true,
+              maxAttempts: 1,
+              onProgress: (processed, total) => {
+                debugLog(`Admin events: ${processed}/${total} packages queried`);
+              }
+            }
+          ),
+          batchQueryEvents(
+            packageIdsToCheck,
+            'MemberJoined',
+            eventClient,
+            {
+              maxConcurrent: 5,
+              limit: 1000,
+              order: 'descending',
+              throwOnFailure: true,
+              maxAttempts: 1,
+            }
+          ),
+          // 🔴 CRITICAL FIX: MemberRemoved events filter out circles where the user was removed
+          batchQueryEvents(
+            packageIdsToCheck,
+            'MemberRemoved',
+            eventClient,
+            {
+              maxConcurrent: 5,
+              limit: 1000,
+              order: 'descending',
+              throwOnFailure: true,
+              maxAttempts: 1,
+            }
+          ),
+        ]);
+      const isUserAdminEvent = (event: any) =>
+        (event.parsedJson as CircleCreatedEvent)?.admin === userAddress;
+
+      const lineagePackageIds = Array.from(new Set(getPackageLookupIdsForCurrentNetwork(defaultPackageId)));
+      const lineageScan = scanCircleEvents(lineagePackageIds);
+      // The circles this user created are offered as soon as the lineage
+      // answers; the page checks each one before it shows it.
+      lineageScan
+        .then(([createdEvents]) => onEarlyEvents?.(createdEvents.filter(isUserAdminEvent)))
+        .catch(() => {
+          // Awaited below, where a failed scan makes the load degraded.
+        });
+
+      debugLog('🔍 Getting user package IDs...');
+      const lineageSet = new Set(lineagePackageIds);
+      const otherPackageIds = Array.from(new Set(await getCachedUserPackageIds(userAddress)))
+        .filter((packageId) => !lineageSet.has(packageId));
+      debugLog(`Found ${lineagePackageIds.length + otherPackageIds.length} package IDs for user/network:`, [...lineagePackageIds, ...otherPackageIds]);
+      const [lineageEvents, otherEvents] = await Promise.all([
+        lineageScan,
+        otherPackageIds.length > 0 ? scanCircleEvents(otherPackageIds) : Promise.resolve([[], [], []] as any[][]),
+      ]);
+      const adminEventsData = [...lineageEvents[0], ...otherEvents[0]];
+      const memberEventsData = [...lineageEvents[1], ...otherEvents[1]];
+      const memberRemovedEventsData = [...lineageEvents[2], ...otherEvents[2]];
+
       const allAdminEvents: any[] = [];
       const allMemberEvents: any[] = [];
-      
-      // Query admin events in parallel across all packages
-      const adminEventsData = await batchQueryEvents(
-        packageIdsToCheck,
-        'CircleCreated',
-        eventClient,
-        {
-          maxConcurrent: 5,
-          limit: 1000,
-          order: 'descending',
-          throwOnFailure: true,
-          maxAttempts: 1,
-          onProgress: (processed, total) => {
-            debugLog(`Admin events: ${processed}/${total} packages queried`);
-          }
-        }
-      );
 
       // Filter for user's admin circles
-      const userAdminEvents = adminEventsData.filter((event: any) => {
-        const parsedEvent = event.parsedJson as CircleCreatedEvent;
-        return parsedEvent?.admin === userAddress;
-      });
+      const userAdminEvents = adminEventsData.filter(isUserAdminEvent);
 
       allAdminEvents.push(...userAdminEvents);
       debugLog(`✅ Found ${userAdminEvents.length} admin circles across all packages`);
-      
-      // Query member events in parallel across all packages
-      const memberEventsData = await batchQueryEvents(
-        packageIdsToCheck,
-        'MemberJoined',
-        eventClient,
-        {
-          maxConcurrent: 5,
-          limit: 1000,
-          order: 'descending',
-          throwOnFailure: true,
-          maxAttempts: 1,
-        }
-      );
 
       // Filter for user's member circles
       const userMemberEvents = memberEventsData.filter((event: any) => {
@@ -2948,21 +2986,6 @@ export default function Dashboard() {
       });
 
       debugLog(`✅ Found ${userMemberEvents.length} member circles across all packages`);
-      
-      // 🔴 CRITICAL FIX: Query MemberRemoved events to filter out circles where user was removed
-      debugLog('🔍 Checking for MemberRemoved events to filter out removed members...');
-      const memberRemovedEventsData = await batchQueryEvents(
-        packageIdsToCheck,
-        'MemberRemoved',
-        eventClient,
-        {
-          maxConcurrent: 5,
-          limit: 1000,
-          order: 'descending',
-          throwOnFailure: true,
-          maxAttempts: 1,
-        }
-      );
 
       // Filter for circles where THIS user was removed
       const userRemovedEvents = memberRemovedEventsData.filter((event: any) => {
@@ -3862,7 +3885,7 @@ export default function Dashboard() {
           cachedApiCall(
             initialCacheKey,
             async () => {
-              const scan = await queryInitialUserCircles(client, userAddress, currentPackageId, INITIAL_LOAD_SIZE);
+              const scan = await queryInitialUserCircles(client, userAddress, currentPackageId, INITIAL_LOAD_SIZE, offerEarlyCircleEvents);
               // A degraded scan is not an answer. cachedApiCall caches whatever
               // resolves, so returning it would serve "no circles" again on the
               // next load and on Refresh; failing here keeps it out of the cache

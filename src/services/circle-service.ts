@@ -473,12 +473,28 @@ export async function getObjectTransactionPackageId(objectId: string): Promise<s
   return appTransactionPackageId(objectPackageId);
 }
 
+// One walk of an account's history at a time. The dashboard and the
+// sign-in heartbeat both ask on page load, and each walk reads up to ten
+// pages of a few hundred kB: on a phone two at once took twice as long.
+const userPackageIdsInFlight = new Map<string, Promise<string[]>>();
+
 /**
  * Get all package IDs that a user has used to create circles
  * @param userAddress The user's address
  * @returns Promise<string[]> Array of package IDs used by the user
  */
-export async function getUserPackageIds(userAddress: string): Promise<string[]> {
+export function getUserPackageIds(userAddress: string): Promise<string[]> {
+  const key = `${getCurrentNetwork()}:${userAddress}`;
+  const pending = userPackageIdsInFlight.get(key);
+  if (pending) return pending;
+  const walk = readUserPackageIds(userAddress).finally(() => {
+    userPackageIdsInFlight.delete(key);
+  });
+  userPackageIdsInFlight.set(key, walk);
+  return walk;
+}
+
+async function readUserPackageIds(userAddress: string): Promise<string[]> {
   try {
     const currentNetwork = getCurrentNetwork();
     const client = getPooledSuiClient({ network: currentNetwork });
