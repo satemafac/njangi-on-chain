@@ -231,8 +231,8 @@ describe('words', () => {
 
   it('every key the card can use is listed and has English and French', () => {
     const used = new Set<string>(['organizer.next.heading']);
-    const keyOf = (words: { key?: string } | null | undefined) => {
-      if (words && 'key' in words && words.key) used.add(words.key);
+    const keyOf = (words: { key: string } | { text: string } | null | undefined) => {
+      if (words && 'key' in words) used.add(words.key);
     };
     for (const input of variations) {
       const result = organizerPlan(input);
