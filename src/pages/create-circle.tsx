@@ -1283,11 +1283,11 @@ To join this circle, simply click the link below:
 ${inviteLink}
 
 What is Njangi On-Chain?
-Njangi is a traditional savings system where members contribute regularly and take turns receiving the full pot. Our platform uses blockchain technology to make it transparent, secure, and automated.
+Njangi is a traditional savings system where members contribute regularly and take turns receiving the full pot. Our platform uses blockchain technology to make it transparent and secure.
 
 Benefits:
 ✓ Transparent and secure transactions
-✓ Automated payouts
+✓ On your turn, you collect the pot straight to your own wallet
 ✓ No middleman fees
 ✓ Community-based savings
 

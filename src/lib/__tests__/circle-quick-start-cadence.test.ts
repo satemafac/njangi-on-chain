@@ -219,4 +219,13 @@ describe('the rest of the create page', () => {
     expect(page).toContain('• Schedule: ${emailScheduleLine()}');
     expect(page).toContain("return hint ? tIn('en', hint.key, hint.vars) : `${formData.cycleLength} contributions`;");
   });
+
+  it('the invite email never says payouts happen by themselves: the member collects', () => {
+    const email = /const body = `Hi there!([\s\S]*?)`;/.exec(page);
+    expect(email).not.toBeNull();
+    const body = email![1];
+    expect(body).not.toMatch(/automated/i);
+    expect(body).toContain('✓ On your turn, you collect the pot straight to your own wallet');
+    expect(body).toContain('to make it transparent and secure.');
+  });
 });
