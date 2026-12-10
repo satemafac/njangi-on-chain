@@ -356,6 +356,22 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.frequency.biweekly': 'Every 2 weeks',
     'create.frequency.monthly': 'Every month',
     'create.frequency.quarterly': 'Every 3 months',
+    // Monthly and quarterly circles: rounds fall due a lap ÷ members apart,
+    // but never closer than the week each round gives members to pay
+    // (circle-quick-start.ts). "Weekly" is the shape where that week sets
+    // the pace.
+    'create.frequencyHint.monthly':
+      'With {members} members, a round is due about every {days} days, so everyone is paid once in about a month. The first round is due on or after the {day}. The member whose turn it is can collect the pot as soon as everyone has paid.',
+    'create.frequencyHint.monthlyWeekly':
+      'Each round gives members at least a week to pay, so with {members} members a round is due about every week and everyone is paid once in about {members} weeks. The first round is due on or after the {day}. The member whose turn it is can collect the pot as soon as everyone has paid.',
+    'create.frequencyHint.quarterly':
+      'With {members} members, a round is due about every {days} days, so everyone is paid once in about 3 months. The first round is due on or after the {day} of a month 1 to 3 months after the circle starts. The member whose turn it is can collect the pot as soon as everyone has paid.',
+    'create.frequencyHint.quarterlyWeekly':
+      'Each round gives members at least a week to pay, so with {members} members a round is due about every week and everyone is paid once in about {members} weeks. The first round is due on or after the {day} of a month 1 to 3 months after the circle starts. The member whose turn it is can collect the pot as soon as everyone has paid.',
+    'create.dayOfMonthHint':
+      'The first round is due on this day after the circle starts, or a week after it opens if that’s later. The next rounds are due about every {days} days until everyone has been paid once.',
+    'create.frequencyBiweeklyRetired':
+      '“Every 2 weeks” is no longer offered, so your saved form now says “Every week”. Check it before you create the circle.',
     'create.membersLabel': 'How many people',
     'create.membersHint': 'Counting you. Between {min} and {max}; you can change it before the circle starts.',
     'create.depositAuto':
@@ -930,6 +946,18 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.frequency.biweekly': 'Toutes les 2 semaines',
     'create.frequency.monthly': 'Chaque mois',
     'create.frequency.quarterly': 'Tous les 3 mois',
+    'create.frequencyHint.monthly':
+      'Avec {members} membres, un tour arrive à échéance environ tous les {days} jours : chacun est donc payé une fois en un mois environ. Le premier tour arrive à échéance au plus tôt le {day}. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+    'create.frequencyHint.monthlyWeekly':
+      'Chaque tour laisse aux membres au moins une semaine pour payer : avec {members} membres, un tour arrive donc à échéance environ chaque semaine, et chacun est payé une fois en {members} semaines environ. Le premier tour arrive à échéance au plus tôt le {day}. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+    'create.frequencyHint.quarterly':
+      'Avec {members} membres, un tour arrive à échéance environ tous les {days} jours : chacun est donc payé une fois en 3 mois environ. Le premier tour arrive à échéance au plus tôt le {day} d’un mois situé 1 à 3 mois après le démarrage du cercle. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+    'create.frequencyHint.quarterlyWeekly':
+      'Chaque tour laisse aux membres au moins une semaine pour payer : avec {members} membres, un tour arrive donc à échéance environ chaque semaine, et chacun est payé une fois en {members} semaines environ. Le premier tour arrive à échéance au plus tôt le {day} d’un mois situé 1 à 3 mois après le démarrage du cercle. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+    'create.dayOfMonthHint':
+      'Le premier tour arrive à échéance ce jour-là après le démarrage du cercle, ou une semaine après son ouverture si c’est plus tard. Les tours suivants arrivent à échéance environ tous les {days} jours, jusqu’à ce que chacun ait été payé une fois.',
+    'create.frequencyBiweeklyRetired':
+      '« Toutes les 2 semaines » n’est plus proposé : votre formulaire enregistré indique maintenant « Chaque semaine ». Vérifiez-le avant de créer le cercle.',
     'create.membersLabel': 'Combien de personnes',
     'create.membersHint': 'Vous compris. Entre {min} et {max} ; modifiable avant le démarrage du cercle.',
     'create.depositAuto':
@@ -1559,13 +1587,27 @@ export function onLocaleChange(listener: (locale: Locale) => void): () => void {
 }
 
 export function t(key: string, vars?: Record<string, string | number>): string {
-  const dict = DICTIONARIES[currentLocale] ?? DICTIONARIES.en;
+  return tIn(currentLocale, key, vars);
+}
+
+/** t() in a given locale, whatever the reader's (e.g. the English invite email). */
+export function tIn(locale: Locale, key: string, vars?: Record<string, string | number>): string {
+  const dict = DICTIONARIES[locale] ?? DICTIONARIES.en;
   const raw = dict[key] ?? DICTIONARIES.en[key] ?? key;
   if (!vars) return raw;
   return raw.replace(/\{(\w+)\}/g, (_, name) => {
     const value = vars[name];
     return value === undefined || value === null ? `{${name}}` : String(value);
   });
+}
+
+/**
+ * The locale `key`'s sentence comes out in for `locale`: that locale when it
+ * carries the key, else English (t's fallback). Numbers and dates placed in
+ * the sentence are formatted for it.
+ */
+export function textLocaleFor(key: string, locale: Locale): Locale {
+  return key in (DICTIONARIES[locale] ?? {}) ? locale : 'en';
 }
 
 export const SUPPORTED_LOCALE_OPTIONS: Array<{ code: Locale; label: string }> = [
