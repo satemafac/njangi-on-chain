@@ -11,6 +11,7 @@
 
 import type { SuiClient } from '@mysten/sui/client';
 import type { Transaction } from '@mysten/sui/transactions';
+import { addressBalanceBackedCoin, planCoinFunding } from './address-balance';
 
 export const SUI_COIN_TYPE = '0x2::sui::SUI';
 
@@ -39,7 +40,8 @@ export interface SendTokensInput {
  * Populates `txb` with a transfer of `amount` of `coinType` to `recipient`.
  *
  * SUI splits from the gas coin; other coin types gather owned objects
- * largest-first, merge them, then split the exact amount. The recipient is
+ * largest-first, merge them, then split the exact amount, drawing on the
+ * member's address balance when the coins fall short (address-balance.ts). The recipient is
  * validated here so a malformed address fails before signing rather than
  * producing a transaction that burns gas to abort.
  */
@@ -80,16 +82,27 @@ export async function buildSendTokensTx(
     cursor = page.hasNextPage ? page.nextCursor ?? null : null;
   } while (cursor);
 
-  if (owned.length === 0) {
-    throw new InsufficientTokenBalanceError(input.amount, BigInt(0), input.coinType);
-  }
-
   // Largest first, so the common case needs the fewest merges.
   owned.sort((a, b) => (BigInt(b.balance) > BigInt(a.balance) ? 1 : -1));
 
   const total = owned.reduce((sum, c) => sum + BigInt(c.balance), BigInt(0));
-  if (total < input.amount) {
-    throw new InsufficientTokenBalanceError(input.amount, total, input.coinType);
+  const funding = await planCoinFunding({
+    client,
+    owner: input.userAddress,
+    coinType: input.coinType,
+    amount: input.amount,
+    coinTotal: total,
+  });
+  if (funding.kind === 'short') {
+    throw new InsufficientTokenBalanceError(input.amount, funding.available, input.coinType);
+  }
+  if (funding.kind === 'address-balance') {
+    // The coins fall short (or there are none) and the member's address
+    // balance makes up the rest: the 2.x build redeems it and merges it with
+    // their coins.
+    const coin = addressBalanceBackedCoin(txb, input.coinType, input.amount);
+    txb.transferObjects([coin], txb.pure.address(recipient));
+    return;
   }
 
   // Take only as many coins as the amount needs, rather than merging the

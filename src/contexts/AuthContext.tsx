@@ -11,6 +11,7 @@ import {
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { getCurrentNetwork } from '@/services/network-config';
 import { getSigningSuiClient } from '@/lib/signing-sui-client';
+import { insufficientBalanceUserMessage } from '@/lib/user-error-messages';
 import { refreshAdminHeartbeatsAfterAuth } from '@/lib/admin-heartbeat-refresh';
 import { isDeleteCircleWalletFundsAbort } from '@/lib/custody-wallet-balance';
 import { endServerSession } from '@/lib/end-server-session';
@@ -557,7 +558,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       };
     } catch (error) {
       console.error('Error in AuthContext.sendTokens:', error);
-      throw error;
+      // A shortfall's raw text names the coin type and, from the SDK, the
+      // member's address: the page shows the plain line instead.
+      const shortfall = insufficientBalanceUserMessage(error);
+      throw shortfall ? Object.assign(new Error(shortfall), { cause: error }) : error;
     }
   };
 

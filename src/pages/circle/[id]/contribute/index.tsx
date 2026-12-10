@@ -79,6 +79,7 @@ import {
 } from '@/lib/circle-migration';
 import { resolveCircleLifecycleState } from '@/lib/circle-chain';
 import { isResolvedSuiObjectId, keepKnownWalletId } from '@/lib/sui-object-id';
+import { insufficientBalanceUserMessage } from '@/lib/user-error-messages';
 import type { CoinbaseAssetIntent } from '@/types/coinbase-onramp';
 
 // Constants for transaction calculations
@@ -2400,7 +2401,8 @@ export default function ContributeToCircle() {
       checkUserContribution();
     } catch (error) {
       const errorMessage =
-        error instanceof Error ? error.message : 'One-click swap + deposit failed.';
+        insufficientBalanceUserMessage(error) ??
+        (error instanceof Error ? error.message : 'One-click swap + deposit failed.');
       setOneClickSwapError(errorMessage);
       toast.error(errorMessage, { id: 'one-click-swap-deposit' });
     } finally {
@@ -2602,10 +2604,12 @@ export default function ContributeToCircle() {
         responseData = { digest: result.digest };
       } catch (depositErr) {
         responseData = {
+          // A shortfall's raw text names the coin type (user-error-messages.ts).
           error:
-            depositErr instanceof Error
+            insufficientBalanceUserMessage(depositErr) ??
+            (depositErr instanceof Error
               ? depositErr.message
-              : 'Failed to process security deposit payment',
+              : 'Failed to process security deposit payment'),
         };
       }
       const response = { ok: !responseData.error } as { ok: boolean };
@@ -2983,10 +2987,12 @@ export default function ContributeToCircle() {
         responseData = { digest: result.digest };
       } catch (depositErr) {
         responseData = {
+          // A shortfall's raw text names the coin type (user-error-messages.ts).
           error:
-            depositErr instanceof Error
+            insufficientBalanceUserMessage(depositErr) ??
+            (depositErr instanceof Error
               ? depositErr.message
-              : 'Failed to process USDC deposit',
+              : 'Failed to process USDC deposit'),
         };
       }
 

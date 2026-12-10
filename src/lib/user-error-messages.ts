@@ -142,6 +142,54 @@ export function moveAbortUserMessage(error: unknown): string | null {
   return MOVE_ABORT_COPY.find((entry) => entry.moduleName === moduleName && entry.code === code)?.message ?? null;
 }
 
+// ---------------------------------------------------------------------------
+// Not enough in the wallet
+// ---------------------------------------------------------------------------
+//
+// Three places refuse a payment the wallet can't cover, each in its own words
+// and each naming the coin's full type; the newest names the member's address
+// too:
+//   - payment-coin-builder (the app's own coin split):
+//     `Insufficient <coin type> balance: need N but wallet holds M.`
+//   - @mysten/sui 2.x, building a payment that draws on an address balance
+//     (address-balance.ts) when the funds moved since the builder read them:
+//     `Insufficient balance of <coin type> for owner <address>. Required: N, Available: M`
+//   - @mysten/sui 1.x, the same build on the JSON-RPC fallback transport:
+//     `Not enough coins of type <coin type> to satisfy requested balance`
+// A toast shows none of that: one plain line instead. The builders' own typed
+// errors (InsufficientDepositBalanceError and the like) already read as plain
+// sentences without a coin type, so they keep their amounts.
+
+export const INSUFFICIENT_BALANCE_USER_MESSAGE =
+  "Your wallet doesn't hold enough to cover this. Add funds, then try again.";
+
+const INSUFFICIENT_BALANCE_ERRORS: readonly RegExp[] = [
+  /\bInsufficient \S+ balance: need \d+ but wallet holds \d+/,
+  /\bInsufficient balance of \S+ for owner \S+/,
+  /\bNot enough coins of type \S+ to satisfy requested balance/,
+];
+
+/** How deep to follow `cause` links: a wrapped build error is one or two down. */
+const MAX_CAUSE_DEPTH = 4;
+
+/**
+ * The plain line for a "not enough in the wallet" refusal from the payment
+ * builders or the Sui SDK, or null for anything else. Follows `cause` links,
+ * so a wrapped refusal is still recognized.
+ */
+export function insufficientBalanceUserMessage(error: unknown): string | null {
+  let current: unknown = error;
+  for (let depth = 0; depth <= MAX_CAUSE_DEPTH && current != null; depth += 1) {
+    const message =
+      current instanceof Error ? current.message : typeof current === 'string' ? current : '';
+    if (INSUFFICIENT_BALANCE_ERRORS.some((pattern) => pattern.test(message))) {
+      return INSUFFICIENT_BALANCE_USER_MESSAGE;
+    }
+    current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : null;
+  }
+  return null;
+}
+
 /**
  * Turns a server/back-end error string into copy safe to show a user.
  * Known codes map to real messages, unknown machine codes fall back to
@@ -158,6 +206,8 @@ export function humanizeErrorMessage(
   if (known) return known;
   const refusal = moveAbortUserMessage(value);
   if (refusal) return refusal;
+  const shortfall = insufficientBalanceUserMessage(value);
+  if (shortfall) return shortfall;
   if (looksLikeMachineCode(value)) return fallback;
   return value;
 }

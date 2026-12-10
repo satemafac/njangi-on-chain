@@ -5,7 +5,8 @@
 // work than the plain admin move calls: the amount is read from the circle's
 // on-chain config rather than trusted from the caller, and the USDC path has
 // to gather and merge the member's coin objects before splitting the exact
-// deposit.
+// deposit, drawing on their Sui address balance when the coins fall short
+// (address-balance.ts).
 //
 // Every read here (config fields, coin objects) is a public RPC read the
 // browser can do for itself. Nothing needed the server except the signature,
@@ -13,6 +14,7 @@
 
 import type { SuiClient } from '@mysten/sui/client';
 import type { Transaction } from '@mysten/sui/transactions';
+import { addressBalanceBackedCoin, planCoinFunding } from './address-balance';
 import { getCircleConfigFields } from './circle-config';
 
 const CLOCK_OBJECT_ID = '0x6';
@@ -111,18 +113,32 @@ export async function buildSecurityDepositTx(
 
     const coins = await getAllCoins(client, input.userAddress, input.usdcCoinType);
     const total = coins.reduce((s, c) => s + BigInt(c.balance), BigInt(0));
-    if (total < required) {
-      throw new InsufficientDepositBalanceError(required, total, 'USDC');
+    const funding = await planCoinFunding({
+      client,
+      owner: input.userAddress,
+      coinType: input.usdcCoinType,
+      amount: required,
+      coinTotal: total,
+    });
+    if (funding.kind === 'short') {
+      throw new InsufficientDepositBalanceError(required, funding.available, 'USDC');
     }
 
-    // Merge into the first coin, then split the exact amount. Splitting from
-    // an OWNED coin rather than txb.gas is what keeps this sponsorable: the
-    // sponsor's gas coin is never drawn on for value.
-    const [primary, ...rest] = coins.map((c) => c.coinObjectId);
-    if (rest.length > 0) {
-      txb.mergeCoins(txb.object(primary), rest.map((id) => txb.object(id)));
+    let depositCoin;
+    if (funding.kind === 'address-balance') {
+      // The coins fall short and the member's address balance makes up the
+      // rest: the 2.x build redeems it and merges it with their coins.
+      depositCoin = addressBalanceBackedCoin(txb, input.usdcCoinType, required);
+    } else {
+      // Merge into the first coin, then split the exact amount. Splitting from
+      // an OWNED coin rather than txb.gas is what keeps this sponsorable: the
+      // sponsor's gas coin is never drawn on for value.
+      const [primary, ...rest] = coins.map((c) => c.coinObjectId);
+      if (rest.length > 0) {
+        txb.mergeCoins(txb.object(primary), rest.map((id) => txb.object(id)));
+      }
+      depositCoin = txb.splitCoins(txb.object(primary), [txb.pure.u64(required)]);
     }
-    const depositCoin = txb.splitCoins(txb.object(primary), [txb.pure.u64(required)]);
 
     txb.moveCall({
       target: `${input.packageId}::njangi_circles::member_deposit_security_deposit`,

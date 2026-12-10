@@ -14,6 +14,20 @@
 
 import type { SuiClient } from '@mysten/sui/client';
 import type { Transaction } from '@mysten/sui/transactions';
+import { COIN_WITH_BALANCE_INTENT } from './address-balance';
+
+/**
+ * Intents the 2.x build resolves itself: its `Transaction.from` registers its
+ * own resolvers for them. CoinWithBalance is how a payment draws on a Sui
+ * address balance (address-balance.ts); 1.x's resolver for it knows only Coin
+ * objects and needs a client, so it must not run when the JSON is written.
+ */
+export const V2_BUILD_INTENTS: readonly string[] = [COIN_WITH_BALANCE_INTENT];
+
+/** The 1.x transaction as JSON for a 2.x build, with V2_BUILD_INTENTS left unresolved. */
+export function transactionJsonForV2Build(tx: Transaction): Promise<string> {
+  return tx.toJSON({ supportedIntents: [...V2_BUILD_INTENTS] });
+}
 
 export interface TxEffectsLike {
   status: { status: 'success' | 'failure'; error?: string };
@@ -58,7 +72,11 @@ export interface V2Reads {
   }>;
   getBalance(input: { owner: string; coinType?: string | null }): Promise<{
     coinType: string;
+    /** The COIN balance (v2-tx-mapping.ts toJsonRpcBalance). */
     totalBalance: string;
+    /** Held in Coin objects, and in the address balance: shown together (address-balance.ts). */
+    coinBalance: string;
+    addressBalance: string;
     coinObjectCount: number;
     lockedBalance: Record<string, string>;
   }>;

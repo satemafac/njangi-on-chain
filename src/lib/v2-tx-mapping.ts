@@ -432,7 +432,20 @@ export function toJsonRpcCoinPage(page: { objects: V2Coin[]; hasNextPage: boolea
  * JSON-RPC `getBalance`. `totalBalance` is the COIN balance: 2.x also counts
  * address balances, which cannot be split from the gas coin, and the builders
  * use this figure to decide whether a split will succeed.
+ *
+ * Both parts ride along, `coinBalance` and `addressBalance`, because a member
+ * can hold money in an address balance alone (`send_funds` creates no Coin
+ * object): people are shown the two together, and a payment the coins cannot
+ * cover draws on the address balance (address-balance.ts). A 2.x answer
+ * without its address balance (older servers) reports it as 0, as 2.x does.
  */
-export function toJsonRpcBalance(balance: { coinType: string; coinBalance: string }) {
-  return { coinType: balance.coinType, totalBalance: balance.coinBalance, coinObjectCount: 0, lockedBalance: {} };
+export function toJsonRpcBalance(balance: { coinType: string; coinBalance: string; addressBalance?: string | null }) {
+  return {
+    coinType: balance.coinType,
+    totalBalance: balance.coinBalance,
+    coinBalance: balance.coinBalance,
+    addressBalance: balance.addressBalance ?? '0',
+    coinObjectCount: 0,
+    lockedBalance: {},
+  };
 }

@@ -35,6 +35,7 @@ import type { EventId, PaginatedEvents, SuiClient, SuiEventFilter, SuiObjectData
 import { getCurrentNetwork, type NetworkType } from '@/services/network-config';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { V2_READS_KEY, type V2Reads } from './tx-transport';
+import { balanceParts, type BalanceParts } from './address-balance';
 import { queryTransactionBlocksViaGraphql } from './sui-graphql-transactions';
 import { attachedV2ReadSource } from './v2-read-source';
 import type { V2OwnedObjectRef } from './v2-sui-client';
@@ -345,17 +346,37 @@ export function clearReadingSuiClients(): void {
 
 /**
  * `owner`'s whole balance of `coinType` (default SUI), off JSON-RPC (2.x
- * `getBalance`, gRPC then GraphQL). Throws when it cannot be read: a failed
- * read is not a zero balance.
+ * `getBalance`, gRPC then GraphQL): Coin objects PLUS the address balance,
+ * which holds funds sent with `send_funds` (no Coin object). `totalBalance` is
+ * that sum, the figure people are shown; `coinBalance` and `addressBalance`
+ * are the parts (null when the answer does not report it). Throws when it
+ * cannot be read: a failed read is not a zero balance.
  */
 export async function readBalance(
   owner: string,
   coinType?: string | null,
   network?: NetworkType,
-): Promise<{ coinType: string; totalBalance: string; coinObjectCount: number }> {
+): Promise<{
+  coinType: string;
+  totalBalance: string;
+  coinBalance: string;
+  addressBalance: string | null;
+  coinObjectCount: number;
+}> {
   const balance = await getReadingSuiClient(network).getBalance({ owner, ...(coinType ? { coinType } : {}) });
-  if (typeof balance?.totalBalance !== 'string' || !/^\d+$/.test(balance.totalBalance)) {
-    throw new Error(`[reading-client] balance of ${owner} (${coinType ?? 'SUI'}) could not be read`);
+  let parts: BalanceParts;
+  try {
+    parts = balanceParts(balance);
+  } catch (error) {
+    throw Object.assign(new Error(`[reading-client] balance of ${owner} (${coinType ?? 'SUI'}) could not be read`), {
+      cause: error,
+    });
   }
-  return { coinType: balance.coinType, totalBalance: balance.totalBalance, coinObjectCount: balance.coinObjectCount };
+  return {
+    coinType: balance.coinType,
+    totalBalance: parts.totalBalance.toString(),
+    coinBalance: parts.coinBalance.toString(),
+    addressBalance: parts.addressBalance === null ? null : parts.addressBalance.toString(),
+    coinObjectCount: balance.coinObjectCount,
+  };
 }
