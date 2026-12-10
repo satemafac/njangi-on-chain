@@ -175,7 +175,6 @@ const formatCurrency = (amount: number, currencyCode: string): string => {
 };
 
 type CycleType = 'rotational' | 'smart-goal';
-type RotationStyle = 'fixed' | 'auction-based';
 type CycleLength = AutoReleaseCycleLength;
 type WeekDay = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
@@ -188,7 +187,6 @@ interface CircleFormData {
   cycleLength: CycleLength;
   cycleDay: number | WeekDay;
   cycleType: CycleType;
-  rotationStyle?: RotationStyle;
   numberOfMembers: number;
   securityDeposit: number; // SUI amount
   securityDepositUSD: number; // NEW: USD amount (deprecated, will be replaced by selectedCurrency amount)
@@ -240,8 +238,15 @@ const GOAL_POOLS_DISABLED_MESSAGE =
 const CYCLE_TYPE_MAP = {
   rotational: 0,
   'smart-goal': 1,
-  auction: 2,
 } as const;
+
+// Every circle is created with the fixed rotation style. The contract still
+// takes the byte (create_circle_with_asset) and stores it, but nothing on
+// chain reads it: the payout order comes from the rotation order alone, and
+// bidding for a turn was retired in v11. The create form used to offer an
+// "Auction-based" style that did nothing; a draft saved with it still
+// restores, and the field is simply never read.
+const FIXED_ROTATION_STYLE = 0;
 
 const GOAL_TYPE_MAP = {
   amount: 0,
@@ -431,7 +436,7 @@ const prepareCircleCreationData = (formData: CircleFormData) => {
     cycle_day,
     circle_type,
     max_members: formData.numberOfMembers,
-    rotation_style: isSmartGoal ? 0 : (formData.rotationStyle === 'auction-based' ? 1 : 0),
+    rotation_style: FIXED_ROTATION_STYLE,
     penalty_rules,
     goal_type,
     target_amount,
@@ -495,7 +500,6 @@ export default function CreateCircle() {
     cycleLength: 'monthly',
     cycleDay: 1, // Default to 1st of month/Monday
     cycleType: 'rotational', // Default to rotational
-    rotationStyle: 'fixed', // Default to fixed rotation
     numberOfMembers: QUICK_START_MEMBERS,
     securityDeposit: 0,
     securityDepositUSD: 0,
@@ -2133,61 +2137,6 @@ The Njangi On-Chain Team`;
 
               {showMoreSettings && (
               <div className="space-y-8 rounded-[24px] border border-[#e7dfd4] bg-white p-4 sm:p-5">
-              {/* Add Rotation Style selector when cycleType is rotational */}
-              {formData.cycleType === 'rotational' && (
-                <div className="space-y-2">
-                  <div className="flex items-center flex-wrap">
-                    <label className="block text-sm font-medium text-gray-700">
-                      Rotation Style
-                    </label>
-                    <InfoTooltip>
-                      <p>How the rotation order is determined</p>
-                      <p className="text-gray-300 text-xs mt-1">Fixed: Members receive funds in a predetermined order</p>
-                      <p className="text-gray-300 text-xs mt-1">Auction-based: Members can bid for earlier positions</p>
-                    </InfoTooltip>
-                  </div>
-                  <Select.Root
-                    value={formData.rotationStyle}
-                    onValueChange={(value: RotationStyle) => handleInputChange('rotationStyle', value)}
-                  >
-                    <Select.Trigger
-                      className="inline-flex items-center justify-between w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      aria-label="Rotation style"
-                    >
-                      <Select.Value />
-                      <Select.Icon className="ml-2">
-                        <ChevronDownIcon />
-                      </Select.Icon>
-                    </Select.Trigger>
-                    <Select.Portal>
-                      <Select.Content className="overflow-hidden bg-white rounded-md shadow-lg">
-                        <Select.Viewport className="p-1">
-                          <Select.Item
-                            value="fixed"
-                            className="relative flex items-center px-8 py-2 text-sm text-gray-700 rounded-md hover:bg-blue-50 hover:text-blue-700 focus:bg-blue-50 focus:text-blue-700 outline-none cursor-pointer"
-                          >
-                            <Select.ItemText>Fixed Order</Select.ItemText>
-                            <Select.ItemIndicator className="absolute left-2 inline-flex items-center">
-                              <CheckIcon />
-                            </Select.ItemIndicator>
-                          </Select.Item>
-                          <Select.Item
-                            value="auction-based"
-                            className="relative flex items-center px-8 py-2 text-sm text-gray-700 rounded-md hover:bg-blue-50 hover:text-blue-700 focus:bg-blue-50 focus:text-blue-700 outline-none cursor-pointer"
-                          >
-                            <Select.ItemText>Auction-based</Select.ItemText>
-                            <Select.ItemIndicator className="absolute left-2 inline-flex items-center">
-                              <CheckIcon />
-                            </Select.ItemIndicator>
-                          </Select.Item>
-                        </Select.Viewport>
-                      </Select.Content>
-                    </Select.Portal>
-                  </Select.Root>
-                </div>
-              )}
-
-
               {/* Cycle Day Select */}
               <div className="space-y-2">
                 <div className="flex items-center flex-wrap">
