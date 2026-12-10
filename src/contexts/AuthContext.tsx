@@ -13,6 +13,7 @@ import { getCurrentNetwork } from '@/services/network-config';
 import { getSigningSuiClient } from '@/lib/signing-sui-client';
 import { refreshAdminHeartbeatsAfterAuth } from '@/lib/admin-heartbeat-refresh';
 import { isDeleteCircleWalletFundsAbort } from '@/lib/custody-wallet-balance';
+import { endServerSession } from '@/lib/end-server-session';
 import {
   accountToSignerSession,
   clearSignerSession,
@@ -268,12 +269,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // Clear sessionStorage to reset UI state between sessions
     sessionStorage.removeItem('testnetBannerDismissed');
-    
+
+    // The browser is signed out at this point. Now end the server session
+    // too: the HttpOnly session cookie can only be expired by the server.
+    // endServerSession never throws and gives up after a few seconds, so the
+    // redirect below always follows, whatever the server answers.
     // Redirect to home page after logout
     // The prompt=select_account parameter in the OAuth URL will ensure
     // users are prompted to select an account on next login
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://njangionchain.com';
-    window.location.href = baseUrl;
+    void endServerSession().finally(() => {
+      window.location.href = baseUrl;
+    });
   };
 
   const handleCallback = async (jwt: string) => {
