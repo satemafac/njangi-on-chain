@@ -344,6 +344,8 @@ export default function Home() {
     setSignupMessage('');
 
     try {
+      // No address in the body: the server takes it from the sign-in
+      // session cookie, which a same-origin fetch sends by default.
       const response = await fetch('/api/mainnet-signup', {
         method: 'POST',
         headers: {
@@ -351,7 +353,6 @@ export default function Home() {
         },
         body: JSON.stringify({
           email: signupEmail.trim(),
-          userAddress: account?.userAddr,
           signupSource: 'homepage',
         }),
       });
