@@ -113,6 +113,8 @@ import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
 import { nextPayoutView } from '@/lib/next-payout';
 import { useCurrentRounds } from '@/hooks/useCurrentRounds';
+import { startBlockedReason } from '@/lib/start-blocked-reason';
+import { pinnedAmountText } from '@/lib/circle-amount-display';
 
 // Define a proper Circle type to fix linter errors
 interface Circle {
@@ -2514,15 +2516,19 @@ export default function ManageCircle() {
     // A pinned (v11) circle charges this amount in its own coin: show that,
     // not a SUI conversion (v11 stores no SUI amounts for a USDC circle, so
     // the conversion read "0.000 SUI").
+    //
+    // As the circle page prints it (circle-amount-display.ts): "$0.10 (0.1
+    // USDC)" when the recorded dollars equal the coin amount, else the coin
+    // amount alone. It read "$0.1(0.1 USDC)", and "$0" beside a coin amount
+    // whenever the recorded dollars did not read.
     if (coinTerms.status === 'pinned') {
-      const pinnedLabel = coin === 'deposit' ? coinTerms.depositLabel : coinTerms.contributionLabel;
-      const local = usd !== undefined && !isNaN(usd) ? usd : 0;
-      return (
-        <span className={className}>
-          {formatCurrency(local, currencyType)}
-          {pinnedLabel && <span className="text-gray-500 ml-1">({pinnedLabel})</span>}
-        </span>
-      );
+      const cents = usd !== undefined && Number.isFinite(usd) ? BigInt(Math.round(usd * 100)) : null;
+      const shown = pinnedAmountText(coinTerms, coin, {
+        currencyType: currencyType ?? null,
+        contributionCents: coin === 'contribution' ? cents : null,
+        depositCents: coin === 'deposit' ? cents : null,
+      });
+      return <span className={className}>{shown ?? UNSUPPORTED_COIN_LABEL}</span>;
     }
     
     // Check for invalid inputs and provide defaults
@@ -4758,6 +4764,36 @@ export default function ManageCircle() {
     // A config that read without a recovery state is held like a failed read.
     readFailed: recoveryStatusError || (recoveryStatusKnown && recoveryStopped === null),
   });
+  // The one line under a greyed Start (start-blocked-reason.ts), from the
+  // same values canActivate checks; the tooltip keeps its lists of names.
+  const startBlockedLine =
+    circle && !circle.isActive && !canActivate
+      ? startBlockedReason({
+          checking: loadingRecoveryStatus,
+          unread: recoveryStatusError || !recoveryStatus || recoveryStopped === null,
+          delegateBoxShown:
+            delegateStartGate.kind === 'unread' || (delegateStartGate.kind === 'step' && Boolean(delegateStartStep)),
+          currentMembers: circle.currentMembers,
+          delegateMissing:
+            recoveryStatus?.autoReleaseEnabled === true &&
+            !members.some(
+              (member) =>
+                member.status === 'active' &&
+                normalizeAddress(member.address) ===
+                  normalizeRecoveryDelegateAddress(recoveryStatus.nextInCommand ?? null) &&
+                normalizeAddress(member.address) !== normalizeAddress(circle.admin),
+            ),
+          allDepositsPaid: allDepositsPaid === true,
+          rotationSet: isRotationOrderSet(members),
+          migration: !migrationRatification
+            ? 'settled'
+            : !migrationRatification.isRatified
+              ? 'pending'
+              : !migrationRatification.matchesRotation
+                ? 'order-changed'
+                : 'settled',
+        })
+      : null;
   const followDelegateStartStep = (step: StartDelegateStep) => {
     if (step.action.kind === 'members') {
       scrollToManageSection('members');
@@ -7180,6 +7216,11 @@ export default function ManageCircle() {
                       </Tooltip.Provider>
                     
                     </div>
+                    {startBlockedLine ? (
+                      <p className="mt-2 text-sm text-slate-600" data-testid="start-blocked-reason">
+                        {startBlockedLine}
+                      </p>
+                    ) : null}
                     </>
                   )}
                 </div>
