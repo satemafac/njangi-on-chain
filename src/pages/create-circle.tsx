@@ -768,8 +768,8 @@ export default function CreateCircle() {
     }));
   };
 
-  // Monthly and quarterly: what "Every month" means for payouts (the whole
-  // circle goes around once a month), from the member count and the day.
+  // Monthly and quarterly: when rounds fall due and how long a full turn
+  // takes, from the member count and the day (circle-quick-start.ts).
   const cycleDayOfMonth = typeof formData.cycleDay === 'number' ? formData.cycleDay : 1;
   const cadenceHint = payoutCadenceHint(
     formData.cycleLength,
@@ -2201,7 +2201,7 @@ The Njangi On-Chain Team`;
                       <p>Select which day of the week contributions are due (or meetings occur)</p>
                     ) : (
                       <>
-                        <p>{dayOfMonthHintText}</p>
+                        <p>{dayOfMonthHintText ?? 'Select which day of the month contributions are due (or meetings occur)'}</p>
                         <p className="text-gray-300 text-xs mt-1">Limited to days 1-28 to ensure consistency across months</p>
                       </>
                     )}

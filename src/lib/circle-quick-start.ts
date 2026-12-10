@@ -69,24 +69,32 @@ export function buildWhatsAppShareUrl(message: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// How far apart payouts fall in a monthly or quarterly circle
+// When rounds fall due in a monthly or quarterly circle
 // ---------------------------------------------------------------------------
 //
-// The contract (njangi_circles.move, the advance after each collect): Start
-// sets the first payout on the chosen day of the month (the next one after
-// Start; for quarterly, one to three months after Start). After each
-// collect the next payout is 30 days ÷ members later (90 for quarterly),
-// with no move to a calendar day. So the WHOLE circle goes around once a
-// month (or every 3 months); it is not one payout a month. Weekly circles
-// move each payout to the chosen weekday instead, so they get no hint here.
+// The contract's schedule (njangi_circles.move, the advance after each
+// collect): Start sets the first scheduled date on the chosen day of the
+// month (the next one after Start; for quarterly, one to three months after
+// Start). After each collect the next one is 30 days ÷ members later (90
+// for quarterly), with no move to a calendar day. So the WHOLE circle goes
+// around once a month (or every 3 months); it is not one payout a month.
+//
+// That schedule sets DUE DATES, not payouts. A round is due at the later of
+// its scheduled date and a week after it opens (njangi_cycle_escrow:
+// MIN_ROUND_WINDOW_MS), so due dates are never closer than about a week.
+// A round pays out as soon as everyone has paid and the recipient collects,
+// before its due date if they pay early.
+//
+// Weekly circles move each date to the chosen weekday instead, so they get
+// no hint here.
 
 /** Days one lap takes, as the contract spaces payouts. */
 const LAP_DAYS: Partial<Record<QuickStartFrequency, number>> = { monthly: 30, quarterly: 90 };
 
 /**
- * Days between payouts after the first, exactly as the contract computes
- * them (lap days ÷ members), or null for a weekly cadence or a member count
- * outside the contract range.
+ * Days between scheduled dates after the first, exactly as the contract
+ * computes them (lap days ÷ members), or null for a weekly cadence or a
+ * member count outside the contract range.
  */
 export function payoutSpacingDays(frequency: QuickStartFrequency, members: number): number | null {
   const lapDays = LAP_DAYS[frequency];
@@ -95,7 +103,19 @@ export function payoutSpacingDays(frequency: QuickStartFrequency, members: numbe
   return lapDays / members;
 }
 
-/** For display: the nearest half day ("about every 4.5 days" for 4.29). */
+/** njangi_cycle_escrow::MIN_ROUND_WINDOW_MS: a round is due at least a week after it opens. */
+export const MIN_ROUND_WINDOW_DAYS = 7;
+
+/**
+ * Days between round due dates, paying at the deadline: the schedule's
+ * spacing, but never under the week every round gives members to pay.
+ */
+export function roundDueSpacingDays(frequency: QuickStartFrequency, members: number): number | null {
+  const spacing = payoutSpacingDays(frequency, members);
+  return spacing === null ? null : Math.max(spacing, MIN_ROUND_WINDOW_DAYS);
+}
+
+/** For display: the nearest half day ("about every 7.5 days" for 7.5). */
 export function roundToHalfDay(days: number): number {
   return Math.round(days * 2) / 2;
 }
@@ -121,13 +141,20 @@ function formatDays(days: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(roundToHalfDay(days));
 }
 
-export type CadenceHintKey = 'create.frequencyHint.monthly' | 'create.frequencyHint.quarterly';
+export type CadenceHintKey =
+  | 'create.frequencyHint.monthly'
+  | 'create.frequencyHint.monthlyWeekly'
+  | 'create.frequencyHint.quarterly'
+  | 'create.frequencyHint.quarterlyWeekly';
 
 /**
- * The line under "How often" for a monthly or quarterly circle: the whole
- * circle goes around once per period, with a payout about every N days
- * from the chosen day. Null for weekly, or while the member count is out of
- * range. `locale` formats the numbers; pass the locale the sentence is in.
+ * The line under "How often" for a monthly or quarterly circle: when rounds
+ * fall due and how long a full turn takes. While the schedule spaces rounds
+ * a week or more apart, everyone is paid once in about a month (3 months);
+ * closer than that, the week each round gets sets the pace: a round about
+ * every week, a full turn in about as many weeks as members. Null for
+ * weekly, or while the member count is out of range. `locale` formats the
+ * numbers; pass the locale the sentence is in.
  */
 export function payoutCadenceHint(
   frequency: QuickStartFrequency,
@@ -136,23 +163,27 @@ export function payoutCadenceHint(
   locale: string,
 ): { key: CadenceHintKey; vars: { members: number; days: string; day: string } } | null {
   const spacing = payoutSpacingDays(frequency, members);
-  if (spacing === null) return null;
-  return {
-    key: frequency === 'quarterly' ? 'create.frequencyHint.quarterly' : 'create.frequencyHint.monthly',
-    vars: { members, days: formatDays(spacing, locale), day: formatDayOfMonth(cycleDay, locale) },
-  };
+  const due = roundDueSpacingDays(frequency, members);
+  if (spacing === null || due === null) return null;
+  const weekly = spacing < MIN_ROUND_WINDOW_DAYS;
+  const key: CadenceHintKey =
+    frequency === 'quarterly'
+      ? weekly ? 'create.frequencyHint.quarterlyWeekly' : 'create.frequencyHint.quarterly'
+      : weekly ? 'create.frequencyHint.monthlyWeekly' : 'create.frequencyHint.monthly';
+  return { key, vars: { members, days: formatDays(due, locale), day: formatDayOfMonth(cycleDay, locale) } };
 }
 
 /**
- * The "Day of Month" tooltip for a monthly or quarterly circle: this day is
- * the FIRST payout's; the next ones follow about every N days.
+ * The "Day of Month" tooltip for a monthly or quarterly circle: the first
+ * round is due on this day (or a week after it opens, if later); the next
+ * ones about every N days.
  */
 export function dayOfMonthHint(
   frequency: QuickStartFrequency,
   members: number,
   locale: string,
 ): { key: 'create.dayOfMonthHint'; vars: { days: string } } | null {
-  const spacing = payoutSpacingDays(frequency, members);
-  if (spacing === null) return null;
-  return { key: 'create.dayOfMonthHint', vars: { days: formatDays(spacing, locale) } };
+  const due = roundDueSpacingDays(frequency, members);
+  if (due === null) return null;
+  return { key: 'create.dayOfMonthHint', vars: { days: formatDays(due, locale) } };
 }
