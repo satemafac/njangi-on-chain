@@ -55,7 +55,9 @@ export function useListedCircleStops<T extends ListedRecord>(
     const client = getReadingSuiClient(network);
     return readStopsWithOneRetry(
       ids,
-      (circleId) => readCircleRecoveryStopped(circleId, network, client),
+      // A circle whose config predates recovery cannot be stopped: "Not
+      // started yet", not "Status unknown" (configPredatesRecovery).
+      (circleId) => readCircleRecoveryStopped(circleId, network, client, { configWithoutRecovery: 'not-stopped' }),
       (readIds, readings) => {
         setReads((current) => {
           const byId = { ...(current.network === network ? current.byId : {}) };
