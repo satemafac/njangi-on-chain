@@ -12,7 +12,8 @@
 // transit is tried again after CIRCLE_READ_RETRY_WAITS_MS (the limit was
 // seen to outlast 4 s). A gone circle or an answer that is not a circle is
 // final at once. After the last wait the page shows its honest error and
-// "Try again".
+// "Try again". The invite page runs its own loop; the organizer's manage
+// page runs its load through withCircleReadRetries.
 
 import { isSuiReadError } from './sui-read';
 import { isRateLimitedReadError, isTransientReadError } from './read-limiter';
@@ -31,4 +32,29 @@ export function isRetryableCircleReadFailure(error: unknown): boolean {
     current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
   }
   return isRateLimitedReadError(error) || isTransientReadError(error) || isTransientSuiRpcError(error);
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Runs `read`, and again after each of CIRCLE_READ_RETRY_WAITS_MS while it
+ * fails in a way worth retrying and `keepTrying()` holds (the page still shows
+ * this circle). Any other failure, the last one, or one after the page moved
+ * on is thrown as it came.
+ */
+export async function withCircleReadRetries<T>(
+  read: () => Promise<T>,
+  options: { keepTrying?: () => boolean; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  const { keepTrying = () => true, sleep = defaultSleep } = options;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      const wait = CIRCLE_READ_RETRY_WAITS_MS[attempt];
+      if (wait === undefined || !isRetryableCircleReadFailure(error) || !keepTrying()) throw error;
+      await sleep(wait);
+      if (!keepTrying()) throw error;
+    }
+  }
 }

@@ -104,6 +104,7 @@ import {
   invalidateSuiRead,
 } from '@/lib/sui-read';
 import { getReadingSuiClient } from '@/lib/reading-sui-client';
+import { withCircleReadRetries } from '@/lib/circle-read-retry';
 import { allDepositsHeldForRounds, depositsHeldButFlagsCleared } from '@/lib/deposit-status';
 import { logSuiReadError } from '@/services/sui-rpc-failover';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
@@ -925,6 +926,12 @@ export default function ManageCircle() {
 
   // Add request deduplication
   const [isFetching, setIsFetching] = useState(false);
+  // Moves on when the page is left or shows another circle: a load still
+  // waiting to try again then stops, and never reports a failure here.
+  const circleLoadGeneration = useRef(0);
+  useEffect(() => () => {
+    circleLoadGeneration.current += 1;
+  }, [id]);
   
   // `quiet` re-reads without the page's loading state, which swaps the
   // page for a skeleton and unmounts the CycleEscrowPanel (and its payout
@@ -943,8 +950,14 @@ export default function ManageCircle() {
     invalidateObject(id as string);
     invalidateSuiRead('events:');
     setLoadError(false);
+    const generation = circleLoadGeneration.current;
 
-    try {
+    // One attempt at reading the circle and filling the page. Right after
+    // sign-in the dashboard's reads can still hold the connection's rate
+    // limit, and a refused read throws here; the attempt then runs again
+    // (below) before the page says it couldn't load the circle. Reads that
+    // answered come from the read cache.
+    const readAndShowCircle = async (): Promise<void> => {
       // Read-only: off JSON-RPC (Sui gRPC, then GraphQL). Nothing here signs.
       const client = getReadingSuiClient();
 
@@ -1450,7 +1463,18 @@ export default function ManageCircle() {
           logSuiReadError('Error fetching custody wallet info:', error);
         }
 
+    };
+
+    try {
+      // A read no source answered, rate limited or failed in transit is
+      // tried again after 1 s, 3 s and 6 s (circle-read-retry.ts), with the
+      // page on its loading state.
+      await withCircleReadRetries(readAndShowCircle, {
+        keepTrying: () => generation === circleLoadGeneration.current,
+      });
     } catch (error) {
+      // The page moved on: this load's failure is not this page's.
+      if (generation !== circleLoadGeneration.current) return;
       // A failed read is not a gone circle: the page says so and offers a
       // retry instead of "Circle not found" (a circle already shown stays).
       setLoadError(true);
