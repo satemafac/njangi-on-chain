@@ -73,7 +73,7 @@ describe('manage page: Start circle wording', () => {
     const panel = read(PANEL);
     const hint = panel.slice(panel.indexOf('Start the circle first'));
     expect(hint.slice(0, hint.indexOf('</p>'))).toMatch(
-      /<span className="font-semibold">Start circle<\/span> in\s+the Circle Management section below/,
+      /<span className="font-semibold">Start circle<\/span> in\s+the Start the circle section below/,
     );
     const panelText = extractUserFacingText(PANEL, panel)
       .map((segment) => segment.text)

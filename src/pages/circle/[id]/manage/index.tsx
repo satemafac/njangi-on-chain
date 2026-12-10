@@ -115,6 +115,9 @@ import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
 import { nextPayoutView } from '@/lib/next-payout';
 import { useCurrentRounds } from '@/hooks/useCurrentRounds';
 import { startBlockedReason } from '@/lib/start-blocked-reason';
+import { organizerPlan, type OrganizerActionTarget } from '@/lib/organizer-next-step';
+import { OrganizerNextStepCard } from '@/components/manage/OrganizerNextStepCard';
+import { useTranslation } from '@/hooks/useTranslation';
 import { pinnedAmountText } from '@/lib/circle-amount-display';
 
 // Define a proper Circle type to fix linter errors
@@ -158,7 +161,7 @@ interface Member {
   lastContributionRaw?: bigint;
 }
 
-type ManageSectionKey = 'overview' | 'recovery' | 'members' | 'approvals' | 'invite' | 'actions' | 'tools';
+type ManageSectionKey = 'overview' | 'recovery' | 'members' | 'approvals' | 'invite' | 'actions' | 'tools' | 'rounds' | 'lap';
 
 // Debug logging utility
 const DEBUG = process.env.NODE_ENV === 'development';
@@ -669,6 +672,7 @@ export default function ManageCircle() {
     () => getReadingSuiClient(),
   );
   const [loading, setLoading] = useState(true);
+  const { t: tr } = useTranslation();
   const [circle, setCircle] = useState<Circle | null>(null);
   // The last circle read failed (as opposed to the chain saying there is no
   // such circle): the page offers a retry instead of "Circle not found".
@@ -705,6 +709,9 @@ export default function ManageCircle() {
   // Why the pending list didn't load (null when it did): a refused or failed
   // read is shown as such, never as "No pending requests".
   const [pendingRequestsError, setPendingRequestsError] = useState<string | null>(null);
+  // The queue answered at least once (a list or a failure): before that,
+  // "What's next" says it is checking, not that nobody is waiting.
+  const [pendingRequestsChecked, setPendingRequestsChecked] = useState(false);
   const [suiPrice, setSuiPrice] = useState(1.25);
   const [copiedId, setCopiedId] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
@@ -833,6 +840,7 @@ export default function ManageCircle() {
   // (onRoundStageChange). A recipient whose collect window closed reads
   // "Payout expired" in the member list, not "Receiving payout".
   const [panelRound, setPanelRound] = useState<{ stage: EscrowStage; recipient: string | null } | null>(null);
+  const [panelRoundNo, setPanelRoundNo] = useState<number | null>(null);
   const payoutExpiredFor = useCallback(
     (address: string): boolean =>
       panelRound?.stage === 'claim-expired' &&
@@ -889,6 +897,8 @@ export default function ManageCircle() {
     invite: null,
     actions: null,
     tools: null,
+    rounds: null,
+    lap: null,
   });
 
   useEffect(() => {
@@ -1518,6 +1528,7 @@ export default function ManageCircle() {
       const { readPendingJoinRequests } = await import('@/lib/pending-join-requests');
       const reading = await readPendingJoinRequests(String(id));
 
+      setPendingRequestsChecked(true);
       if (!reading.ok) {
         debugLog('Pending requests unreadable', { failure: reading.failure, status: reading.status });
         setPendingRequests([]);
@@ -1534,6 +1545,7 @@ export default function ManageCircle() {
       setPendingRequestsError(null);
     } catch (error) {
       console.error('[ManagePage] Failed to fetch pending requests:', error);
+      setPendingRequestsChecked(true);
       setPendingRequests([]);
       setPendingRequestsError(JOIN_REQUESTS_LOAD_FAILED);
     }
@@ -4833,6 +4845,82 @@ export default function ManageCircle() {
       picker.focus({ preventScroll: true });
     }, 150);
   };
+  // "What's next" (organizer-next-step.ts): the organizer's one next action,
+  // from the same values Start's checks and the round panel already use.
+  // Unread values stay unread there: never "done", never "nothing waiting".
+  const organizerNextPlan = circle
+    ? organizerPlan({
+        circleIsActive: circle.isActive,
+        stopped: recoveryStopped,
+        settingsLoading: loadingRecoveryStatus,
+        settingsReadFailed: recoveryStatusError,
+        currentMembers: circle.currentMembers,
+        maxMembers: circle.maxMembers,
+        pendingRequests: pendingRequestsError
+          ? 'failed'
+          : !pendingRequestsChecked
+            ? 'checking'
+            : pendingRequests.length,
+        rotationSet: isRotationOrderSet(members),
+        allDepositsPaid: allDepositsPaid === true,
+        depositsPaid: paidDepositMembers.length,
+        delegate:
+          delegateStartGate.kind === 'unread'
+            ? {
+                kind: 'unread',
+                title: DELEGATE_SETTINGS_UNREAD.title,
+                body: DELEGATE_SETTINGS_UNREAD.body,
+                retryLabel: DELEGATE_SETTINGS_UNREAD.retryLabel,
+              }
+            : delegateStartGate.kind === 'checking'
+              ? { kind: 'checking', text: DELEGATE_SETTINGS_UNREAD.checking }
+              : delegateStartGate.kind === 'step' && delegateStartStep
+                ? {
+                    kind: 'step',
+                    title: delegateStartStep.title,
+                    body: delegateStartStep.body,
+                    actionLabel: delegateStartStep.action.label,
+                  }
+                : { kind: 'not-needed' },
+        delegateRequired: recoveryStatus?.autoReleaseEnabled === true,
+        startHeldReason: startBlockedLine,
+        canStart: canActivate,
+        pausedAfterLap: circle.paused,
+        round: panelRound ? { stage: panelRound.stage, roundNo: panelRoundNo } : null,
+        closeAvailable: isCircleWindDownEnabled(),
+        closedByOrganizer: completionRecord !== null,
+      })
+    : null;
+  // Each "What's next" button goes to the control that does the step, or
+  // calls that control's own handler (Start keeps its confirmation).
+  const handleOrganizerAction = (target: OrganizerActionTarget) => {
+    switch (target) {
+      case 'invite':
+      case 'approvals':
+      case 'members':
+      case 'rounds':
+      case 'lap':
+        scrollToManageSection(target);
+        return;
+      case 'safety':
+        scrollToManageSection('recovery');
+        return;
+      case 'retry-requests':
+        void fetchPendingRequests();
+        return;
+      case 'retry-settings':
+        void fetchRecoveryStatus();
+        return;
+      case 'delegate':
+        if (delegateStartStep) followDelegateStartStep(delegateStartStep);
+        return;
+      case 'start':
+        void handleActivateCircle();
+        return;
+      default:
+        return;
+    }
+  };
   const recoveryExecutionStarted = Boolean(recoveryExecution?.startedAt);
   const recoveryExecutionCompleted = Boolean(recoveryExecution?.completedAt) || recoveryStatus?.rawState === 3;
   const recoveryExecutionProgress = recoveryExecution
@@ -5093,7 +5181,7 @@ export default function ManageCircle() {
             Back to Dashboard
           </button>
           <div className="text-right">
-            <p className={sectionEyebrowClass}>Circle Admin</p>
+            <p className={sectionEyebrowClass}>{tr('manage.header.eyebrow')}</p>
             <h1 className="mt-1 text-lg font-semibold text-slate-950 sm:text-xl">Manage Circle</h1>
           </div>
         </div>
@@ -5172,11 +5260,14 @@ export default function ManageCircle() {
             </div>
               {!loading && circle && (
                 <>
+                  {organizerNextPlan && userAddress && circle.admin === userAddress ? (
+                    <OrganizerNextStepCard plan={organizerNextPlan} onAction={handleOrganizerAction} />
+                  ) : null}
                   <div className="grid gap-3 md:hidden">
                     <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-3 sm:p-4">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className={sectionEyebrowClass}>Manage Sections</p>
+                          <p className={sectionEyebrowClass}>{tr('manage.jump.eyebrow')}</p>
                           <p className="mt-1 text-sm text-slate-600">
                             Jump straight to the task you need without walking the whole page.
                           </p>
@@ -5257,7 +5348,7 @@ export default function ManageCircle() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => scrollToManageSection('actions')}
+                          onClick={() => scrollToManageSection(circle.isActive ? 'rounds' : 'actions')}
                           className={mobileWorkspaceButtonClass}
                         >
                           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
@@ -5266,7 +5357,9 @@ export default function ManageCircle() {
                           <p className="mt-2 text-sm font-semibold text-slate-950">
                             {circle.isActive ? 'Payout flow' : recoveryStopped === true ? 'No longer running' : 'Before you start'}
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">Open admin controls</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {circle.isActive ? tr('manage.tile.actions.running') : tr('manage.tile.actions.setup')}
+                          </p>
                         </button>
                         <button
                           type="button"
@@ -5675,7 +5768,10 @@ export default function ManageCircle() {
                 
                 {/* Add the paused status banner */}
                 {circle.paused && (
-                  <div className="rounded-[28px] border border-amber-200 bg-amber-50/80 px-5 py-5 sm:px-6 sm:py-6">
+                  <div
+                    className="rounded-[28px] border border-amber-200 bg-amber-50/80 px-5 py-5 sm:px-6 sm:py-6"
+                    ref={(element) => setManageSectionRef('lap', element)}
+                  >
                     <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
                       <div className="flex-1">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-700">Between laps</p>
@@ -7074,15 +7170,11 @@ export default function ManageCircle() {
                 
                 {/* Round Controls — admin-only "Open this round" + KYC gate */}
                 {!loading && circle && typeof id === 'string' && userAddress && circle.admin === userAddress ? (
-                  <div className={sectionCardClass}>
+                  <div className={sectionCardClass} ref={(element) => setManageSectionRef('rounds', element)}>
                     <div className="mb-5">
-                      <p className={sectionEyebrowClass}>Operations</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>Round controls</h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        Open the next contribution round once the circle is active. Members
-                        pay and collect on their own contribute page; this card is the
-                        admin&rsquo;s lifecycle handle.
-                      </p>
+                      <p className={sectionEyebrowClass}>{tr('manage.rounds.eyebrow')}</p>
+                      <h3 className={`${sectionTitleClass} mt-2`}>{tr('manage.rounds.title')}</h3>
+                      <p className="mt-2 text-sm leading-6 text-slate-500">{tr('manage.rounds.intro')}</p>
                     </div>
                     {!circle.isActive && recoveryStopped === true ? (
                       <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
@@ -7096,7 +7188,7 @@ export default function ManageCircle() {
                         </div>
                         <p className="mt-2 text-xs text-amber-800/70">
                           Use <span className="font-semibold">Start circle</span> in
-                          the Circle Management section below once the conditions above
+                          the Start the circle section below once the conditions above
                           are met.
                         </p>
                       </div>
@@ -7113,6 +7205,7 @@ export default function ManageCircle() {
                       autoOpenWhenReady={autoOpenFirstRound}
                       onAutoOpenFired={() => setAutoOpenFirstRound(false)}
                       onRoundStageChange={setPanelRound}
+                      onRoundLabelChange={setPanelRoundNo}
                       openCoin={resolveCircleSettlementCoin(circle.autoSwapEnabled)}
                       // A collect that ends the lap pauses the circle, and the
                       // paused banner and Resume Cycle come from this page's
@@ -7154,13 +7247,14 @@ export default function ManageCircle() {
                 ) : null}
 
                 {/* Circle Management Actions */}
+                {/* Starting is the only action here: once the circle runs, the
+                    card (and its greyed Start) is not shown at all. */}
+                {!circle.isActive ? (
                 <div className={sectionCardClass} ref={(element) => setManageSectionRef('actions', element)}>
                   <div className="mb-5">
-                    <p className={sectionEyebrowClass}>Operations</p>
-                    <h3 className={`${sectionTitleClass} mt-2`}>Circle Management</h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-500">
-                      Core admin actions for starting the circle, verification, payouts, and lifecycle control.
-                    </p>
+                    <p className={sectionEyebrowClass}>{tr('manage.start.eyebrow')}</p>
+                    <h3 className={`${sectionTitleClass} mt-2`}>{tr('manage.start.title')}</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">{tr('manage.start.intro')}</p>
                   </div>
                   {!circle.isActive && recoveryStopped === true ? (
                     <p
@@ -7248,6 +7342,7 @@ export default function ManageCircle() {
                     </>
                   )}
                 </div>
+                ) : null}
 
                 {/* Circle Token Routing Configuration */}
                 <div className={sectionCardClass} ref={(element) => setManageSectionRef('tools', element)}>
