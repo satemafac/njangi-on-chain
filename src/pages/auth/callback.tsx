@@ -1,15 +1,93 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/contexts/AuthContext';
 import { CallbackStatusShell } from '@/components/ui/CallbackStatusShell';
+import { LoginButton } from '@/components/LoginButton';
+import { useTranslation } from '@/hooks/useTranslation';
 import { claimCallbackToken } from '@/lib/auth-callback-guard';
 import {
   clearAuthCallbackFragment,
   readAuthCallbackFragment,
 } from '@/lib/auth-callback-fragment';
+import {
+  callbackFailureMessage,
+  SIGNIN_FAILED_PAGE_MESSAGE,
+  tabOwnsStoredAccount,
+} from '@/lib/auth-callback-outcome';
 import { isAppPath, takePostLoginDestination } from '@/lib/post-login-redirect';
 import { trackFunnel } from '@/lib/funnel-events';
+import { IDLE_SIGN_IN_STATE, startSignIn, type SignInStartState } from '@/lib/sign-in-start';
+import { loadSignerSession } from '@/lib/zklogin-client-signer';
+import { loadPendingLogin } from '@/lib/zklogin-ephemeral-key';
+import type { OAuthProvider } from '@/services/zkLoginService';
+
+const PROVIDERS: OAuthProvider[] = ['Google', 'Facebook', 'Apple'];
+
+function asProvider(value: unknown): OAuthProvider | null {
+  return PROVIDERS.includes(value as OAuthProvider) ? (value as OAuthProvider) : null;
+}
+
+/**
+ * True only when this tab holds its own signer for the account localStorage
+ * says is signed in. localStorage is shared by every tab, so a signed-in
+ * localStorage alone may be another tab's account, or another person's.
+ */
+function thisTabOwnsStoredAccount(): boolean {
+  return typeof window !== 'undefined' && tabOwnsStoredAccount(window.localStorage, loadSignerSession());
+}
+
+/**
+ * "Sign in again", from this tab: a fresh sign-in with the provider this tab
+ * started with, through the same start the sign-in buttons use. When this tab
+ * has no record of one, the usual provider buttons.
+ */
+function SignInAgain({ provider }: { provider: OAuthProvider | null }) {
+  const { login } = useAuth();
+  const { t } = useTranslation();
+  const [state, setState] = useState<SignInStartState>(IDLE_SIGN_IN_STATE);
+  // A second click before the first re-render must not start a second login.
+  const inFlight = useRef(false);
+
+  const onSignInAgain = () => {
+    if (!provider || inFlight.current) return;
+    inFlight.current = true;
+    void startSignIn(provider, login, (next) => {
+      if (next.pending === null) inFlight.current = false;
+      setState(next);
+    });
+  };
+
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {provider ? (
+        <>
+          <button
+            type="button"
+            onClick={onSignInAgain}
+            disabled={state.pending !== null}
+            aria-busy={state.pending !== null || undefined}
+            data-testid="callback-sign-in-again"
+            className="inline-flex items-center rounded-full bg-[#171923] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#2d3140] disabled:opacity-60"
+          >
+            {state.pending ? 'Opening sign-in…' : 'Sign in again'}
+          </button>
+          {state.failure ? (
+            <p role="alert" className="text-sm text-[#a1493c]">
+              {t(state.failure)}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <LoginButton />
+      )}
+      <Link href="/" className="text-sm font-medium text-[#455468] underline underline-offset-4">
+        Go to the home page
+      </Link>
+    </div>
+  );
+}
 
 export default function AuthCallback() {
   const router = useRouter();
@@ -17,6 +95,8 @@ export default function AuthCallback() {
   const [status, setStatus] = useState('Processing authentication...');
   const [progress, setProgress] = useState(0);
   const [isError, setIsError] = useState(false);
+  const [failureMessage, setFailureMessage] = useState(SIGNIN_FAILED_PAGE_MESSAGE);
+  const [retryProvider, setRetryProvider] = useState<OAuthProvider | null>(null);
   const hasProcessedCallbackRef = useRef(false);
   const redirectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   
@@ -52,22 +132,30 @@ export default function AuthCallback() {
 
     hasProcessedCallbackRef.current = true;
 
-    // On failure, decide the destination when the timer fires, not now: a
-    // parallel run (duplicate page load, or a dev StrictMode re-run) may
-    // have established the session while the error was on screen, and an
-    // authenticated user belongs on the dashboard, not the landing page.
+    // On failure, decide when the timer fires, not now: a parallel run in
+    // THIS tab (duplicate page load, or a dev StrictMode re-run) may have
+    // signed in while the error was on screen, and then this tab belongs on
+    // the dashboard. Only this tab's own signer shows that. Otherwise the
+    // error and "Sign in again" stay on screen: the account localStorage
+    // holds may be another tab's, and its dashboard is not this tab's.
     const redirectAfterFailure = () => {
       redirectTimeoutRef.current = setTimeout(() => {
         clearAuthCallbackFragment();
-        if (
-          window.localStorage.getItem('isAuthenticated') === 'true' &&
-          window.localStorage.getItem('account')
-        ) {
+        if (thisTabOwnsStoredAccount()) {
           router.replace('/dashboard');
-        } else {
-          router.replace('/');
         }
       }, 2000);
+    };
+
+    // The provider this tab started with, read before the callback runs (a
+    // successful run clears the pending login). "Sign in again" reuses it.
+    const pendingProvider = asProvider(loadPendingLogin()?.provider);
+
+    const showFailure = (message: string) => {
+      setIsError(true);
+      setStatus('Sign-in didn’t finish');
+      setFailureMessage(message);
+      setRetryProvider(pendingProvider);
     };
 
     const processCallback = async () => {
@@ -131,8 +219,7 @@ export default function AuthCallback() {
         }
         
         if (!idToken) {
-          setIsError(true);
-          setStatus('Authentication failed');
+          showFailure(SIGNIN_FAILED_PAGE_MESSAGE);
           setError('No ID token found in callback URL. Check the OAuth redirect configuration and try again.');
           redirectAfterFailure();
           return;
@@ -185,16 +272,15 @@ export default function AuthCallback() {
         const errorMessage = err instanceof Error ? err.message : 'Authentication failed';
         console.warn('Auth callback error:', errorMessage);
 
-        // Don't cry wolf: if a session actually got established (e.g. the
+        // Don't cry wolf: if THIS tab actually got signed in (e.g. the
         // callback was loaded twice and the FIRST run already signed in and
-        // consumed the one-time setup data, making THIS run throw), the user
-        // is authenticated — treat it as success instead of flashing a scary
-        // error and bouncing them to the landing page.
-        if (
-          typeof window !== 'undefined' &&
-          window.localStorage.getItem('isAuthenticated') === 'true' &&
-          window.localStorage.getItem('account')
-        ) {
+        // consumed the one-time setup data, making THIS run throw), treat it
+        // as success instead of flashing a scary error. Only this tab's own
+        // signer for the stored account proves that. A signed-in localStorage
+        // alone does not: every tab shares it, so it may hold another tab's
+        // account, and a failed sign-in must never take that one over
+        // (src/lib/auth-callback-outcome.ts).
+        if (thisTabOwnsStoredAccount()) {
           console.log('Auth callback: session already established; treating as success');
           setProgress(100);
           setIsError(false);
@@ -213,11 +299,10 @@ export default function AuthCallback() {
           return;
         }
 
-        setIsError(true);
-        setStatus('Authentication failed');
+        showFailure(callbackFailureMessage(err));
         setError(errorMessage);
 
-        // Short delay before redirecting on error
+        // Only moves on if a parallel run in this tab signs it in meanwhile.
         redirectAfterFailure();
       }
     };
@@ -230,10 +315,10 @@ export default function AuthCallback() {
     ? 'Sign-in failed - Njangi On-Chain'
     : 'Completing sign in - Njangi On-Chain';
   const lead = isError
-    ? 'We could not complete the secure sign-in handoff. The app is keeping the session clean and will send you back to the starting point shortly.'
+    ? 'We could not complete the secure sign-in handoff, so this tab is not signed in.'
     : 'We’re validating the provider response, generating your zero-knowledge proof, and restoring the correct destination before returning you to the app.';
   const helperText = isError
-    ? 'Redirecting you back to the sign-in entry point.'
+    ? failureMessage
     : tone === 'success'
       ? 'Your wallet session is ready. Redirecting you now.'
       : 'Keep this tab open while the secure handoff completes.';
@@ -251,6 +336,7 @@ export default function AuthCallback() {
         lead={lead}
         helper={helperText}
         chips={chips}
+        action={isError ? <SignInAgain provider={retryProvider} /> : undefined}
       />
     </>
   );

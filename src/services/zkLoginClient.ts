@@ -213,6 +213,10 @@ interface ZkLoginErrorMetadata {
 }
 
 // Custom error class for zkLogin errors that includes requireRelogin property
+/** A callback in a tab (or browser) that holds no pending sign-in of its own. */
+const SIGN_IN_OTHER_CONTEXT_MESSAGE =
+  'Your sign-in could not be completed in this browser tab. Please start again from the same tab you began in.';
+
 export class ZkLoginError extends Error {
   requireRelogin: boolean;
   code?: string;
@@ -481,10 +485,7 @@ export class ZkLoginClient {
     const pending = loadPendingLogin();
 
     if (!pending?.ephemeralPrivateKey) {
-      throw new ZkLoginError(
-        'Your sign-in could not be completed in this browser tab. Please start again from the same tab you began in.',
-        true,
-      );
+      throw new ZkLoginError(SIGN_IN_OTHER_CONTEXT_MESSAGE, true);
     }
 
     clearPendingLogin();
@@ -492,6 +493,17 @@ export class ZkLoginClient {
   }
 
   public async handleCallback(jwt: string): Promise<AccountData> {
+    // Which sign-in is this? The server's session cookie is shared by every
+    // tab and each new sign-in overwrites it, so the callback carries this
+    // tab's own public key and the server refuses a session another tab
+    // started (409 SIGNIN_OTHER_TAB). A tab with no pending sign-in cannot
+    // finish one, so it stops here, before asking the server.
+    const { loadPendingLogin } = await import('@/lib/zklogin-ephemeral-key');
+    const pending = loadPendingLogin();
+    if (!pending?.ephemeralPublicKey) {
+      throw new ZkLoginError(SIGN_IN_OTHER_CONTEXT_MESSAGE, true);
+    }
+
     // Set up a retry mechanism with backoff
     let retries = 0;
     const maxRetries = 3;
@@ -506,7 +518,12 @@ export class ZkLoginClient {
         const response = await fetch('/api/zkLogin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'handleCallback', jwt, network })
+          body: JSON.stringify({
+            action: 'handleCallback',
+            jwt,
+            network,
+            ephemeralPublicKey: pending.ephemeralPublicKey,
+          })
         });
         
         // Handle processing status (202)
@@ -534,10 +551,14 @@ export class ZkLoginClient {
           continue; // Try again
         }
         
-        // Handle other errors
+        // Handle other errors. Keep the server's code: the callback page picks
+        // its words from it (SIGNIN_OTHER_TAB above all).
         if (!response.ok) {
           const errorData = await response.json();
-          throw new Error(errorData.error || 'Failed to process authentication');
+          throw new ZkLoginError(errorData.error || 'Failed to process authentication', false, {
+            code: typeof errorData.code === 'string' ? errorData.code : `HTTP_${response.status}`,
+            stage: 'handleCallback',
+          });
         }
         
         // Success. The server's response carries proofs, address and salt but
