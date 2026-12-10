@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { ProviderIcon } from '@/components/LoginButton';
 import { useTranslation } from '@/hooks/useTranslation';
-import { loadSignerSession } from '@/lib/zklogin-client-signer';
+// The light session module: the badge is on every page, and the signing
+// module would bring the zkLogin math (about 440 kB compressed) with it.
+import { loadSignerSession } from '@/lib/zklogin-signer-session';
 import {
   otherSignInHintKey,
   shouldShowOtherSignInHint,

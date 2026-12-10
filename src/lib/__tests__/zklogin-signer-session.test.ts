@@ -39,6 +39,13 @@ describe('signer session helpers', () => {
     );
   });
 
+  it('reach the sign-in badge without the signer', () => {
+    // The navigation bar shows the badge on every page.
+    const badge = read('src/components/SignInProvider.tsx');
+    expect(badge).toContain("import { loadSignerSession } from '@/lib/zklogin-signer-session';");
+    expect(badge).not.toMatch(/^import \{[^}]*\} from '@\/lib\/zklogin-client-signer';/m);
+  });
+
   it('are re-exported by the signer, for its callers', () => {
     const signer = read('src/lib/zklogin-client-signer.ts');
     expect(signer).toMatch(
