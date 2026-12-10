@@ -28,12 +28,12 @@ describe('circleScheduleSummary', () => {
   it('monthly, rounds a week or more apart, before Start', () => {
     const summary = circleScheduleSummary({ cycleLength: 1, cycleDay: 1, members: 3, started: 'never-started' });
     expect(summary.sentence).toBe(
-      'With 3 members, a round is due about every 10 days, so everyone is paid once in about a month. ' +
+      'With 3 members, a round is due about every 10 days, so everyone gets one turn in about a month. ' +
         'The first round is due on or after the 1st. ' +
         'The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
     expect(summary.roundsDue).toBe('About every 10 days');
-    expect(summary.fullTurn).toBe('Everyone is paid once in about a month');
+    expect(summary.fullTurn).toBe('Everyone gets one turn in about a month');
   });
 
   it('monthly with 4 members rounds to the half day', () => {
@@ -46,16 +46,16 @@ describe('circleScheduleSummary', () => {
     const summary = circleScheduleSummary({ cycleLength: 1, cycleDay: 22, members: 8, started: 'started' });
     expect(summary.sentence).toBe(
       'Each round gives members at least a week to pay, so with 8 members a round is due about every week ' +
-        'and everyone is paid once in about 8 weeks. ' +
+        'and everyone gets one turn in about 8 weeks. ' +
         'The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
     expect(summary.roundsDue).toBe('About every week');
-    expect(summary.fullTurn).toBe('Everyone is paid once in about 8 weeks');
+    expect(summary.fullTurn).toBe('Everyone gets one turn in about 8 weeks');
   });
 
   it('quarterly, before Start, names the month window for the first date', () => {
     const summary = circleScheduleSummary({ cycleLength: 2, cycleDay: 1, members: 3, started: 'never-started' });
-    expect(summary.sentence).toContain('a round is due about every 30 days, so everyone is paid once in about 3 months.');
+    expect(summary.sentence).toContain('a round is due about every 30 days, so everyone gets one turn in about 3 months.');
     expect(summary.sentence).toContain(
       'The first round is due on or after the 1st of a month 1 to 3 months after the circle starts.',
     );
@@ -76,7 +76,7 @@ describe('circleScheduleSummary', () => {
     for (const cycleLength of [0, 3]) {
       const summary = circleScheduleSummary({ cycleLength, cycleDay: 2, members: 5, started: 'never-started' });
       expect(summary.sentence).toBe(
-        'With 5 members, a round is due about every week, so everyone is paid once in about 5 weeks. ' +
+        'With 5 members, a round is due about every week, so everyone gets one turn in about 5 weeks. ' +
           COLLECT_SENTENCE,
       );
       expect(summary.roundsDue).toBe('About every week');

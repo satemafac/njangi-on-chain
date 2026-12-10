@@ -49,7 +49,7 @@ export interface CircleScheduleInput {
 export interface CircleSchedule {
   /** For the "Rounds due" tile and the chip: "About every 10 days", "About every week". */
   roundsDue: string;
-  /** "Everyone is paid once in about a month"; null when the member count is unknown. */
+  /** "Everyone gets one turn in about a month"; null when the member count is unknown. */
   fullTurn: string | null;
   /** The header's sentences: when rounds are due, the first date before Start, who collects. */
   sentence: string;
@@ -71,10 +71,10 @@ export function circleScheduleSummary(input: CircleScheduleInput): CircleSchedul
 
   if (!monthlyOrQuarterly) {
     // Weekly, and the retired "every 2 weeks": a round about every week.
-    const fullTurn = members !== null ? `Everyone is paid once in about ${members} weeks` : null;
+    const fullTurn = members !== null ? `Everyone gets one turn in about ${members} weeks` : null;
     const sentence =
       (members !== null
-        ? `With ${members} members, a round is due about every week, so everyone is paid once in about ${members} weeks.`
+        ? `With ${members} members, a round is due about every week, so everyone gets one turn in about ${members} weeks.`
         : 'A round is due about every week.') +
       ` ${COLLECT_SENTENCE}`;
     return { roundsDue: 'About every week', fullTurn, sentence };
@@ -106,18 +106,18 @@ export function circleScheduleSummary(input: CircleScheduleInput): CircleSchedul
   if (weekPaced) {
     return {
       roundsDue: 'About every week',
-      fullTurn: `Everyone is paid once in about ${members} weeks`,
+      fullTurn: `Everyone gets one turn in about ${members} weeks`,
       sentence:
         `Each round gives members at least a week to pay, so with ${members} members a round is due about every week ` +
-        `and everyone is paid once in about ${members} weeks.${firstDate} ${COLLECT_SENTENCE}`,
+        `and everyone gets one turn in about ${members} weeks.${firstDate} ${COLLECT_SENTENCE}`,
     };
   }
 
   return {
     roundsDue: `About every ${daysText(due)} days`,
-    fullTurn: `Everyone is paid once in ${lap}`,
+    fullTurn: `Everyone gets one turn in ${lap}`,
     sentence:
-      `With ${members} members, a round is due about every ${daysText(due)} days, so everyone is paid once in ${lap}.` +
+      `With ${members} members, a round is due about every ${daysText(due)} days, so everyone gets one turn in ${lap}.` +
       `${firstDate} ${COLLECT_SENTENCE}`,
   };
 }

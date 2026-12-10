@@ -101,9 +101,9 @@ describe('the words', () => {
     return tIn('en', hint.key, hint.vars);
   };
 
-  it('monthly, rounds a week or more apart: everyone is paid once in about a month', () => {
+  it('monthly, rounds a week or more apart: everyone gets one turn in about a month', () => {
     expect(en('monthly', 3, 1)).toBe(
-      'With 3 members, a round is due about every 10 days, so everyone is paid once in about a month. The first round is due on or after the 1st. The member whose turn it is can collect the pot as soon as everyone has paid.',
+      'With 3 members, a round is due about every 10 days, so everyone gets one turn in about a month. The first round is due on or after the 1st. The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
     expect(en('monthly', 4, 15)).toContain('a round is due about every 7.5 days');
     expect(en('monthly', 4, 15)).toContain('The first round is due on or after the 15th.');
@@ -111,15 +111,15 @@ describe('the words', () => {
 
   it('monthly, closer than a week: the week sets the pace', () => {
     expect(en('monthly', 8, 22)).toBe(
-      'Each round gives members at least a week to pay, so with 8 members a round is due about every week and everyone is paid once in about 8 weeks. The first round is due on or after the 22nd. The member whose turn it is can collect the pot as soon as everyone has paid.',
+      'Each round gives members at least a week to pay, so with 8 members a round is due about every week and everyone gets one turn in about 8 weeks. The first round is due on or after the 22nd. The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
   });
 
   it('quarterly: the same two shapes, in about 3 months', () => {
     expect(en('quarterly', 3, 1)).toBe(
-      'With 3 members, a round is due about every 30 days, so everyone is paid once in about 3 months. The first round is due on or after the 1st of a month 1 to 3 months after the circle starts. The member whose turn it is can collect the pot as soon as everyone has paid.',
+      'With 3 members, a round is due about every 30 days, so everyone gets one turn in about 3 months. The first round is due on or after the 1st of a month 1 to 3 months after the circle starts. The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
-    expect(en('quarterly', 13, 1)).toContain('a round is due about every week and everyone is paid once in about 13 weeks.');
+    expect(en('quarterly', 13, 1)).toContain('a round is due about every week and everyone gets one turn in about 13 weeks.');
   });
 
   it('says due dates and that the recipient collects, never a payout every few days or one payout per month', () => {
@@ -141,7 +141,7 @@ describe('the words', () => {
   it('French uses its own number and day forms', () => {
     const hint = payoutCadenceHint('monthly', 4, 1, 'fr')!;
     expect(tIn('fr', hint.key, hint.vars)).toBe(
-      'Avec 4 membres, un tour arrive à échéance environ tous les 7,5 jours : chacun est donc payé une fois en un mois environ. Le premier tour arrive à échéance au plus tôt le 1er. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+      'Avec 4 membres, un tour arrive à échéance environ tous les 7,5 jours : chacun a donc son tour en un mois environ. Le premier tour arrive à échéance au plus tôt le 1er. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
     );
   });
 
@@ -160,7 +160,7 @@ describe('the words', () => {
   it('the Day of Month tooltip: the first round is due on this day, or a week after it opens', () => {
     const hint = dayOfMonthHint('monthly', 3, 'en')!;
     expect(tIn('en', hint.key, hint.vars)).toBe(
-      'The first round is due on this day after the circle starts, or a week after it opens if that’s later. The next rounds are due about every 10 days until everyone has been paid once.',
+      'The first round is due on this day after the circle starts, or a week after it opens if that’s later. The next rounds are due about every 10 days until everyone has had a turn.',
     );
     expect(dayOfMonthHint('monthly', 8, 'en')!.vars.days).toBe('7');
     expect(dayOfMonthHint('weekly', 3, 'en')).toBeNull();
