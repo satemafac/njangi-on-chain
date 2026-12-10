@@ -5,10 +5,12 @@
  */
 import {
   circlesToReadForStop,
-  listedStopReading,
   readListedCircleStops,
   readStopsWithOneRetry,
+  stopFieldFor,
+  withStopReadings,
 } from '@/lib/listed-circle-stops';
+import type { ListedCircleStop } from '@/lib/circle-list-status';
 
 const A = '0x' + 'a'.repeat(64);
 const B = '0x' + 'b'.repeat(64);
@@ -28,12 +30,34 @@ describe('circlesToReadForStop', () => {
   });
 });
 
-describe('listedStopReading', () => {
-  it('maps a read to what the list shows; not read yet is loading', () => {
-    expect(listedStopReading(undefined)).toBe('loading');
-    expect(listedStopReading(null)).toBe('unknown');
-    expect(listedStopReading(true)).toBe('stopped');
-    expect(listedStopReading(false)).toBe('not-stopped');
+describe('stopFieldFor', () => {
+  it('maps a read to what the record carries; not read yet is pending', () => {
+    expect(stopFieldFor(undefined)).toBe('pending');
+    expect(stopFieldFor(null)).toBeNull();
+    expect(stopFieldFor(true)).toBe(true);
+    expect(stopFieldFor(false)).toBe(false);
+  });
+});
+
+describe('withStopReadings', () => {
+  const list: Array<{ id: string; isActive: boolean; currentCycle: number; stopped?: ListedCircleStop }> = [
+    { id: A, isActive: false, currentCycle: 0 },
+    { id: B, isActive: true, currentCycle: 2 },
+  ];
+
+  it('lays each reading on its record and leaves other circles as they are', () => {
+    const next = withStopReadings(list, { [A]: 'pending' });
+    expect(next).not.toBe(list);
+    expect(next[0]).toEqual({ id: A, isActive: false, currentCycle: 0, stopped: 'pending' });
+    expect(next[1]).toBe(list[1]);
+    const read = withStopReadings(next, { [A]: true });
+    expect(read[0].stopped).toBe(true);
+  });
+
+  it('returns the same array once every record carries its value, so a state update stops there', () => {
+    const once = withStopReadings(list, { [A]: null });
+    expect(withStopReadings(once, { [A]: null })).toBe(once);
+    expect(withStopReadings(list, {})).toBe(list);
   });
 });
 

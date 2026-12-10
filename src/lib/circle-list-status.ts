@@ -40,17 +40,27 @@ export type LiveLifecycleState = 'loading' | 'read' | 'unknown';
 export type ListedCircleStatusTone = 'active' | 'inactive' | 'unknown';
 
 export interface ListedCircleStatus {
-  label: 'Active' | 'Paused between laps' | 'Not started yet' | 'Stopped' | 'Ended' | 'Inactive' | 'Status unknown';
+  label:
+    | 'Active'
+    | 'Paused between laps'
+    | 'Not started yet'
+    | 'Stopped'
+    | 'Checking…'
+    | 'Ended'
+    | 'Inactive'
+    | 'Status unknown';
   tone: ListedCircleStatusTone;
 }
 
 /**
- * Where the stop-state read of a circle that has not started stands
- * (listed-circle-stops.ts): not back yet, stopped, not stopped, or failed.
+ * The stop state of a listed circle that has not started, as the dashboard
+ * read it (listed-circle-stops.ts) and laid on the record: true stopped,
+ * false not stopped, null the read failed, 'pending' the read is not back.
  * A circle can be stopped before Start (the organizer's stop, the away
- * period), and then it is not "Not started yet".
+ * period), and then it is not "Not started yet". Absent: the caller does not
+ * read stops.
  */
-export type ListedStopReading = 'loading' | 'stopped' | 'not-stopped' | 'unknown';
+export type ListedCircleStop = boolean | null | 'pending';
 
 /**
  * The status every list spot shows for a circle: its record, unless the
@@ -66,16 +76,20 @@ export type ListedStopReading = 'loading' | 'stopped' | 'not-stopped' | 'unknown
  * "Ended" covers a stop and a close alike (the circle page and Manage say
  * which); a record without current_cycle still reads "Inactive".
  *
- * A circle that has not started is read for its stop state when the caller
- * passes `stop`: "Stopped" when it was stopped before Start, "Not started
- * yet" only when it reads not stopped, and "Status unknown" while that read
- * is out or when it failed, never "Not started yet" on a guess. A caller that
- * passes no `stop` gets "Not started yet", as before.
+ * A circle that has not started carries its stop state when the caller
+ * reads it (`stopped`): "Stopped" when it was stopped before Start,
+ * "Checking…" while that read is out, "Status unknown" when it failed, and
+ * "Not started yet" when it reads not stopped; never "Not started yet" on a
+ * guess. A record without `stopped` reads "Not started yet", as before.
  */
 export function listedCircleStatus(
-  circle: { isActive: boolean; isPausedAfterCycle?: boolean | null; currentCycle?: number | null },
+  circle: {
+    isActive: boolean;
+    isPausedAfterCycle?: boolean | null;
+    currentCycle?: number | null;
+    stopped?: ListedCircleStop;
+  },
   live?: LiveLifecycleState,
-  stop?: ListedStopReading,
 ): ListedCircleStatus {
   if (live === 'unknown') return { label: 'Status unknown', tone: 'unknown' };
   if (circle.isActive) {
@@ -84,8 +98,9 @@ export function listedCircleStatus(
       : { label: 'Active', tone: 'active' };
   }
   if (circle.currentCycle === 0) {
-    if (stop === 'stopped') return { label: 'Stopped', tone: 'inactive' };
-    if (stop === 'loading' || stop === 'unknown') return { label: 'Status unknown', tone: 'unknown' };
+    if (circle.stopped === true) return { label: 'Stopped', tone: 'inactive' };
+    if (circle.stopped === 'pending') return { label: 'Checking…', tone: 'unknown' };
+    if (circle.stopped === null) return { label: 'Status unknown', tone: 'unknown' };
     return { label: 'Not started yet', tone: 'inactive' };
   }
   if (typeof circle.currentCycle === 'number' && circle.currentCycle > 0) return { label: 'Ended', tone: 'inactive' };

@@ -44,18 +44,29 @@ describe('1. a circle stopped before Start', () => {
     expect(circleLifecycleLabel({ ...notStarted })).toBe('Couldn’t check');
   });
 
-  it('the dashboard list: stopped, failed and pending reads', () => {
+  it('the dashboard list: stopped, failed and pending reads, carried on the record', () => {
     const listed = { isActive: false, currentCycle: 0 };
-    expect(listedCircleStatus(listed, 'read', 'stopped')).toEqual({ label: 'Stopped', tone: 'inactive' });
-    expect(listedCircleStatus(listed, 'read', 'unknown')).toEqual({ label: 'Status unknown', tone: 'unknown' });
-    expect(listedCircleStatus(listed, 'read', 'loading')).toEqual({ label: 'Status unknown', tone: 'unknown' });
-    expect(listedCircleStatus(listed, 'read', 'not-stopped')).toEqual({ label: 'Not started yet', tone: 'inactive' });
-    // A caller that passes no stop reading behaves as before.
+    expect(listedCircleStatus({ ...listed, stopped: true }, 'read')).toEqual({ label: 'Stopped', tone: 'inactive' });
+    expect(listedCircleStatus({ ...listed, stopped: null }, 'read')).toEqual({ label: 'Status unknown', tone: 'unknown' });
+    expect(listedCircleStatus({ ...listed, stopped: 'pending' }, 'read')).toEqual({ label: 'Checking…', tone: 'unknown' });
+    expect(listedCircleStatus({ ...listed, stopped: false }, 'read')).toEqual({ label: 'Not started yet', tone: 'inactive' });
+    // A record without a stop reading behaves as before.
     expect(listedCircleStatus(listed, 'read')).toEqual({ label: 'Not started yet', tone: 'inactive' });
-    // A failed lifecycle read still wins, and a stop reading never touches a running circle.
-    expect(listedCircleStatus(listed, 'unknown', 'not-stopped').label).toBe('Status unknown');
-    expect(listedCircleStatus({ isActive: true, currentCycle: 2 }, 'read', 'stopped').label).toBe('Active');
-    expect(listedCircleStatus({ isActive: false, currentCycle: 3 }, 'read', 'stopped').label).toBe('Ended');
+    // A failed lifecycle read still wins, and a stop reading never touches a running or ended circle.
+    expect(listedCircleStatus({ ...listed, stopped: false }, 'unknown').label).toBe('Status unknown');
+    expect(listedCircleStatus({ isActive: true, currentCycle: 2, stopped: true }, 'read').label).toBe('Active');
+    expect(listedCircleStatus({ isActive: false, currentCycle: 3, stopped: true }, 'read').label).toBe('Ended');
+  });
+
+  it('the dashboard reads the stop state onto the records every list spot already shows', () => {
+    const dashboard = read('pages/dashboard.tsx');
+    expect(dashboard).toContain("import { useListedCircleStops } from '@/hooks/useListedCircleStops';");
+    const lifecycle = dashboard.indexOf('const liveLifecycle = useLiveCircleLifecycle(circles, setCircles, network);');
+    expect(lifecycle).toBeGreaterThan(-1);
+    expect(dashboard.indexOf('useListedCircleStops(circles, setCircles, network);')).toBeGreaterThan(lifecycle);
+    expect(dashboard).toMatch(/stopped\?: ListedCircleStop;/);
+    // The phone sheet shows the list's own record, so it carries the reading too.
+    expect(dashboard).toContain('circles.find((circle) => circle.id === selectedMobileCircleSnapshot.id)');
   });
 });
 

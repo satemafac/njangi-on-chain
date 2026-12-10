@@ -1,24 +1,46 @@
 // useListedCircleStops — the stop state of the dashboard's listed circles
 // that have not started (listed-circle-stops.ts), read after the list is on
-// screen, in an effect.
+// screen and laid on the records themselves (`stopped`).
 //
 // Only circles listed as not active with current_cycle 0 are read, each once
 // per visit and network; a failed read is read once more after a short wait.
-// It returns, for each of those circles, where its read stands
-// ('loading', 'stopped', 'not-stopped' or 'unknown'), for listedCircleStatus.
-// Other circles are not in the result: their status does not depend on it.
+// Until its read is back a circle carries 'pending' ("Checking…" in the
+// list), then true, false, or null for a failed read ("Status unknown").
+//
+// The value goes on the record, not beside it, so every list spot reads it
+// through the record it already shows (listedCircleStatus). It is laid
+// before paint, so a circle never shows "Not started yet" while its read is
+// out, and again whenever a load replaces the records: withStopReadings
+// returns the same array once every record carries its value, so nothing
+// loops. It is never written to the saved list: that write copies only the
+// lifecycle fields (withFreshLifecycles). The id-keyed reads (join requests,
+// deposits, rounds, lifecycle) key on ids and lifecycle values, so a new
+// `stopped` on a record starts none of them.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
-import type { ListedStopReading } from '@/lib/circle-list-status';
+import type { ListedCircleStop } from '@/lib/circle-list-status';
 import { readCircleRecoveryStopped } from '@/lib/circle-recovery-state';
 import { getReadingSuiClient } from '@/lib/reading-sui-client';
-import { circlesToReadForStop, listedStopReading, readStopsWithOneRetry, type StopRead } from '@/lib/listed-circle-stops';
+import {
+  circlesToReadForStop,
+  readStopsWithOneRetry,
+  stopFieldFor,
+  withStopReadings,
+  type StopRead,
+} from '@/lib/listed-circle-stops';
 
-export function useListedCircleStops(
-  circles: readonly { id: string; isActive: boolean; currentCycle?: number | null }[],
+// Before paint in the browser; the server never paints, and warns about
+// useLayoutEffect.
+const useBeforePaintEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+type ListedRecord = { id: string; isActive: boolean; currentCycle?: number | null; stopped?: ListedCircleStop };
+
+export function useListedCircleStops<T extends ListedRecord>(
+  circles: readonly T[],
+  setCircles: Dispatch<SetStateAction<T[]>>,
   network: NetworkType,
-): Record<string, ListedStopReading> {
+): void {
   const idsKey = circlesToReadForStop(circles).sort().join(',');
   const [reads, setReads] = useState<{ network: NetworkType; byId: Record<string, StopRead> }>({
     network,
@@ -46,12 +68,16 @@ export function useListedCircleStops(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey, network]);
 
-  return useMemo(() => {
+  const fields = useMemo(() => {
     const byId = reads.network === network ? reads.byId : {};
-    const out: Record<string, ListedStopReading> = {};
+    const out: Record<string, ListedCircleStop> = {};
     for (const id of idsKey ? idsKey.split(',') : []) {
-      out[id] = listedStopReading(Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : undefined);
+      out[id] = stopFieldFor(Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : undefined);
     }
     return out;
   }, [idsKey, network, reads]);
+
+  useBeforePaintEffect(() => {
+    setCircles((current) => withStopReadings(current, fields));
+  }, [circles, fields, setCircles]);
 }
