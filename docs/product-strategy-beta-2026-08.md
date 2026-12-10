@@ -205,7 +205,7 @@ outside the sharp end — **a "discover public pots" feature would walk straight
 
 ### F7 · Bid for your turn
 
-**Status:** Auction entry points exist in `njangi_circles.move`; **no interface.**
+**Status:** Retired in v11: the auction entry points in `njangi_circles.move` abort, and the create form's old "Auction-based" option, which did nothing, is removed.
 
 Bidding ROSCAs are traditional across much of Asia and appear in African and Caribbean
 traditions. A member needing money early offers to take a smaller share now; the difference goes

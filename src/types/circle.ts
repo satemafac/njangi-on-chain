@@ -1,5 +1,4 @@
 export type CycleType = 'rotational' | 'smart-goal';
-export type RotationStyle = 'fixed' | 'auction-based';
 export type CycleLength = 'weekly' | 'monthly' | 'quarterly';
 export type WeekDay = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
@@ -12,7 +11,6 @@ export interface CircleFormData {
   cycleLength: CycleLength;
   cycleDay: number | WeekDay;
   cycleType: CycleType;
-  rotationStyle?: RotationStyle;
   numberOfMembers: number;
   securityDeposit: number; // SUI amount
   securityDepositUSD: number; // Deprecated - use securityDepositLocal

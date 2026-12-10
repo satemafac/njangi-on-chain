@@ -130,7 +130,7 @@ before go-live instead.** Consequences of that sequencing, so nobody trips on th
 | Item | Why not |
 |---|---|
 | Asset conversion (any variant) | Blocked on counsel. Designing it first is exactly the failure mode the tripwire exists to prevent. |
-| Bid-for-your-turn auctions | Contract functions exist with no UI, but the framing risk (lending characterization) needs counsel review, and it must not ship in the same release as the flagship. |
+| Bid-for-your-turn auctions | Retired in v11 (the contract's auction entry points abort), and the create form's old "Auction-based" option is removed; the framing risk (lending characterization) needs counsel review, and it must not ship in the same release as the flagship. |
 | Live Stripe billing | Stays off while the cohort is invited and small. Not a publish blocker. |
 | Integrated off-ramp | Real gap, but it is a partner-selection problem before it is an engineering one. First post-beta priority. |
 | Member-controlled account recovery | Larger design; the drift guard addresses the urgent half of the problem. |
