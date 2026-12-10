@@ -29,6 +29,11 @@
 // sponsorship is unchanged. One that needs the address balance is not offered
 // to the sponsor yet (sponsored-tx-client.ts): its kind carries a
 // FundsWithdrawal input that the sponsor's checks cannot read today.
+//
+// If the funds move between the builder's read and the 2.x build, 2.x refuses
+// with its own wording, which names the coin type and the member's address;
+// toasts show insufficientBalanceUserMessage's plain line instead
+// (user-error-messages.ts).
 
 import { coinWithBalance, type Transaction } from '@mysten/sui/transactions';
 

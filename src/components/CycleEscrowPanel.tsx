@@ -70,7 +70,7 @@ import {
   type OpenRoundLock,
 } from '@/lib/cycle-open-round-lock';
 import { getNetworkConfig, getPackageIdForNetwork } from '@/services/network-config';
-import { moveAbortUserMessage } from '@/lib/user-error-messages';
+import { insufficientBalanceUserMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import {
@@ -793,7 +793,13 @@ export function CycleEscrowPanel({
           void refresh();
         }, 1500);
       } catch (err) {
-        toast.error(moveAbortUserMessage(err) ?? t('toast.genericError', { error: explain(err) }));
+        // A shortfall names the coin type and, from the SDK, the member's
+        // address: it gets the plain line instead (user-error-messages.ts).
+        toast.error(
+          moveAbortUserMessage(err) ??
+            insufficientBalanceUserMessage(err) ??
+            t('toast.genericError', { error: explain(err) }),
+        );
         // The chain refused it, so what this panel showed was likely stale
         // (someone else paid, collected or refunded first): re-read it.
         if (isOnChainFailure(err)) void refresh();

@@ -14,6 +14,7 @@ import type { SuiClient } from '@mysten/sui/client';
 import type { Transaction } from '@mysten/sui/transactions';
 import { addressBalanceBackedCoin } from '@/lib/address-balance';
 import { trySponsoredExecute } from '@/lib/sponsored-tx-client';
+import { signAndExecuteSponsoredFirst } from '@/lib/sponsored-first-signer';
 import { TX_TRANSPORT_KEY, type TxTransport } from '@/lib/tx-transport';
 
 const USER = `0x${'a'.repeat(64)}`;
@@ -50,6 +51,32 @@ describe('trySponsoredExecute with an address-balance payment', () => {
 
     expect(result).toBeNull();
     // A count, not the calls: printing a 1.x Transaction runs its async toJSON.
+    expect((transport.build as jest.Mock).mock.calls.length).toBe(0);
+    expect(fetchSpy.mock.calls.length).toBe(0);
+  });
+});
+
+// The round panel signs through useZkLoginSigner, which loads
+// sponsored-first-signer only when something signs; that signer asks
+// trySponsoredExecute first, so the decline above is what it meets.
+describe('signAndExecuteSponsoredFirst with an address-balance payment', () => {
+  it('lands on the member\'s own gas, with the sponsor never asked', async () => {
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    const { client, transport } = clientWithTransport();
+    const selfPaid = jest.fn(async () => ({ digest: 'self-paid', effects: undefined }));
+
+    const result = await signAndExecuteSponsoredFirst(
+      session,
+      client,
+      { build: payFromAddressBalance, gasBudget: 120_000_000 },
+      { action: 'pay', context: { escrowId: ESCROW } },
+      { trySponsored: trySponsoredExecute, selfPaid: selfPaid as never },
+    );
+
+    expect(result.sponsored).toBe(false);
+    expect(result.digest).toBe('self-paid');
+    expect(selfPaid.mock.calls.length).toBe(1);
     expect((transport.build as jest.Mock).mock.calls.length).toBe(0);
     expect(fetchSpy.mock.calls.length).toBe(0);
   });
