@@ -361,13 +361,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // (circle-quick-start.ts). "Weekly" is the shape where that week sets
     // the pace.
     'create.frequencyHint.monthly':
-      'With {members} members, a round is due about every {days} days, so everyone is paid once in about a month. The first round is due on the {day}. A round pays out as soon as everyone has paid.',
+      'With {members} members, a round is due about every {days} days, so everyone is paid once in about a month. The first round is due on or after the {day}. The member whose turn it is can collect the pot as soon as everyone has paid.',
     'create.frequencyHint.monthlyWeekly':
-      'Each round gives members at least a week to pay, so with {members} members a round is due about every week and everyone is paid once in about {members} weeks. The first round is due on the {day}. A round pays out as soon as everyone has paid.',
+      'Each round gives members at least a week to pay, so with {members} members a round is due about every week and everyone is paid once in about {members} weeks. The first round is due on or after the {day}. The member whose turn it is can collect the pot as soon as everyone has paid.',
     'create.frequencyHint.quarterly':
-      'With {members} members, a round is due about every {days} days, so everyone is paid once in about 3 months. The first round is due on the {day} of a month 1 to 3 months after the circle starts. A round pays out as soon as everyone has paid.',
+      'With {members} members, a round is due about every {days} days, so everyone is paid once in about 3 months. The first round is due on or after the {day} of a month 1 to 3 months after the circle starts. The member whose turn it is can collect the pot as soon as everyone has paid.',
     'create.frequencyHint.quarterlyWeekly':
-      'Each round gives members at least a week to pay, so with {members} members a round is due about every week and everyone is paid once in about {members} weeks. The first round is due on the {day} of a month 1 to 3 months after the circle starts. A round pays out as soon as everyone has paid.',
+      'Each round gives members at least a week to pay, so with {members} members a round is due about every week and everyone is paid once in about {members} weeks. The first round is due on or after the {day} of a month 1 to 3 months after the circle starts. The member whose turn it is can collect the pot as soon as everyone has paid.',
     'create.dayOfMonthHint':
       'The first round is due on this day after the circle starts, or a week after it opens if that’s later. The next rounds are due about every {days} days until everyone has been paid once.',
     'create.frequencyBiweeklyRetired':
@@ -947,13 +947,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.frequency.monthly': 'Chaque mois',
     'create.frequency.quarterly': 'Tous les 3 mois',
     'create.frequencyHint.monthly':
-      'Avec {members} membres, un tour arrive à échéance environ tous les {days} jours : chacun est donc payé une fois en un mois environ. Le premier tour arrive à échéance le {day}. Le versement d’un tour a lieu dès que tout le monde a payé.',
+      'Avec {members} membres, un tour arrive à échéance environ tous les {days} jours : chacun est donc payé une fois en un mois environ. Le premier tour arrive à échéance au plus tôt le {day}. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
     'create.frequencyHint.monthlyWeekly':
-      'Chaque tour laisse aux membres au moins une semaine pour payer : avec {members} membres, un tour arrive donc à échéance environ chaque semaine, et chacun est payé une fois en {members} semaines environ. Le premier tour arrive à échéance le {day}. Le versement d’un tour a lieu dès que tout le monde a payé.',
+      'Chaque tour laisse aux membres au moins une semaine pour payer : avec {members} membres, un tour arrive donc à échéance environ chaque semaine, et chacun est payé une fois en {members} semaines environ. Le premier tour arrive à échéance au plus tôt le {day}. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
     'create.frequencyHint.quarterly':
-      'Avec {members} membres, un tour arrive à échéance environ tous les {days} jours : chacun est donc payé une fois en 3 mois environ. Le premier tour arrive à échéance le {day} d’un mois situé 1 à 3 mois après le démarrage du cercle. Le versement d’un tour a lieu dès que tout le monde a payé.',
+      'Avec {members} membres, un tour arrive à échéance environ tous les {days} jours : chacun est donc payé une fois en 3 mois environ. Le premier tour arrive à échéance au plus tôt le {day} d’un mois situé 1 à 3 mois après le démarrage du cercle. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
     'create.frequencyHint.quarterlyWeekly':
-      'Chaque tour laisse aux membres au moins une semaine pour payer : avec {members} membres, un tour arrive donc à échéance environ chaque semaine, et chacun est payé une fois en {members} semaines environ. Le premier tour arrive à échéance le {day} d’un mois situé 1 à 3 mois après le démarrage du cercle. Le versement d’un tour a lieu dès que tout le monde a payé.',
+      'Chaque tour laisse aux membres au moins une semaine pour payer : avec {members} membres, un tour arrive donc à échéance environ chaque semaine, et chacun est payé une fois en {members} semaines environ. Le premier tour arrive à échéance au plus tôt le {day} d’un mois situé 1 à 3 mois après le démarrage du cercle. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
     'create.dayOfMonthHint':
       'Le premier tour arrive à échéance ce jour-là après le démarrage du cercle, ou une semaine après son ouverture si c’est plus tard. Les tours suivants arrivent à échéance environ tous les {days} jours, jusqu’à ce que chacun ait été payé une fois.',
     'create.frequencyBiweeklyRetired':

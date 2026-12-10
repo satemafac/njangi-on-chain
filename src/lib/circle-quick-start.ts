@@ -82,8 +82,9 @@ export function buildWhatsAppShareUrl(message: string): string {
 // That schedule sets DUE DATES, not payouts. A round is due at the later of
 // its scheduled date and a week after it opens (njangi_cycle_escrow:
 // MIN_ROUND_WINDOW_MS), so due dates are never closer than about a week.
-// A round pays out as soon as everyone has paid and the recipient collects,
-// before its due date if they pay early.
+// Payout is pull-only: once everyone has paid, the member whose turn it is
+// can collect the pot (before the due date if everyone pays early); a pot
+// left uncollected goes back to the members who paid in after 30 days.
 //
 // Weekly circles move each date to the chosen weekday instead, so they get
 // no hint here.

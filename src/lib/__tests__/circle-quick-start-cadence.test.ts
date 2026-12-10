@@ -6,10 +6,11 @@
  * goes around once a month, not one payout a month.
  *
  * Those dates are DUE dates: a round is due at the later of its scheduled
- * date and a week after it opens (njangi_cycle_escrow MIN_ROUND_WINDOW_MS),
- * and it pays out as soon as everyone has paid. So due dates are never
- * closer than about a week: with 5 or more members a monthly circle takes
- * about as many weeks as members to go around.
+ * date and a week after it opens (njangi_cycle_escrow MIN_ROUND_WINDOW_MS).
+ * Payout is pull-only: once everyone has paid, the member whose turn it is
+ * can collect the pot. So due dates are never closer than about a week:
+ * with 5 or more members a monthly circle takes about as many weeks as
+ * members to go around.
  *
  * "Every 2 weeks" is no longer offered: each date is moved forward to the
  * chosen weekday, so with 3 or more members it falls every week.
@@ -102,26 +103,26 @@ describe('the words', () => {
 
   it('monthly, rounds a week or more apart: everyone is paid once in about a month', () => {
     expect(en('monthly', 3, 1)).toBe(
-      'With 3 members, a round is due about every 10 days, so everyone is paid once in about a month. The first round is due on the 1st. A round pays out as soon as everyone has paid.',
+      'With 3 members, a round is due about every 10 days, so everyone is paid once in about a month. The first round is due on or after the 1st. The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
     expect(en('monthly', 4, 15)).toContain('a round is due about every 7.5 days');
-    expect(en('monthly', 4, 15)).toContain('The first round is due on the 15th.');
+    expect(en('monthly', 4, 15)).toContain('The first round is due on or after the 15th.');
   });
 
   it('monthly, closer than a week: the week sets the pace', () => {
     expect(en('monthly', 8, 22)).toBe(
-      'Each round gives members at least a week to pay, so with 8 members a round is due about every week and everyone is paid once in about 8 weeks. The first round is due on the 22nd. A round pays out as soon as everyone has paid.',
+      'Each round gives members at least a week to pay, so with 8 members a round is due about every week and everyone is paid once in about 8 weeks. The first round is due on or after the 22nd. The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
   });
 
   it('quarterly: the same two shapes, in about 3 months', () => {
     expect(en('quarterly', 3, 1)).toBe(
-      'With 3 members, a round is due about every 30 days, so everyone is paid once in about 3 months. The first round is due on the 1st of a month 1 to 3 months after the circle starts. A round pays out as soon as everyone has paid.',
+      'With 3 members, a round is due about every 30 days, so everyone is paid once in about 3 months. The first round is due on or after the 1st of a month 1 to 3 months after the circle starts. The member whose turn it is can collect the pot as soon as everyone has paid.',
     );
     expect(en('quarterly', 13, 1)).toContain('a round is due about every week and everyone is paid once in about 13 weeks.');
   });
 
-  it('says due dates, never a payout every few days or one payout per month', () => {
+  it('says due dates and that the recipient collects, never a payout every few days or one payout per month', () => {
     for (let members = MIN_MEMBERS; members <= MAX_MEMBERS; members += 1) {
       for (const frequency of ['monthly', 'quarterly'] as const) {
         const text = en(frequency, members, 1);
@@ -129,7 +130,10 @@ describe('the words', () => {
         const days = /about every ([\d.]+) days/.exec(text);
         if (days) expect(Number(days[1])).toBeGreaterThanOrEqual(MIN_ROUND_WINDOW_DAYS);
         expect(text).not.toMatch(/payout about every|per month|each month|every month on/i);
-        expect(text).toContain('A round pays out as soon as everyone has paid.');
+        // Payout is pull-only: the recipient collects; nothing pays out by itself.
+        expect(text).toContain('The member whose turn it is can collect the pot as soon as everyone has paid.');
+        expect(text).not.toMatch(/pays out/i);
+        expect(text).toContain('The first round is due on or after the 1st');
       }
     }
   });
@@ -137,7 +141,7 @@ describe('the words', () => {
   it('French uses its own number and day forms', () => {
     const hint = payoutCadenceHint('monthly', 4, 1, 'fr')!;
     expect(tIn('fr', hint.key, hint.vars)).toBe(
-      'Avec 4 membres, un tour arrive à échéance environ tous les 7,5 jours : chacun est donc payé une fois en un mois environ. Le premier tour arrive à échéance le 1er. Le versement d’un tour a lieu dès que tout le monde a payé.',
+      'Avec 4 membres, un tour arrive à échéance environ tous les 7,5 jours : chacun est donc payé une fois en un mois environ. Le premier tour arrive à échéance au plus tôt le 1er. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
     );
   });
 
