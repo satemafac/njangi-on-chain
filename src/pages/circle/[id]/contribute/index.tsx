@@ -4213,9 +4213,17 @@ export default function ContributeToCircle() {
                       ? t('contribute.headingWithCircle', { circle: circle.name })
                       : t('contribute.heading')}
                   </h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    {t('contribute.blurb')}
-                  </p>
+                  {/* An ended circle has nothing left to pay in: say so, not "pay
+                      your deposit and your shares". */}
+                  {circleEnded ? (
+                    <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600" data-testid="contribute-blurb-ended">
+                      {t('contribute.blurb.ended')}
+                    </p>
+                  ) : (
+                    <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                      {t('contribute.blurb')}
+                    </p>
+                  )}
                 </div>
                 {!loading && circle && (
                   <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
@@ -4366,9 +4374,12 @@ export default function ContributeToCircle() {
                     <div>
                       <p className={sectionEyebrowClass}>Wallet</p>
                       <h3 className={`${sectionTitleClass} mt-2`}>Your Wallet</h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        Confirm available balance and the connected address before you submit a deposit or contribution.
-                      </p>
+                      {/* Nothing is submitted on an ended circle. */}
+                      {!circleEnded ? (
+                        <p className="mt-2 text-sm leading-6 text-slate-500">
+                          Confirm available balance and the connected address before you submit a deposit or contribution.
+                        </p>
+                      ) : null}
                     </div>
                     <button
                       onClick={() => fetchUserWalletInfo()}
@@ -4417,7 +4428,7 @@ export default function ContributeToCircle() {
                       </p>
                     </div>
                     <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Payment Readiness</p>
+                      <p className={sectionEyebrowClass}>{endedCopy ? 'Your deposit' : 'Payment Readiness'}</p>
                       <p className="mt-3 text-lg font-semibold text-slate-950">{paymentStatusLabel}</p>
                       <p className="mt-2 text-sm text-slate-500">
                         {paymentStatusDetail}

@@ -433,6 +433,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // recipient too, who pays no share in their own round.
     'contribute.blurb':
       "Pay your security deposit and your shares here, see who has paid this round, and collect the pot when it's your turn.",
+    // An ended circle (stopped or closed): nothing is left to pay in.
+    'contribute.blurb.ended': 'This circle has ended. Here’s what happened to your money.',
     // Dashboard chrome
     'dashboard.eyebrow': 'Njangi On-Chain Dashboard',
     'dashboard.welcome': 'Welcome back{name}.',
@@ -1017,6 +1019,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'contribute.heading': 'Verser au cercle',
     'contribute.blurb':
       "Versez ici votre dépôt de garantie et vos parts, voyez qui a payé ce tour, et récupérez la cagnotte quand c'est votre tour.",
+    'contribute.blurb.ended': 'Ce cercle est terminé. Voici ce qu’est devenu votre argent.',
     // Habillage du tableau de bord
     'dashboard.eyebrow': 'Tableau de bord Njangi On-Chain',
     'dashboard.welcome': 'Bon retour{name}.',
