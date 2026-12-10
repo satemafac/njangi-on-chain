@@ -102,6 +102,22 @@ export function awayDelegateState(
 const noDelegateGoesFirst = (delegate: AwayDelegateState) =>
   delegate === 'none' || delegate === 'invalid';
 
+/**
+ * The circle page's view of the delegate. Before a circle with an away
+ * period starts, a missing (or departed) delegate is not "no delegate goes
+ * first": Start refuses the circle until the organizer chooses one
+ * (start-delegate-step.ts), so the page says one thing, that the organizer
+ * chooses a delegate before the circle starts.
+ */
+export type CirclePageDelegateState = AwayDelegateState | 'to-choose';
+
+export function circlePageDelegateState(
+  delegate: AwayDelegateState,
+  started: 'never-started' | 'started' | 'unknown' | null | undefined,
+): CirclePageDelegateState {
+  return started === 'never-started' && noDelegateGoesFirst(delegate) ? 'to-choose' : delegate;
+}
+
 /** The manage page's card title, read by the organizer. */
 export function organizerAwayTitleForOrganizer(delegate: AwayDelegateState): string {
   if (delegate === 'valid') return 'Your delegate can step in';
@@ -137,13 +153,21 @@ export function organizerAwayIntroForOrganizer(
 /** The circle page, read by anyone in the circle. */
 export function organizerAwayIntro(
   delayMs: number | null | undefined,
-  delegate: AwayDelegateState,
+  delegate: CirclePageDelegateState,
 ): string {
   const period = formatAwayPeriod(delayMs);
   const lead =
     'If the organizer takes no organizer steps here ' +
     (period ? `for ${period} (the away period)` : 'for the away period set when the circle was created') +
     ', ';
+  if (delegate === 'to-choose') {
+    return (
+      lead +
+      'the circle can be stopped and everyone given their security deposit back. The organizer ' +
+      `chooses a delegate before the circle starts; the delegate gets the first ${DELEGATE_FIRST_HOURS} ` +
+      'hours to do this, then any other member can.'
+    );
+  }
   if (delegate === 'valid') {
     return (
       lead +

@@ -39,8 +39,10 @@ import {
   ORGANIZER_AWAY_EYEBROW,
   STOP_PATH_LABEL,
   awayDelegateState,
+  circlePageDelegateState,
   organizerAwayIntro,
 } from '@/lib/organizer-away-copy';
+import { circleScheduleSummary, scheduleMemberCount } from '@/lib/circle-schedule-summary';
 import { resolveStablecoinMetadata } from '@/lib/stablecoin-metadata';
 import { UNSUPPORTED_COIN_LABEL } from '@/lib/supported-coins';
 import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
@@ -1160,72 +1162,6 @@ export default function CircleDetails() {
     return `${id.slice(0, 10)}...${id.slice(-8)}`;
   };
 
-  // Add formatCycleInfo function to match dashboard display
-  const formatCycleInfo = (cycleLength: number, cycleDay: number) => {
-    // Cycle length: 0 = weekly, 1 = monthly, 2 = quarterly, 3 = bi-weekly
-    let cyclePeriod = '';
-    let dayFormat = '';
-    
-    // Validate inputs to avoid errors
-    const validCycleLength = typeof cycleLength === 'number' ? cycleLength : 0;
-    let validCycleDay = typeof cycleDay === 'number' ? cycleDay : 0;
-    
-    // Prepare weekdays array used in multiple cases
-    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-    // Ensure cycle day is in valid range based on the *actual* cycle length rules
-    if ((validCycleLength === 0 || validCycleLength === 3) && validCycleDay > 6) validCycleDay = 0; // Weekly/Bi-Weekly (0-6)
-    if ((validCycleLength === 1 || validCycleLength === 2) && (validCycleDay <= 0 || validCycleDay > 28)) validCycleDay = 1; // Monthly/Quarterly (1-28)
-    
-    switch (validCycleLength) {
-      case 0: // Weekly
-        cyclePeriod = 'Weekly';
-        // For weekly, cycleDay is 0-6
-        dayFormat = weekdays[validCycleDay] || weekdays[0]; // Default to Monday if out of range
-        break;
-      case 3: // Bi-Weekly (NEW)
-        cyclePeriod = 'Bi-Weekly';
-        // For bi-weekly, cycleDay is 0-6 (like weekly)
-        dayFormat = weekdays[validCycleDay] || weekdays[0]; // Default to Monday if out of range
-        break;
-      case 1: // Monthly
-        cyclePeriod = 'Monthly';
-        // Ensure we have a valid day (1-28)
-        dayFormat = getOrdinalSuffix(validCycleDay);
-        break;
-      case 2: // Quarterly
-        cyclePeriod = 'Quarterly';
-        // Ensure we have a valid day (1-28)
-        dayFormat = getOrdinalSuffix(validCycleDay);
-        break;
-      default:
-        cyclePeriod = 'Unknown';
-        dayFormat = `Day ${validCycleDay === 0 ? 1 : validCycleDay}`;
-    }
-    
-    // Return string with day format only, removing " day" suffix if using ordinals
-    if (validCycleLength === 1 || validCycleLength === 2) {
-        return `${cyclePeriod} (${dayFormat.replace(' day', '')})`;
-    } else {
-        return `${cyclePeriod} (${dayFormat})`;
-    }
-  };
-
-  // Helper to format dates with ordinal suffix
-  const getOrdinalSuffix = (day: number) => {
-    const suffixes = ['th', 'st', 'nd', 'rd'];
-    const relevantDigits = (day % 100);
-    
-    // Special case for 11, 12, 13
-    if (relevantDigits >= 11 && relevantDigits <= 13) {
-      return `${day}th`;
-    }
-    
-    // For other numbers, use last digit
-    const lastDigit = day % 10;
-    const suffix = lastDigit >= 1 && lastDigit <= 3 ? suffixes[lastDigit] : suffixes[0];
-    return `${day}${suffix}`;
-  };
 
   // The current round, read after the circle (useCurrentRounds), for the
   // "Next payout" card. Only an active circle between laps' ends has one
@@ -1261,10 +1197,15 @@ export default function CircleDetails() {
     viewerIsEligibleActiveMember: viewerCanAutoReleaseFallback,
     delegateIsEligibleActiveMember: delegateCanAutoReleaseFallback,
   });
-  const awayDelegate = awayDelegateState(
-    autoReleaseUi.delegateStatus,
-    delegateMembershipReadFor !== null
-      && delegateMembershipReadFor === (normalizeAddress(recoveryStatus?.nextInCommand) ?? ''),
+  // Before Start, a missing delegate is one the organizer still has to
+  // choose (Start needs one), not "no delegate goes first".
+  const awayDelegate = circlePageDelegateState(
+    awayDelegateState(
+      autoReleaseUi.delegateStatus,
+      delegateMembershipReadFor !== null
+        && delegateMembershipReadFor === (normalizeAddress(recoveryStatus?.nextInCommand) ?? ''),
+    ),
+    circle?.started,
   );
   const recoveryStablecoinMeta = resolveStablecoinMetadata(recoveryStablecoinType);
   const canTriggerAutoRelease = autoReleaseUi.viewerCanTrigger;
@@ -1300,6 +1241,15 @@ export default function CircleDetails() {
         started: circle.started,
         recoveryRawState: recoveryStatus?.rawState,
         closedByOrganizer: completionRecord !== null ? true : completionReadFailed ? null : false,
+      })
+    : null;
+  // When rounds are due and who collects, in plain words (circle-schedule-summary.ts).
+  const schedule = circle
+    ? circleScheduleSummary({
+        cycleLength: circle.cycleLength,
+        cycleDay: circle.cycleDay,
+        members: scheduleMemberCount(circle),
+        started: circle.started,
       })
     : null;
   // "Next payout" from the chain state read (next-payout.ts), never the
@@ -1647,9 +1597,7 @@ export default function CircleDetails() {
                         {isAdmin
                           ? 'You manage this circle.'
                           : 'You are viewing this circle as a member.'}{' '}
-                        Contributions follow a{' '}
-                        {formatCycleInfo(circle.cycleLength, circle.cycleDay).toLowerCase()}{' '}
-                        cadence and settle on the currently selected network.
+                        {schedule?.sentence}
                       </p>
 
                       <div className="mt-5 flex flex-wrap gap-3">
@@ -1661,12 +1609,14 @@ export default function CircleDetails() {
                         </span>
                         <span className={`${pillBaseClass} border-[#dde5ef] bg-white text-[#51627b]`}>
                           <CalendarDays className="h-4 w-4" />
-                          {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
+                          {`Rounds due ${schedule?.roundsDue.toLowerCase() ?? ''}`}
                         </span>
-                        <span className={`${pillBaseClass} border-[#dde5ef] bg-white text-[#51627b]`}>
-                          <Wallet className="h-4 w-4" />
-                          {circle.currencyType || 'USD'} settlement
-                        </span>
+                        {coinTerms.status === 'pinned' && coinTerms.symbol ? (
+                          <span className={`${pillBaseClass} border-[#dde5ef] bg-white text-[#51627b]`}>
+                            <Wallet className="h-4 w-4" />
+                            {`Paid in ${coinTerms.symbol}`}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 
@@ -1721,10 +1671,13 @@ export default function CircleDetails() {
                       <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#e3dbcf] bg-white text-[#6b7b92]">
                         <CalendarDays className="h-4 w-4" />
                       </div>
-                      <p className={`mt-5 ${detailLabelClass}`}>Cycle cadence</p>
+                      <p className={`mt-5 ${detailLabelClass}`}>Rounds due</p>
                       <p className="mt-3 text-lg font-semibold text-[#171923]">
-                        {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
+                        {schedule?.roundsDue}
                       </p>
+                      {schedule?.fullTurn ? (
+                        <p className="mt-1 text-sm leading-6 text-[#5f6674]">{schedule.fullTurn}</p>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -1803,7 +1756,7 @@ export default function CircleDetails() {
                 <div className={`${pageSurfaceClass} p-6 sm:p-8`}>
                   <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                     <div className="max-w-2xl">
-                      <span className={detailLabelClass}>Emergency recovery</span>
+                      <span className={detailLabelClass}>Stopping the circle</span>
                       <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
                         {recoveryStatus?.rawState === 3
                           ? 'Recovery completed'
@@ -1813,7 +1766,7 @@ export default function CircleDetails() {
                               ? `Member vote ${recoveryProposalUi?.titleLabel || 'in progress'}`
                               : recoveryStatus?.autoReleaseEnabled
                                 ? ORGANIZER_AWAY_EYEBROW
-                                : 'Recovery status'}
+                                : 'How this circle can be stopped'}
                       </h2>
                       <p className="mt-3 text-sm leading-7 text-[#5f6674]">
                         {recoveryStatus?.rawState === 3
@@ -1836,7 +1789,7 @@ export default function CircleDetails() {
 
                     <div className={`${detailCardClass} w-full max-w-sm p-5`}>
                       <div className="flex items-center justify-between gap-3">
-                        <p className={detailLabelClass}>Recovery state</p>
+                        <p className={detailLabelClass}>Stop status</p>
                         <button
                           type="button"
                           onClick={() => {
@@ -2081,7 +2034,7 @@ export default function CircleDetails() {
                           {recoveryStatus?.autoReleaseEnabled
                             ? autoReleaseUi.ready
                               ? 'The away period has run out.'
-                              : `${formatRelativeDuration(autoReleaseUi.remainingMs)} left in the away period`
+                              : 'The away period counts from this date.'
                             : 'This circle has no away period.'}
                         </p>
                       </div>
@@ -2102,23 +2055,33 @@ export default function CircleDetails() {
                                 ? 'Members can stop the circle now.'
                                 : awayDelegate === 'valid'
                                   ? 'Members can act only after the delegate’s 24 hours.'
-                                  : 'With no delegate, members can act as soon as the away period runs out.'
+                                  : awayDelegate === 'to-choose'
+                                    ? 'If no delegate has been chosen by then, members can act as soon as the away period runs out.'
+                                    : 'With no delegate, members can act as soon as the away period runs out.'
                             : 'This circle has no away period.'}
                         </p>
                       </div>
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
                         <p className={detailLabelClass}>Delegate</p>
                         <p className="mt-2 break-all font-mono text-sm font-semibold text-[#171923]">
-                          {autoReleaseUi.configuredDelegate ? autoReleaseUi.configuredDelegate : 'None set'}
+                          {autoReleaseUi.configuredDelegate
+                            ? autoReleaseUi.configuredDelegate
+                            : awayDelegate === 'to-choose'
+                              ? 'Not chosen yet'
+                              : 'None set'}
                         </p>
                         <p className="mt-1 text-xs text-[#5f6674]">
                           {awayDelegate === 'valid'
                             ? 'Gets the first 24 hours to act once the away period runs out.'
                             : awayDelegate === 'unknown'
                               ? 'Checking whether they’re still a member.'
-                              : awayDelegate === 'invalid'
-                                ? 'This person is no longer a member of the circle.'
-                                : 'This circle needs a delegate, and none is set.'}
+                              : awayDelegate === 'to-choose'
+                                ? autoReleaseUi.delegateStatus === 'invalid'
+                                  ? 'This person is no longer a member. The organizer chooses another before the circle starts.'
+                                  : 'The organizer chooses one before the circle starts.'
+                                : awayDelegate === 'invalid'
+                                  ? 'This person is no longer a member of the circle.'
+                                  : 'This circle needs a delegate, and none is set.'}
                         </p>
                       </div>
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
@@ -2152,7 +2115,9 @@ export default function CircleDetails() {
                                     : 'There’s no delegate, so you can stop the circle now.'
                                   : autoReleaseUi.delegateStatus === 'valid'
                                     ? 'If the delegate doesn’t act within 24 hours after the away period runs out, you can stop the circle.'
-                                    : 'With no delegate, you can stop the circle as soon as the away period runs out.'
+                                    : awayDelegate === 'to-choose'
+                                      ? 'If no delegate has been chosen by then, you can stop the circle as soon as the away period runs out.'
+                                      : 'With no delegate, you can stop the circle as soon as the away period runs out.'
                                 : autoReleaseUi.viewerRole === 'member_waiting_delegate'
                                   ? 'The delegate goes first, for 24 hours. Members can act after that, or sooner if the delegate leaves the circle.'
                                   : 'Only members of the circle can use this.'}
