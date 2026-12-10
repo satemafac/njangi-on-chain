@@ -114,6 +114,8 @@ import type { NetworkType } from '@/services/whatsapp-registry-service';
 import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
 import { nextPayoutView } from '@/lib/next-payout';
 import { useCurrentRounds } from '@/hooks/useCurrentRounds';
+import { safetyView } from '@/lib/safety-disclosure';
+import { SafetySummary } from '@/components/recovery/SafetySummary';
 import { startBlockedReason } from '@/lib/start-blocked-reason';
 import { organizerPlan, type OrganizerActionTarget } from '@/lib/organizer-next-step';
 import { OrganizerNextStepCard } from '@/components/manage/OrganizerNextStepCard';
@@ -702,6 +704,9 @@ export default function ManageCircle() {
   const [loadingRecoveryExecution, setLoadingRecoveryExecution] = useState(false);
   const [isSubmittingRecoveryAction, setIsSubmittingRecoveryAction] = useState(false);
   const [isEditingRecoveryDelegate, setIsEditingRecoveryDelegate] = useState(false);
+  // The safety cards fold into one line while nothing about them needs
+  // anyone (safety-disclosure.ts); this opens them on request.
+  const [safetyExpanded, setSafetyExpanded] = useState(false);
   const [recoveryDelegateDraft, setRecoveryDelegateDraft] = useState('');
   const [isUpdatingRecoveryDelegate, setIsUpdatingRecoveryDelegate] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
@@ -4933,6 +4938,19 @@ export default function ManageCircle() {
     decimals === null
       ? `${label} (${UNSUPPORTED_COIN_LABEL})`
       : `${formatTokenAmount(toDisplayAmount(rawAmount, decimals), decimals === 9 ? 4 : 2)} ${label}`;
+  // The safety cards in full only when they matter: a vote open or passed,
+  // the circle stopped or refunding, or the away period run out. Otherwise
+  // one line, and a failed read says so (safety-disclosure.ts). Choosing a
+  // delegate opens them, since the picker is inside.
+  const manageSafetyView = safetyView({
+    statusKnown: recoveryStatus !== null,
+    readFailed: recoveryStatusError,
+    rawState: recoveryStatus?.rawState ?? null,
+    proposalPhase: recoveryProposal && recoveryProposalUi ? recoveryProposalUi.phase : null,
+    refundsStarted: recoveryExecutionStarted,
+    awayPeriodOver: autoReleaseReady,
+  });
+  const safetyCardsOpen = manageSafetyView.kind === 'full' || safetyExpanded || isEditingRecoveryDelegate;
 
   if (authLoading || !isAuthenticated || !account) {
     return null;
@@ -5871,6 +5889,30 @@ export default function ManageCircle() {
                 )}
 
                 <div className={sectionCardClass} ref={(element) => setManageSectionRef('recovery', element)}>
+                  {manageSafetyView.kind !== 'full' ? (
+                    <div className={safetyCardsOpen ? 'mb-5 border-b border-stone-200 pb-5' : undefined}>
+                      <SafetySummary
+                        view={manageSafetyView}
+                        expanded={safetyCardsOpen}
+                        onToggle={() => {
+                          if (safetyCardsOpen) {
+                            setSafetyExpanded(false);
+                            setIsEditingRecoveryDelegate(false);
+                          } else {
+                            setSafetyExpanded(true);
+                          }
+                        }}
+                        onRetry={() => {
+                          void fetchRecoveryStatus();
+                          void fetchRecoveryExecutionState();
+                        }}
+                        retrying={loadingRecoveryStatus || loadingRecoveryExecution}
+                        detailsId="manage-safety-cards"
+                      />
+                    </div>
+                  ) : null}
+                  {safetyCardsOpen ? (
+                  <div id="manage-safety-cards">
                   <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div>
                       <p className={sectionEyebrowClass}>Recovery</p>
@@ -6509,6 +6551,8 @@ export default function ManageCircle() {
                       )}
                     </div>
                   )}
+                  </div>
+                  ) : null}
                 </div>
                 
                 {/* Members Management */}
