@@ -38,6 +38,11 @@ export interface SafetyTileInput {
     majorityThreshold: number;
     phase: 'pending' | 'passed' | 'failed';
   } | null;
+  /**
+   * The circle carries the organizer's close record (readCircleCompletion):
+   * a planned close, not an emergency stop.
+   */
+  closedByOrganizer?: boolean;
 }
 
 export interface SafetyTile {
@@ -57,11 +62,19 @@ export function safetyTile({
   loadError,
   rawState,
   proposal,
+  closedByOrganizer = false,
 }: SafetyTileInput): SafetyTile {
   if (!statusKnown || rawState === null) {
     return loadError
       ? { eyebrow: EYEBROW, title: 'Couldn’t check', detail: 'Open to try again' }
       : { eyebrow: EYEBROW, title: 'Checking…', detail: 'Emergency stop' };
+  }
+  if (closedByOrganizer && (rawState === 2 || rawState === 3)) {
+    return {
+      eyebrow: EYEBROW,
+      title: 'Circle closed',
+      detail: rawState === 3 ? 'Deposits returned' : 'See what happens next',
+    };
   }
   if (rawState === 2) {
     return { eyebrow: EYEBROW, title: 'Circle stopped', detail: 'See what happens next' };
@@ -86,4 +99,20 @@ export function safetyTile({
   }
   // Running, with no vote open (a failed vote is over and needs nothing).
   return { eyebrow: EYEBROW, title: 'Nothing needs you', detail: 'Emergency stop, if ever needed' };
+}
+
+/**
+ * The roster's "Not started" holds only for a circle that never started:
+ * Start sets its cycle to 1 (the contract keeps 0 until then), and only a
+ * stop makes a circle not active again. An unread circle is not "not started".
+ */
+export function circleNotStarted(circle: { isActive: boolean; currentCycle: number } | null): boolean {
+  return circle !== null && !circle.isActive && circle.currentCycle <= 0;
+}
+
+/** A member card's status while the read it needs is still out, or failed. */
+export function unreadMemberStatus(checking: boolean): { label: string; detail: string } {
+  return checking
+    ? { label: 'Checking…', detail: 'Reading this circle’s status.' }
+    : { label: 'Couldn’t check', detail: 'Refresh to check this circle’s status.' };
 }

@@ -41,7 +41,25 @@ export const ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER = 'If you’re away';
 export const STOP_PATH_LABEL = {
   organizerAway: 'Organizer away',
   memberVote: 'Members’ vote',
+  organizerClosed: 'Closed by the organizer',
 } as const;
+
+/**
+ * How a stopped circle was stopped, from the stop event's trigger role. The
+ * organizer's planned close is its own path, never "Members’ vote". With no
+ * role read, the auto-release flag decides, as before.
+ */
+export function stopPathLabel(execution: {
+  usedAutoRelease: boolean;
+  triggerRole: 'vote_execution' | 'delegate' | 'member_fallback' | 'admin_completion' | null;
+}): string {
+  if (execution.triggerRole === 'admin_completion') return STOP_PATH_LABEL.organizerClosed;
+  if (execution.triggerRole === 'delegate' || execution.triggerRole === 'member_fallback') {
+    return STOP_PATH_LABEL.organizerAway;
+  }
+  if (execution.triggerRole === 'vote_execution') return STOP_PATH_LABEL.memberVote;
+  return execution.usedAutoRelease ? STOP_PATH_LABEL.organizerAway : STOP_PATH_LABEL.memberVote;
+}
 
 /** "30 days", "1 day", "36 hours"; null when the period is unknown. */
 export function formatAwayPeriod(delayMs: number | null | undefined): string | null {
