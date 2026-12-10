@@ -119,9 +119,15 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { isNetworkSwitchEnabled } from '@/config/feature-flags';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLiveCircleLifecycle } from '@/hooks/useLiveCircleLifecycle';
+import { useListedCircleStops } from '@/hooks/useListedCircleStops';
 import { useSentJoinRequests } from '@/hooks/useSentJoinRequests';
 import { sentJoinRequestText } from '@/lib/sent-join-requests';
-import { listedCircleStatus, withFreshLifecycles, type ListedCircleStatusTone } from '@/lib/circle-list-status';
+import {
+  listedCircleStatus,
+  withFreshLifecycles,
+  type ListedCircleStatusTone,
+  type ListedCircleStop,
+} from '@/lib/circle-list-status';
 import {
   getCurrentNetwork,
   getCurrentNetworkConfig, 
@@ -634,6 +640,13 @@ interface Circle {
    */
   isPausedAfterCycle?: boolean;
   currentCycle?: number;
+  /**
+   * For a circle that has not started: whether it was stopped before Start,
+   * as read after paint (useListedCircleStops). 'pending' until the read is
+   * back, null when it failed. Never saved: the saved list takes only the
+   * lifecycle fields.
+   */
+  stopped?: ListedCircleStop;
   walletId?: string; // Add optional wallet ID
   createdAt?: number; // Add creation timestamp for better sorting
   transactionDigest?: string; // Add transaction digest for reference
@@ -1949,6 +1962,11 @@ export default function Dashboard() {
   // paint, so the card, row, sheet and jump list say what the chain says.
   // A circle whose read failed is 'unknown' here and shows "Status unknown".
   const liveLifecycle = useLiveCircleLifecycle(circles, setCircles, network);
+  // A circle that has not started can also have been stopped before Start:
+  // its stop state is read and laid on the record (listed-circle-stops.ts),
+  // so the card, row, sheet and jump list never call it "Not started yet"
+  // on a guess.
+  useListedCircleStops(circles, setCircles, network);
   // NJA-4877: what the fresh read found goes into the saved list too, so a
   // reload inside the list's lifetime paints the status as last read, not
   // as saved. Only circles already saved change, only their lifecycle

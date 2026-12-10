@@ -87,6 +87,7 @@ import {
 } from '../../../../services/zkLoginClient';
 import WhatsAppCircleIntegration from '../../../../components/WhatsAppCircleIntegration';
 import CycleEscrowPanel from '@/components/CycleEscrowPanel';
+import type { EscrowStage } from '@/lib/cycle-escrow-collect';
 import MilestonesManageCard from '@/components/milestones/MilestonesManageCard';
 import { resolveCircleSettlementCoin } from '@/lib/circle-settlement';
 import {
@@ -828,10 +829,21 @@ export default function ManageCircle() {
   // first contribution round once it sees `isActive=true`. Cleared by
   // the panel's `onAutoOpenFired` callback after firing once.
   const [autoOpenFirstRound, setAutoOpenFirstRound] = useState(false);
+  // The round panel's stage and recipient, as it read them off the escrow
+  // (onRoundStageChange). A recipient whose collect window closed reads
+  // "Payout expired" in the member list, not "Receiving payout".
+  const [panelRound, setPanelRound] = useState<{ stage: EscrowStage; recipient: string | null } | null>(null);
+  const payoutExpiredFor = useCallback(
+    (address: string): boolean =>
+      panelRound?.stage === 'claim-expired' &&
+      !!panelRound.recipient &&
+      panelRound.recipient.toLowerCase() === address.toLowerCase(),
+    [panelRound],
+  );
   // Display names for the round and migration panels: the names members
   // gave in their join requests (member-name-lookup.ts), as on the
   // contribute page. The creator files none; the round panel labels the
-  // admin's address "Circle admin". A missing or failed lookup leaves the
+  // admin's address "The organizer". A missing or failed lookup leaves the
   // short address.
   const [memberNameMap, setMemberNameMap] = useState<Record<string, string>>({});
   const memberAddressKey = useMemo(
@@ -1850,6 +1862,14 @@ export default function ManageCircle() {
       : null;
 
     if (currentRecipient === member.address) {
+      if (payoutExpiredFor(member.address)) {
+        return {
+          label: 'Payout expired',
+          tone: 'amber',
+          detail: 'The window to collect this payout closed before it was collected.',
+          isRecipient: true,
+        };
+      }
       return {
         label: `Receiving payout`,
         tone: 'sky',
@@ -1890,6 +1910,7 @@ export default function ManageCircle() {
     loadingRecoveryStatus,
     recoveryStatusError,
     contributionStatusError,
+    payoutExpiredFor,
   ]);
 
   // The circle's pinned coin is SUI (true) or not (false); null when unread.
@@ -6780,7 +6801,9 @@ export default function ManageCircle() {
                                                 sideOffset={5}
                                               >
                                                 {isRecipientThisCycle
-                                                  ? `Receiving payout (lap ${contributionStatus.currentCycle})`
+                                                  ? payoutExpiredFor(member.address)
+                                                    ? 'Payout expired'
+                                                    : `Receiving payout (lap ${contributionStatus.currentCycle})`
                                                   : contributionStatus.contributedMembers.has(member.address)
                                                     ? `Contribution made in lap ${contributionStatus.currentCycle}`
                                                     : contributionStatus.activeMembersInRotation.includes(member.address)
@@ -7089,6 +7112,7 @@ export default function ManageCircle() {
                       circleIsActive={circle.isActive && depositsHeldForRounds}
                       autoOpenWhenReady={autoOpenFirstRound}
                       onAutoOpenFired={() => setAutoOpenFirstRound(false)}
+                      onRoundStageChange={setPanelRound}
                       openCoin={resolveCircleSettlementCoin(circle.autoSwapEnabled)}
                       // A collect that ends the lap pauses the circle, and the
                       // paused banner and Resume Cycle come from this page's
