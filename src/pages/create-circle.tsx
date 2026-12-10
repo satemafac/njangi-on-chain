@@ -70,10 +70,14 @@ import {
   QUICK_START_MEMBERS,
   buildWhatsAppShareUrl,
   clampMembers,
+  dayOfMonthHint,
   defaultCycleDay,
   deriveSecurityDeposit,
+  isOfferedFrequency,
+  payoutCadenceHint,
   type QuickStartFrequency,
 } from '../lib/circle-quick-start';
+import { tIn, textLocaleFor } from '../lib/i18n';
 import { rememberPostLoginDestination } from '../lib/post-login-redirect';
 import { trackFunnel } from '../lib/funnel-events';
 import { refreshSuiBalance } from '../lib/wallet';
@@ -455,7 +459,10 @@ export default function CreateCircle() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading, account, userAddress } = useAuth();
   const { isReady: signerReady, signAndExecute: signGoalPool } = useZkLoginSigner();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  // A saved form that said "Every 2 weeks" (no longer offered) was moved to
+  // "Every week"; say so until the organizer picks a cadence.
+  const [biweeklyDraftMoved, setBiweeklyDraftMoved] = useState(false);
   // Goal pools are OFF for the first mainnet cohort (owner decision
   // 2026-10-07, per counsel). While off: the "saving toward one goal" door
   // and its upsell modal are not rendered, state is pinned to 'rotational'
@@ -752,6 +759,7 @@ export default function CreateCircle() {
   // Cadence change resets the day-of-cycle to the matching kind (weekday vs
   // day-of-month) and keeps any liveness delay legal for the new cadence.
   const handleCycleLengthChange = (value: QuickStartFrequency) => {
+    setBiweeklyDraftMoved(false);
     setFormData((prev) => ({
       ...prev,
       cycleLength: value,
@@ -759,6 +767,25 @@ export default function CreateCircle() {
       autoReleaseDelayMs: awayPeriodAfterCadenceChange(prev, value),
     }));
   };
+
+  // Monthly and quarterly: what "Every month" means for payouts (the whole
+  // circle goes around once a month), from the member count and the day.
+  const cycleDayOfMonth = typeof formData.cycleDay === 'number' ? formData.cycleDay : 1;
+  const cadenceHint = payoutCadenceHint(
+    formData.cycleLength,
+    formData.numberOfMembers,
+    cycleDayOfMonth,
+    textLocaleFor('create.frequencyHint.monthly', locale),
+  );
+  const cadenceHintText = cadenceHint ? t(cadenceHint.key, cadenceHint.vars) : null;
+  // The members field is clamped to the contract range when it loses focus;
+  // the tooltip uses that count meanwhile.
+  const dayHint = dayOfMonthHint(
+    formData.cycleLength,
+    clampMembers(formData.numberOfMembers),
+    textLocaleFor('create.dayOfMonthHint', locale),
+  );
+  const dayOfMonthHintText = dayHint ? t(dayHint.key, dayHint.vars) : null;
 
   // The two other kinds of circle are doors off the setup screen, not a step
   // in front of it.
@@ -1106,7 +1133,19 @@ export default function CreateCircle() {
     const savedFormData = sessionStorage.getItem('createCircleFormData');
     if (savedFormData) {
       try {
-        const restored = JSON.parse(savedFormData) as CircleFormData;
+        const parsed = JSON.parse(savedFormData) as CircleFormData;
+        // A draft saved while "Every 2 weeks" was offered comes back as
+        // "Every week" (also keyed by weekday), with a note: the picker
+        // no longer has a bi-weekly option to show selected.
+        const restored: CircleFormData = isOfferedFrequency(parsed.cycleLength)
+          ? parsed
+          : {
+              ...parsed,
+              cycleLength: 'weekly',
+              cycleDay: typeof parsed.cycleDay === 'string' ? parsed.cycleDay : defaultCycleDay('weekly'),
+              autoReleaseDelayMs: awayPeriodAfterCadenceChange(parsed, 'weekly'),
+            };
+        if (restored !== parsed) setBiweeklyDraftMoved(true);
         // A draft saved while goal pools were on (or on another network)
         // must not reopen the goal-pool path once they are off.
         setFormData(
@@ -1216,6 +1255,13 @@ export default function CreateCircle() {
     setInviteMembers(inviteMembers.filter((_, i) => i !== index));
   };
 
+  // The invite email is in English: its schedule line is the English hint
+  // (monthly, quarterly), or the plain cadence for a weekly circle.
+  const emailScheduleLine = (): string => {
+    const hint = payoutCadenceHint(formData.cycleLength, formData.numberOfMembers, cycleDayOfMonth, 'en');
+    return hint ? tIn('en', hint.key, hint.vars) : `${formData.cycleLength} contributions`;
+  };
+
   const sendEmailInvite = (email: string) => {
     if (!inviteLink || !createdCircleId || !formData.name) {
       toast.error('Please fetch the circle ID first before sending invites');
@@ -1228,10 +1274,10 @@ export default function CreateCircle() {
 You've been invited to join "${formData.name}", a secure savings circle powered by blockchain technology.
 
 Circle Details:
-• Contribution: ${SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} ${formData.contributionAmountLocal.toFixed(2)} per ${formData.cycleLength}
+• Contribution: ${SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} ${formData.contributionAmountLocal.toFixed(2)} each round
 • Security Deposit: ${SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} ${formData.securityDepositLocal.toFixed(2)} (one-time; you get it back when the organizer closes the circle after everyone has had their turn, or if the organizer removes you before the circle starts, or if the circle is stopped or recovered)
 • Members: ${formData.numberOfMembers} people
-• Schedule: ${formData.cycleLength} contributions
+• Schedule: ${emailScheduleLine()}
 
 To join this circle, simply click the link below:
 ${inviteLink}
@@ -2013,7 +2059,7 @@ The Njangi On-Chain Team`;
                 <div className="grid gap-6 sm:grid-cols-2">
                   <div className="space-y-2">
                     <span className="block text-sm font-medium text-gray-700">{t('create.frequencyLabel')}</span>
-                    <div role="radiogroup" aria-label={t('create.frequencyLabel')} className="grid grid-cols-2 gap-2">
+                    <div role="radiogroup" aria-label={t('create.frequencyLabel')} className="grid grid-cols-3 gap-2">
                       {QUICK_START_FREQUENCIES.map((option) => {
                         const selected = formData.cycleLength === option.value;
                         return (
@@ -2023,7 +2069,7 @@ The Njangi On-Chain Team`;
                             role="radio"
                             aria-checked={selected}
                             onClick={() => handleCycleLengthChange(option.value)}
-                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors ${
+                            className={`rounded-xl border px-2 py-2.5 text-center text-sm font-medium leading-tight transition-colors ${
                               selected
                                 ? 'border-[#1d2533] bg-[#1d2533] text-white'
                                 : 'border-stone-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-stone-50'
@@ -2034,6 +2080,10 @@ The Njangi On-Chain Team`;
                         );
                       })}
                     </div>
+                    {cadenceHintText ? <p className="text-xs text-gray-500">{cadenceHintText}</p> : null}
+                    {biweeklyDraftMoved ? (
+                      <p className="text-xs text-amber-700">{t('create.frequencyBiweeklyRetired')}</p>
+                    ) : null}
                   </div>
 
                   <div className="space-y-2">
@@ -2151,7 +2201,7 @@ The Njangi On-Chain Team`;
                       <p>Select which day of the week contributions are due (or meetings occur)</p>
                     ) : (
                       <>
-                        <p>Select which day of the month contributions are due (or meetings occur)</p>
+                        <p>{dayOfMonthHintText}</p>
                         <p className="text-gray-300 text-xs mt-1">Limited to days 1-28 to ensure consistency across months</p>
                       </>
                     )}

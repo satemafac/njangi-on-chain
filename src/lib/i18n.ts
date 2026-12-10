@@ -356,6 +356,16 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.frequency.biweekly': 'Every 2 weeks',
     'create.frequency.monthly': 'Every month',
     'create.frequency.quarterly': 'Every 3 months',
+    // Monthly and quarterly circles: the contract spaces payouts a lap ÷
+    // members apart after the first (circle-quick-start.ts).
+    'create.frequencyHint.monthly':
+      'The whole circle goes around once a month. With {members} members, that’s a payout about every {days} days, starting on the {day}.',
+    'create.frequencyHint.quarterly':
+      'The whole circle goes around once every 3 months. With {members} members, that’s a payout about every {days} days, starting on the {day} of a month 1 to 3 months after the circle starts.',
+    'create.dayOfMonthHint':
+      'The first payout falls on this day, after the circle starts. The next ones follow about every {days} days until everyone has been paid once.',
+    'create.frequencyBiweeklyRetired':
+      '“Every 2 weeks” is no longer offered, so your saved form now says “Every week”. Check it before you create the circle.',
     'create.membersLabel': 'How many people',
     'create.membersHint': 'Counting you. Between {min} and {max}; you can change it before the circle starts.',
     'create.depositAuto':
@@ -930,6 +940,14 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.frequency.biweekly': 'Toutes les 2 semaines',
     'create.frequency.monthly': 'Chaque mois',
     'create.frequency.quarterly': 'Tous les 3 mois',
+    'create.frequencyHint.monthly':
+      'Tout le cercle fait un tour par mois. Avec {members} membres, cela fait un versement environ tous les {days} jours, à partir du {day}.',
+    'create.frequencyHint.quarterly':
+      'Tout le cercle fait un tour tous les 3 mois. Avec {members} membres, cela fait un versement environ tous les {days} jours, à partir du {day} d’un mois situé 1 à 3 mois après le démarrage du cercle.',
+    'create.dayOfMonthHint':
+      'Le premier versement tombe ce jour-là, après le démarrage du cercle. Les suivants arrivent environ tous les {days} jours, jusqu’à ce que chacun ait été payé une fois.',
+    'create.frequencyBiweeklyRetired':
+      '« Toutes les 2 semaines » n’est plus proposé : votre formulaire enregistré indique maintenant « Chaque semaine ». Vérifiez-le avant de créer le cercle.',
     'create.membersLabel': 'Combien de personnes',
     'create.membersHint': 'Vous compris. Entre {min} et {max} ; modifiable avant le démarrage du cercle.',
     'create.depositAuto':
@@ -1559,13 +1577,27 @@ export function onLocaleChange(listener: (locale: Locale) => void): () => void {
 }
 
 export function t(key: string, vars?: Record<string, string | number>): string {
-  const dict = DICTIONARIES[currentLocale] ?? DICTIONARIES.en;
+  return tIn(currentLocale, key, vars);
+}
+
+/** t() in a given locale, whatever the reader's (e.g. the English invite email). */
+export function tIn(locale: Locale, key: string, vars?: Record<string, string | number>): string {
+  const dict = DICTIONARIES[locale] ?? DICTIONARIES.en;
   const raw = dict[key] ?? DICTIONARIES.en[key] ?? key;
   if (!vars) return raw;
   return raw.replace(/\{(\w+)\}/g, (_, name) => {
     const value = vars[name];
     return value === undefined || value === null ? `{${name}}` : String(value);
   });
+}
+
+/**
+ * The locale `key`'s sentence comes out in for `locale`: that locale when it
+ * carries the key, else English (t's fallback). Numbers and dates placed in
+ * the sentence are formatted for it.
+ */
+export function textLocaleFor(key: string, locale: Locale): Locale {
+  return key in (DICTIONARIES[locale] ?? {}) ? locale : 'en';
 }
 
 export const SUPPORTED_LOCALE_OPTIONS: Array<{ code: Locale; label: string }> = [
