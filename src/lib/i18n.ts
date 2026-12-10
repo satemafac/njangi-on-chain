@@ -58,6 +58,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.refreshing': 'Checking…',
     'escrow.signInHint':
       'Please sign in again to pay into the pot or collect a payout. Your wallet session needs to be active so your phone can sign the transaction — nothing is ever sent to our server.',
+    // Beside a money button when this tab has no signer (money-press.ts).
+    'escrow.signInTo.pay': 'Sign in again to pay your share.',
+    'escrow.signInTo.collect': 'Sign in again to collect your payout.',
+    'escrow.signInTo.sendBack': 'Sign in again to send the contributions back.',
+    'escrow.signInTo.cancel': 'Sign in again to cancel the round and send the shares back.',
+    'escrow.signInTo.advance': 'Sign in again to move the circle on to the next member.',
+    'escrow.signInTo.open': 'Sign in again to open the round.',
     'escrow.loading': "Looking up this round's pot on the blockchain…",
     'escrow.loadFailed':
       "We couldn't reach the network to check this round. It may already be open — retry in a moment.",
@@ -665,6 +672,12 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.refreshing': 'Vérification…',
     'escrow.signInHint':
       "Veuillez vous reconnecter pour payer votre part ou recevoir le versement. Votre session portefeuille doit être active pour que le téléphone signe la transaction — rien ne transite par notre serveur.",
+    'escrow.signInTo.pay': 'Reconnectez-vous pour verser votre part.',
+    'escrow.signInTo.collect': 'Reconnectez-vous pour récupérer votre versement.',
+    'escrow.signInTo.sendBack': 'Reconnectez-vous pour renvoyer les contributions.',
+    'escrow.signInTo.cancel': 'Reconnectez-vous pour annuler le tour et renvoyer les parts.',
+    'escrow.signInTo.advance': 'Reconnectez-vous pour faire passer le cercle au membre suivant.',
+    'escrow.signInTo.open': 'Reconnectez-vous pour ouvrir le tour.',
     'escrow.loading': 'Recherche de la cagnotte de ce tour sur la blockchain…',
     'escrow.loadFailed':
       "We couldn't reach the network to check this round. It may already be open — retry in a moment.",

@@ -35,6 +35,7 @@ import { assertTransactionSucceeded, isOnChainFailure } from '@/lib/tx-effects-s
 import { useTranslation } from '@/hooks/useTranslation';
 import { textLocaleFor } from '@/lib/i18n';
 import { COMPLETED_PARTS_PROBE_KEY, completedRoundSentence } from '@/lib/completed-round-sentence';
+import { pressWithBusy, SIGN_IN_AGAIN_KEYS, type MoneyButton } from '@/lib/money-press';
 import {
   findCurrentCycleEscrow,
   listContributors,
@@ -214,7 +215,7 @@ export function CycleEscrowPanel({
   onAutoOpenFired,
   hideSettledRound = false,
 }: CycleEscrowPanelProps) {
-  const { isReady, userAddress, signAndExecute } = useZkLoginSigner();
+  const { isReady, userAddress, recheckSigner, signAndExecute } = useZkLoginSigner();
   const { t, locale } = useTranslation();
   const [summary, setSummary] = useState<CycleEscrowSummary | null>(null);
   const [liveState, setLiveState] = useState<CycleEscrowLiveState | null>(null);
@@ -568,6 +569,15 @@ export function CycleEscrowPanel({
   }, [recipient, statusViewer, memberNames, adminAddress, t]);
   const shareTile = shareTileLabel({ viewerIsRecipient, stage });
 
+  // Beside a money button this tab cannot sign for: the button stays off,
+  // but it says why instead of only dimming (money-press.ts).
+  const signInAgainLine = (button: MoneyButton) =>
+    !isReady ? (
+      <p className="text-xs font-medium text-amber-800" data-testid={`sign-in-again-${button}`}>
+        {t(SIGN_IN_AGAIN_KEYS[button])}
+      </p>
+    ) : null;
+
   // A settled round's sentence, for its reader (completed-round-sentence.ts):
   // "You collected the payout", and "You can open the next round" for the
   // organizer. A language without the parts keeps its whole sentence.
@@ -686,7 +696,8 @@ export function CycleEscrowPanel({
       // any decline signs with the member's own gas (round-sponsorship.ts).
       sponsor?: SponsorRequest,
     ) => {
-      if (!isReady) {
+      // The signer as it is now: the rendered isReady can be stale.
+      if (!recheckSigner()) {
         toast.error(t('toast.signInAgain'));
         return;
       }
@@ -752,7 +763,7 @@ export function CycleEscrowPanel({
       }
     },
     [
-      isReady,
+      recheckSigner,
       signAndExecute,
       refresh,
       rpcClient,
@@ -792,7 +803,8 @@ export function CycleEscrowPanel({
       toast.error(t('escrow.loadFailed'));
       return;
     }
-    if (!isReady) {
+    // The signer as it is now: the rendered isReady can be stale.
+    if (!recheckSigner()) {
       toast.error(t('toast.signInAgain'));
       return;
     }
@@ -901,7 +913,7 @@ export function CycleEscrowPanel({
       if (refusal) void refresh();
     }
   }, [
-    isReady,
+    recheckSigner,
     loadError,
     userAddress,
     isAdmin,
@@ -998,78 +1010,94 @@ export function CycleEscrowPanel({
     return attestation.objectId;
   }, [liveState?.requiresAttestation, userAddress, network]);
 
+  // A press is never silent: no signer says "sign in again", the button
+  // shows "Paying…" before any lookup, and a failed step says so
+  // (money-press.ts).
   const onPayShare = useCallback(async () => {
-    if (!summary || !userAddress) return;
+    if (!summary) return;
+    const owner = recheckSigner();
+    if (!owner) {
+      toast.error(t('toast.signInAgain'));
+      return;
+    }
     const coin = requirePayCoin();
     if (!coin) return;
     const coinType = coin.coinType;
     const sponsor = payShareSponsorRequest(coin, summary.escrowId);
-    const attestationId = await resolveAttestationIdOrAbort();
-    if (attestationId === 'ABORT') return;
+    await pressWithBusy({
+      start: () => setBusy('pay'),
+      finish: () => setBusy(null),
+      fail: (err) => toast.error(moveAbortUserMessage(err) ?? t('toast.genericError', { error: explain(err) })),
+      run: async () => {
+        const attestationId = await resolveAttestationIdOrAbort();
+        if (attestationId === 'ABORT') return;
 
-    if (attestationId) {
-      // Gated contribute: we inline the auto-coin + gated moveCall in a
-      // single builder so the PTB contains the coin split + the
-      // compliance-checked contribute in one atomic transaction.
-      const packageId = getPackageIdForNetwork(network);
-      if (!packageId) {
-        toast.error('Missing package id for this network; restart the dev server.');
-        return;
-      }
-      const contributionAmount = BigInt(contributionAmountBase);
-      const escrowId = summary.escrowId;
-      const ownerAddress = userAddress;
-      // The on-chain *_with_attestation entries take the escrow-pinned
-      // ComplianceConfig as an argument; omitting it is an arity abort —
-      // the dormant bug that silently broke every gated contribution
-      // until 2026-08-23. Resolve it up front and refuse with a readable
-      // message rather than aborting on-chain.
-      const config = await requireComplianceConfigId(network);
-      if ('error' in config) {
-        toast.error(config.error);
-        return;
-      }
-      const complianceConfigId = config.id;
-      const timedTarget = isTimedEscrowEntriesEnabled()
-        ? 'contribute_timed_with_attestation'
-        : 'contribute_with_attestation';
-      const build: TransactionBuilder = async (txb, client) => {
-        const { coinArg } = await preparePaymentCoin({
-          txb,
-          client,
-          owner: ownerAddress,
+        if (attestationId) {
+          // Gated contribute: we inline the auto-coin + gated moveCall in a
+          // single builder so the PTB contains the coin split + the
+          // compliance-checked contribute in one atomic transaction.
+          const packageId = getPackageIdForNetwork(network);
+          if (!packageId) {
+            toast.error('Missing package id for this network; restart the dev server.');
+            return;
+          }
+          const contributionAmount = BigInt(contributionAmountBase);
+          const escrowId = summary.escrowId;
+          const ownerAddress = owner;
+          // The on-chain *_with_attestation entries take the escrow-pinned
+          // ComplianceConfig as an argument; omitting it is an arity abort —
+          // the dormant bug that silently broke every gated contribution
+          // until 2026-08-23. Resolve it up front and refuse with a readable
+          // message rather than aborting on-chain.
+          const config = await requireComplianceConfigId(network);
+          if ('error' in config) {
+            toast.error(config.error);
+            return;
+          }
+          const complianceConfigId = config.id;
+          const timedTarget = isTimedEscrowEntriesEnabled()
+            ? 'contribute_timed_with_attestation'
+            : 'contribute_with_attestation';
+          const build: TransactionBuilder = async (txb, client) => {
+            const { coinArg } = await preparePaymentCoin({
+              txb,
+              client,
+              owner: ownerAddress,
+              coinType,
+              amount: contributionAmount,
+            });
+            txb.moveCall({
+              target: `${packageId}::njangi_cycle_escrow::${timedTarget}`,
+              typeArguments: [coinType],
+              arguments: [
+                txb.object(escrowId),
+                coinArg,
+                txb.object(attestationId),
+                txb.object(complianceConfigId),
+                txb.object('0x6'),
+              ],
+            });
+          };
+          await runWithSigner('pay', build, 120_000_000, sponsor);
+          return;
+        }
+
+        const build = buildContributeWithAutoCoinTx({
+          network,
           coinType,
-          amount: contributionAmount,
+          escrowId: summary.escrowId,
+          contributionAmount: BigInt(contributionAmountBase),
+          ownerAddress: owner,
         });
-        txb.moveCall({
-          target: `${packageId}::njangi_cycle_escrow::${timedTarget}`,
-          typeArguments: [coinType],
-          arguments: [
-            txb.object(escrowId),
-            coinArg,
-            txb.object(attestationId),
-            txb.object(complianceConfigId),
-            txb.object('0x6'),
-          ],
-        });
-      };
-      void runWithSigner('pay', build, 120_000_000, sponsor);
-      return;
-    }
-
-    const build = buildContributeWithAutoCoinTx({
-      network,
-      coinType,
-      escrowId: summary.escrowId,
-      contributionAmount: BigInt(contributionAmountBase),
-      ownerAddress: userAddress,
+        await runWithSigner('pay', build, 100_000_000, sponsor);
+      },
     });
-    void runWithSigner('pay', build, 100_000_000, sponsor);
-  }, [summary, userAddress, network, requirePayCoin, contributionAmountBase, runWithSigner, resolveAttestationIdOrAbort]);
+  }, [summary, recheckSigner, network, requirePayCoin, contributionAmountBase, runWithSigner, resolveAttestationIdOrAbort, t]);
 
   const onCollectPayout = useCallback(async () => {
     if (!summary || !liveState) return;
-    if (!isReady || !userAddress) {
+    const owner = recheckSigner();
+    if (!owner) {
       toast.error(t('toast.signInAgain'));
       return;
     }
@@ -1096,80 +1124,85 @@ export function CycleEscrowPanel({
       return;
     }
 
-    const attestationId = await resolveAttestationIdOrAbort();
-    if (attestationId === 'ABORT') return;
     const sponsor = escrowSponsorRequest('collectPayout', summary.escrowId, coinType);
+    // Busy before the lookups, and a failed one says so (money-press.ts).
+    await pressWithBusy({
+      start: () => setBusy('claim'),
+      finish: () => setBusy(null),
+      fail: (err) => toast.error(moveAbortUserMessage(err) ?? t('toast.genericError', { error: explain(err) })),
+      run: async () => {
+        const attestationId = await resolveAttestationIdOrAbort();
+        if (attestationId === 'ABORT') return;
 
-    if (route.kind === 'redeem-claim') {
-      // Ungated escrows only: the route refuses gated ones. The pass
-      // resolved above still applies the deployment's verification policy
-      // (the gate flag) to this path, but `redeem_claim` takes none.
-      setBusy('claim');
-      const lookup = await findRecipientClaim({
-        client: rpcClient,
-        network,
-        owner: userAddress,
-        escrowId: summary.escrowId,
-        cycleNo: liveState.cycleNo,
-        coinType,
-      });
-      if (lookup.kind !== 'found') {
-        setBusy(null);
-        // A failed read is "try again", never "no claim".
-        setCollectIssue({
-          escrowId: summary.escrowId,
-          kind: lookup.kind === 'absent' ? 'missing' : 'unreadable',
-        });
-        return;
-      }
-      const redeem = buildRedeemClaimTx({
-        network,
-        escrowId: summary.escrowId,
-        claimId: lookup.claim.claimId,
-        coinType,
-        // Same atomic rotation advance as the one-step collect below.
-        circleId,
-      });
-      void runWithSigner('claim', redeem, 120_000_000, sponsor);
-      return;
-    }
+        if (route.kind === 'redeem-claim') {
+          // Ungated escrows only: the route refuses gated ones. The pass
+          // resolved above still applies the deployment's verification policy
+          // (the gate flag) to this path, but `redeem_claim` takes none.
+          const lookup = await findRecipientClaim({
+            client: rpcClient,
+            network,
+            owner,
+            escrowId: summary.escrowId,
+            cycleNo: liveState.cycleNo,
+            coinType,
+          });
+          if (lookup.kind !== 'found') {
+            // A failed read is "try again", never "no claim".
+            setCollectIssue({
+              escrowId: summary.escrowId,
+              kind: lookup.kind === 'absent' ? 'missing' : 'unreadable',
+            });
+            return;
+          }
+          const redeem = buildRedeemClaimTx({
+            network,
+            escrowId: summary.escrowId,
+            claimId: lookup.claim.claimId,
+            coinType,
+            // Same atomic rotation advance as the one-step collect below.
+            circleId,
+          });
+          await runWithSigner('claim', redeem, 120_000_000, sponsor);
+          return;
+        }
 
-    // Same arity requirement as the gated contribute: the on-chain entry
-    // takes the escrow-pinned ComplianceConfig, so resolve it or refuse
-    // readably instead of aborting on-chain.
-    let collectConfigId: string | undefined;
-    if (attestationId) {
-      const config = await requireComplianceConfigId(network);
-      if ('error' in config) {
-        toast.error(config.error);
-        return;
-      }
-      collectConfigId = config.id;
-    }
+        // Same arity requirement as the gated contribute: the on-chain entry
+        // takes the escrow-pinned ComplianceConfig, so resolve it or refuse
+        // readably instead of aborting on-chain.
+        let collectConfigId: string | undefined;
+        if (attestationId) {
+          const config = await requireComplianceConfigId(network);
+          if ('error' in config) {
+            toast.error(config.error);
+            return;
+          }
+          collectConfigId = config.id;
+        }
 
-    const build = attestationId
-      ? buildFinalizeAndRedeemWithAttestationTx({
-          network,
-          escrowId: summary.escrowId,
-          coinType,
-          // Advance the circle's rotation atomically with the payout — without
-          // this the cycle stalls on the same recipient.
-          circleId,
-          attestationObjectId: attestationId,
-          complianceConfigId: collectConfigId as string,
-        })
-      : buildFinalizeAndRedeemTx({
-          network,
-          escrowId: summary.escrowId,
-          coinType,
-          circleId,
-        });
-    void runWithSigner('claim', build, 120_000_000, sponsor);
+        const build = attestationId
+          ? buildFinalizeAndRedeemWithAttestationTx({
+              network,
+              escrowId: summary.escrowId,
+              coinType,
+              // Advance the circle's rotation atomically with the payout — without
+              // this the cycle stalls on the same recipient.
+              circleId,
+              attestationObjectId: attestationId,
+              complianceConfigId: collectConfigId as string,
+            })
+          : buildFinalizeAndRedeemTx({
+              network,
+              escrowId: summary.escrowId,
+              coinType,
+              circleId,
+            });
+        await runWithSigner('claim', build, 120_000_000, sponsor);
+      },
+    });
   }, [
     summary,
     liveState,
-    isReady,
-    userAddress,
+    recheckSigner,
     network,
     requireExitCoinType,
     circleId,
@@ -1347,6 +1380,7 @@ export function CycleEscrowPanel({
               >
                 {openControlLabel(t('escrow.openRound'))}
               </button>
+              {signInAgainLine('open')}
               {!circleIsActive ? (
                 // Deliberately does NOT enumerate the activation requirements.
                 // It used to, and got them wrong: it claimed a non-admin
@@ -1575,6 +1609,7 @@ export function CycleEscrowPanel({
                       ? t('escrow.action.paying')
                       : t('escrow.action.payShare', { amount: friendlyAmount })}
                   </button>
+                  {signInAgainLine('pay')}
                 </>
               )
             ) : null}
@@ -1595,6 +1630,7 @@ export function CycleEscrowPanel({
                       ? t('escrow.action.collecting')
                       : t('escrow.action.collect')}
                   </button>
+                  {signInAgainLine('collect')}
                 </>
               ) : (
                 <p className="text-sm text-slate-700">
@@ -1635,6 +1671,7 @@ export function CycleEscrowPanel({
                     {busy === 'refund' ? t('escrow.action.sendingBack') : t('escrow.action.sendBack')}
                   </button>
                 ) : null}
+                {refundAccess === 'offer' ? signInAgainLine('sendBack') : null}
               </div>
             ) : null}
 
@@ -1651,14 +1688,17 @@ export function CycleEscrowPanel({
                   })}
                 </p>
                 {showAdminRoundControls ? (
-                  <button
-                    type="button"
-                    onClick={onStartRound}
-                    disabled={openControlDisabled}
-                    className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {openControlLabel(t('escrow.reopenRound'))}
-                  </button>
+                  <div className="flex shrink-0 flex-col items-start gap-1">
+                    <button
+                      type="button"
+                      onClick={onStartRound}
+                      disabled={openControlDisabled}
+                      className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {openControlLabel(t('escrow.reopenRound'))}
+                    </button>
+                    {signInAgainLine('open')}
+                  </div>
                 ) : null}
               </div>
             ) : null}
@@ -1705,15 +1745,18 @@ export function CycleEscrowPanel({
                   ) : null}
                 </div>
                 {showAdminRoundControls && nextRound.action === 'open-next-round' ? (
-                  <button
-                    type="button"
-                    onClick={onStartRound}
-                    disabled={openControlDisabled}
-                    title="Open the next member's round so everyone can pay in."
-                    className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {openControlLabel('Open the next round')}
-                  </button>
+                  <div className="flex shrink-0 flex-col items-start gap-1">
+                    <button
+                      type="button"
+                      onClick={onStartRound}
+                      disabled={openControlDisabled}
+                      title="Open the next member's round so everyone can pay in."
+                      className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {openControlLabel('Open the next round')}
+                    </button>
+                    {signInAgainLine('open')}
+                  </div>
                 ) : null}
                 {/* Recovery only, and only while it can actually succeed:
                     the circle still sits on this escrow's round. Shown
@@ -1729,6 +1772,7 @@ export function CycleEscrowPanel({
                     {busy === 'advance' ? 'Advancing…' : 'Advance to next round'}
                   </button>
                 ) : null}
+                {showAdminRoundControls && nextRound.action === 'advance-rotation' ? signInAgainLine('advance') : null}
               </div>
             ) : null}
           </div>
@@ -1772,6 +1816,7 @@ export function CycleEscrowPanel({
                     : t('escrow.action.cancelRound')}
                 </button>
               ) : null}
+              {refundAccess === 'offer' ? signInAgainLine('cancel') : null}
             </div>
           ) : null}
 
