@@ -6108,6 +6108,16 @@ export default function Dashboard() {
       return nextPayoutFor(circle).headline;
     }
 
+    // The fresh read failed: the saved record is not shown as if current.
+    if (liveLifecycle[circle.id] === 'unknown') {
+      return 'Couldn’t check this circle’s status just now.';
+    }
+    // Not active after it started: only a stop or the organizer's close
+    // does that (circle-list-status.ts). Nothing is waiting to fill.
+    if (typeof circle.currentCycle === 'number' && circle.currentCycle > 0) {
+      return 'This circle has ended. Open details to see your security deposit.';
+    }
+
     // People asked to join: say so, rather than only "waiting for members".
     const joinPrompt = joinRequestPromptFor(circle.id, circle.isAdmin, joinRequestReadings[circle.id]);
     if (joinPrompt) {
@@ -6131,8 +6141,15 @@ export default function Dashboard() {
       return `Waiting for ${membersNeeded} more member${membersNeeded === 1 ? '' : 's'} before the circle fills.`;
     }
 
+    // Start moves current_cycle from 0 to 1.
+    if (circle.currentCycle === 0) {
+      return circle.isAdmin
+        ? 'Not started yet. Open Manage to start it.'
+        : 'Not started yet. The organizer starts it when everyone is ready.';
+    }
+
     return 'Circle is inactive right now. Open details to manage or review it.';
-  }, [joinRequestReadings, memberDepositReadings, coinTermsById, nextPayoutFor]);
+  }, [joinRequestReadings, memberDepositReadings, coinTermsById, nextPayoutFor, liveLifecycle]);
 
   const handleCircleJump = useCallback((circleId: string, viewKey: CircleViewKey) => {
     if (!circleId) {
