@@ -10,7 +10,14 @@
 // localStorage holds: localStorage is shared by every tab, so the account in
 // it may be another tab's, or another person's.
 //
-// No imports on purpose: the callback page and the API route both use it.
+// The callback page and the API route both use it, so it imports only
+// modules that import nothing themselves (sanctions-preflight.ts, for the
+// wallet message), never server code.
+
+import { SANCTIONS_BLOCKED_MESSAGE } from './sanctions-preflight';
+
+/** The code /api/zkLogin answers with (403) when the wallet is blocked by the sanctions screen. */
+export const SANCTIONS_BLOCKED = 'SANCTIONS_BLOCKED';
 
 /** The code /api/zkLogin answers with when a callback reaches another tab's sign-in. */
 export const SIGNIN_OTHER_TAB = 'SIGNIN_OTHER_TAB';
@@ -43,8 +50,9 @@ export function tabOwnsStoredAccount(
 /**
  * The plain words the callback page shows for a failed sign-in. Server and
  * provider messages are often technical, so only messages written for people
- * are passed through: SIGNIN_OTHER_TAB, and the "start again from the same
- * tab" prompt (a ZkLoginError with requireRelogin).
+ * are passed through: SIGNIN_OTHER_TAB, SANCTIONS_BLOCKED (the same wallet
+ * message the app shows elsewhere), and the "start again from the same tab"
+ * prompt (a ZkLoginError with requireRelogin).
  */
 export function callbackFailureMessage(error: unknown): string {
   if (typeof error !== 'object' || error === null) return SIGNIN_FAILED_PAGE_MESSAGE;
@@ -54,6 +62,7 @@ export function callbackFailureMessage(error: unknown): string {
     message?: unknown;
   };
   if (code === SIGNIN_OTHER_TAB) return SIGNIN_OTHER_TAB_PAGE_MESSAGE;
+  if (code === SANCTIONS_BLOCKED) return SANCTIONS_BLOCKED_MESSAGE;
   if (requireRelogin === true && typeof message === 'string' && message) return message;
   return SIGNIN_FAILED_PAGE_MESSAGE;
 }
