@@ -40,7 +40,7 @@ export type LiveLifecycleState = 'loading' | 'read' | 'unknown';
 export type ListedCircleStatusTone = 'active' | 'inactive' | 'unknown';
 
 export interface ListedCircleStatus {
-  label: 'Active' | 'Inactive' | 'Status unknown';
+  label: 'Active' | 'Paused between laps' | 'Not started yet' | 'Ended' | 'Inactive' | 'Status unknown';
   tone: ListedCircleStatusTone;
 }
 
@@ -48,13 +48,29 @@ export interface ListedCircleStatus {
  * The status every list spot shows for a circle: its record, unless the
  * fresh read of it failed. While that read is still out the record's own
  * status shows (the list as last read), and is corrected when the read lands.
+ *
+ * "Inactive" said nothing about why. Start moves current_cycle from 0 to 1,
+ * the end of a lap sets paused_after_cycle while the circle stays active,
+ * and only a stop (a vote, the away period, or the organizer's close) turns
+ * an active circle off again (njangi_circles.move). So a record that carries
+ * those fields reads "Not started yet", "Paused between laps" or "Ended".
+ * The list does not read the stop state, so "Ended" covers a stop and a
+ * close alike (the circle page and Manage say which); a record without
+ * current_cycle still reads "Inactive".
  */
 export function listedCircleStatus(
-  circle: { isActive: boolean },
+  circle: { isActive: boolean; isPausedAfterCycle?: boolean | null; currentCycle?: number | null },
   live?: LiveLifecycleState,
 ): ListedCircleStatus {
   if (live === 'unknown') return { label: 'Status unknown', tone: 'unknown' };
-  return circle.isActive ? { label: 'Active', tone: 'active' } : { label: 'Inactive', tone: 'inactive' };
+  if (circle.isActive) {
+    return circle.isPausedAfterCycle === true
+      ? { label: 'Paused between laps', tone: 'active' }
+      : { label: 'Active', tone: 'active' };
+  }
+  if (circle.currentCycle === 0) return { label: 'Not started yet', tone: 'inactive' };
+  if (typeof circle.currentCycle === 'number' && circle.currentCycle > 0) return { label: 'Ended', tone: 'inactive' };
+  return { label: 'Inactive', tone: 'inactive' };
 }
 
 function booleanField(value: unknown): boolean | null {

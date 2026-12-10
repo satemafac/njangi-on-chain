@@ -69,6 +69,8 @@ import {
   safetyTile,
   unreadMemberStatus,
 } from '@/lib/manage-page-copy';
+import { circleLifecycleLabel } from '@/lib/circle-lifecycle-label';
+import { recoveryStateCardLabel } from '@/lib/circle-status-badge';
 import {
   ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER,
   awayDelegateState,
@@ -5010,7 +5012,17 @@ export default function ManageCircle() {
   const mobileWorkspaceButtonClass =
     'rounded-[18px] border border-stone-200 bg-white px-3 py-3 text-left transition hover:border-stone-300 hover:bg-stone-50 sm:rounded-[20px]';
   const activeMembersCount = members.filter((member) => member.status === 'active').length;
-  const circleStatusLabel = circle?.paused ? 'Paused' : circle?.isActive ? 'Active' : 'Inactive';
+  // One word for where the circle stands, everywhere on this page
+  // (circle-lifecycle-label.ts): never "Inactive" for a circle that has not
+  // started, is between laps, or was closed.
+  const circleStatusLabel = circleLifecycleLabel({
+    isActive: circle ? circle.isActive : null,
+    pausedAfterCycle: circle ? circle.paused : null,
+    currentCycle: circle ? circle.currentCycle : null,
+    stopped: recoveryStopped,
+    closedByOrganizer: completionRecord !== null,
+    checking: !circle || (loadingRecoveryStatus && !recoveryStatusError),
+  });
 
   return (
     <div className="min-h-screen bg-[#f6f3ee] text-slate-950 [background-image:radial-gradient(circle_at_top_left,_rgba(255,255,255,0.92),_transparent_30%),radial-gradient(circle_at_top_right,_rgba(226,232,240,0.7),_transparent_26%)]">
@@ -5388,9 +5400,9 @@ export default function ManageCircle() {
                     <div className={panelCardClass}>
                       <p className={sectionEyebrowClass}>Status</p>
                       <div className="mt-3 flex items-center gap-3">
-                        <span className={`h-2.5 w-2.5 rounded-full ${circle.isActive ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
+                        <span className={`h-2.5 w-2.5 rounded-full ${circleStatusLabel === 'Active' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
                         <p className="text-lg font-semibold tracking-tight text-slate-950">
-                          {circle.isActive ? 'Active' : 'Inactive'}
+                          {circleStatusLabel}
                         </p>
                       </div>
                     </div>
@@ -5728,7 +5740,7 @@ export default function ManageCircle() {
                     <div className="flex flex-wrap items-center gap-2">
                       <RecoveryStateBadge
                         rawState={recoveryStatus?.rawState}
-                        stateLabel={recoveryStatus?.stateLabel || (loadingRecoveryStatus ? 'Loading' : 'Active')}
+                        stateLabel={recoveryStateCardLabel(recoveryStatus?.rawState, loadingRecoveryStatus)}
                       />
                       <button
                         type="button"
@@ -5979,11 +5991,7 @@ export default function ManageCircle() {
                             </div>
                           )}
                         </div>
-                      ) : (
-                        <div className="mt-5 rounded-[18px] border border-stone-200 bg-white p-4 text-sm leading-6 text-slate-600">
-                          No proposal is active. The admin can create one when the circle needs to be halted and refunded.
-                        </div>
-                      )}
+                      ) : null}
                     </div>
 
                     {/* The away period guards a running circle; once it is stopped
@@ -7280,7 +7288,7 @@ export default function ManageCircle() {
                         <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
                           circleStatusLabel === 'Active'
                             ? 'bg-emerald-100 text-emerald-800'
-                            : circleStatusLabel === 'Paused'
+                            : circleStatusLabel === 'Paused between laps'
                               ? 'bg-amber-100 text-amber-800'
                               : 'bg-stone-100 text-slate-700'
                         }`}>

@@ -34,6 +34,7 @@ import {
   type EndedDepositReader,
   type EndedDepositView,
 } from '@/lib/ended-circle-deposit';
+import { circleLifecycleLabel } from '@/lib/circle-lifecycle-label';
 import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
 import { cetusService } from '../../../../lib/cetus-service';
 import { ZkLoginClient } from '@/services/zkLoginClient';
@@ -3161,7 +3162,13 @@ export default function ContributeToCircle() {
     : null;
   const circleStatusLabel = endedCopy
     ? circleEnding.kind === 'closed-by-organizer' ? 'Closed' : circleEnding.kind === 'stopped' ? 'Stopped' : 'Ended'
-    : circle?.pausedAfterCycle ? 'Paused' : circle?.isActive ? 'Active' : 'Inactive';
+    : circleLifecycleLabel({
+        isActive: circle ? circle.isActive : null,
+        pausedAfterCycle: circle?.pausedAfterCycle,
+        currentCycle,
+        stopped: circle?.stopped,
+        checking: !circle,
+      });
   const roundStatusCopy = roundMemberStatusCopy(roundStatus);
   const paymentStatusLabel = endedCopy
     ? endedCopy.depositTag
