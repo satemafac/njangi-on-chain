@@ -174,6 +174,14 @@ interface CycleEscrowPanelProps {
   autoOpenWhenReady?: boolean;
   /** Callback fired once the panel kicks off an auto-open. */
   onAutoOpenFired?: () => void;
+  /**
+   * The circle has ended (stopped or closed). Its last round, once collected
+   * or sent back, or when none was opened, is history: render nothing. A
+   * round that still has something to collect or send back stays, and so
+   * does a round that could not be read. The panel keeps reading and
+   * reporting its status either way.
+   */
+  hideSettledRound?: boolean;
 }
 
 function shortenAddress(addr: string | null | undefined): string {
@@ -202,6 +210,7 @@ export function CycleEscrowPanel({
   circleIsActive = true,
   autoOpenWhenReady = false,
   onAutoOpenFired,
+  hideSettledRound = false,
 }: CycleEscrowPanelProps) {
   const { isReady, userAddress, signAndExecute } = useZkLoginSigner();
   const { t, locale } = useTranslation();
@@ -1232,6 +1241,14 @@ export function CycleEscrowPanel({
     requireExitCoinType,
     runWithSigner,
   ]);
+
+  if (
+    hideSettledRound
+    && !loadError
+    && (stage === 'completed' || stage === 'refunded' || stage === 'no-round-open')
+  ) {
+    return null;
+  }
 
   return (
     <section className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
