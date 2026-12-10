@@ -44,13 +44,46 @@ export function isRecoveryStopped(recoveryState: number | null): boolean | null 
 }
 
 /**
+ * Settings every CircleConfig has carried, from the lineages that predate
+ * recovery to the current one. Their presence shows the config was read
+ * whole, not as an empty or partial record.
+ */
+const CIRCLE_CONFIG_SETTINGS_KEYS = ['contribution_amount', 'security_deposit', 'cycle_length', 'max_members'] as const;
+
+/**
+ * True when `configFields` is a CircleConfig read whole (its settings are
+ * there) that has no `recovery_state` key at all. Circles from package
+ * lineages that predate recovery have such a config: no recovery exists for
+ * them, so they cannot have been stopped. A current config always carries
+ * the key; a key that is present but unreadable is not this case.
+ */
+export function configPredatesRecovery(configFields: Record<string, unknown> | null | undefined): boolean {
+  if (!configFields) return false;
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(configFields, key);
+  return !has('recovery_state') && CIRCLE_CONFIG_SETTINGS_KEYS.every(has);
+}
+
+export interface RecoveryStopReadOptions {
+  /**
+   * What a config that predates recovery (configPredatesRecovery) reads as.
+   * 'unknown' (the default) is null, which the round panel's cancel never
+   * acts on. 'not-stopped' is false, which is the truth for the dashboard
+   * list: the read succeeded and that circle type has no stop.
+   */
+  configWithoutRecovery?: 'unknown' | 'not-stopped';
+}
+
+/**
  * Whether `circleId`'s recovery has executed (STOPPED or REFUNDED). Null when
- * the config could not be found or read: unknown, never false.
+ * the config could not be found or read: unknown, never false. A config that
+ * predates recovery is null too, unless `options.configWithoutRecovery` is
+ * 'not-stopped'.
  */
 export async function readCircleRecoveryStopped(
   circleId: string,
   network: NetworkType,
   client?: SuiClient,
+  options?: RecoveryStopReadOptions,
 ): Promise<boolean | null> {
   const rpcClient =
     client ??
@@ -60,6 +93,7 @@ export async function readCircleRecoveryStopped(
     });
   try {
     const fields = await getCircleConfigFields(rpcClient, circleId, { network });
+    if (options?.configWithoutRecovery === 'not-stopped' && configPredatesRecovery(fields)) return false;
     return isRecoveryStopped(parseRecoveryStateValue(fields));
   } catch (err) {
     console.warn('[circle-recovery-state] could not read recovery_state for', circleId, err);
