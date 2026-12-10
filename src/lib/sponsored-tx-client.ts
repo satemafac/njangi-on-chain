@@ -15,12 +15,16 @@
 // server would have regained an arbitrary-signing oracle by a longer route and
 // the entire exercise would be void. So we re-derive the transaction kind from
 // the returned bytes and require it to be byte-identical to what we built, with
-// the sender pinned to our own address. Gas data is the only permitted delta —
-// that is the sponsor's entire job.
+// the sender pinned to our own address. Gas data (and the expiration that
+// comes with it) is the only permitted delta — that is the sponsor's entire
+// job. The bytes are read with Sui's full TransactionData schema
+// (sponsored-tx-data.ts): the sponsor's address-balance gas uses an expiration
+// @mysten/sui 1.x cannot parse.
 
 import { Transaction } from '@mysten/sui/transactions';
 import { toBase64, fromBase64 } from '@mysten/sui/utils';
 import type { SuiClient } from '@mysten/sui/client';
+import { checkSponsoredTransactionBytes, SponsoredBytesRejected } from './sponsored-tx-data';
 import {
   loadSignerSession,
   signTransactionBytes,
@@ -55,31 +59,45 @@ export interface SponsoredExecuteResult {
  * a routine "sponsorship unavailable". Callers catch and fall back to
  * self-paid, so a false positive degrades cost rather than breaking the user —
  * but it must be logged loudly, because a comparator that is too strict looks
- * exactly like sponsorship quietly never working.
+ * exactly like sponsorship quietly never working. trySponsoredExecute reports
+ * every refusal to Sentry for that reason.
+ *
+ * Reads the bytes without the network: the kind is serialized again from the
+ * parsed TransactionData and compared byte for byte (sponsored-tx-data.ts).
+ * `_client` is no longer used and stays only for existing callers.
  */
 export async function assertSponsoredMatchesKind(
   sponsoredBytes: Uint8Array,
   expectedKindBytes: Uint8Array,
   expectedSender: string,
-  client: SuiClient,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so existing callers compile
+  _client?: SuiClient,
 ): Promise<void> {
-  const sponsoredTx = Transaction.from(sponsoredBytes);
+  checkSponsoredTransactionBytes(sponsoredBytes, expectedKindBytes, expectedSender);
+}
 
-  const sender = sponsoredTx.getData().sender;
-  if (!sender || sender.toLowerCase() !== expectedSender.toLowerCase()) {
-    throw new Error(
-      `Sponsored transaction sender ${sender ?? '(none)'} does not match this session (${expectedSender}).`,
-    );
-  }
-
-  // Re-serialize just the command portion and compare against what we sent.
-  // Any added MoveCall, TransferObjects, or altered argument changes these
-  // bytes; a swapped gas coin does not.
-  const roundTripped = await sponsoredTx.build({ client, onlyTransactionKind: true });
-  if (toBase64(roundTripped) !== toBase64(expectedKindBytes)) {
-    throw new Error(
-      'Sponsored transaction body does not match the transaction this client built. Refusing to sign.',
-    );
+/**
+ * Tell Sentry the sponsor's bytes were refused before signing. Kept apart from
+ * the sponsor declining (console.info only): a decline is policy, a refusal is
+ * either tampering or a verifier that can no longer read honest bytes, and the
+ * second one stayed invisible for two months. No address or bytes are sent.
+ */
+async function reportRefusedSponsorBytes(action: string, err: unknown): Promise<void> {
+  const reason = err instanceof SponsoredBytesRejected ? err.reason : 'unexpected';
+  const detail = err instanceof SponsoredBytesRejected
+    ? err.detail ?? null
+    : err instanceof Error
+      ? err.name
+      : null;
+  try {
+    const Sentry = await import('@sentry/nextjs');
+    Sentry.captureMessage('Sponsored transaction refused before signing; paying own gas', {
+      level: 'error',
+      tags: { feature: 'gas-sponsorship', sponsorship_outcome: 'verify_refused', reason, action },
+      extra: { detail },
+    });
+  } catch {
+    // Reporting never stands between the member and the self-paid fallback.
   }
 }
 
@@ -187,12 +205,13 @@ export async function trySponsoredExecute(args: {
 
     // 3. Verify before signing. See the note on assertSponsoredMatchesKind.
     const sponsoredBytes = fromBase64(prepared.bytes);
-    await assertSponsoredMatchesKind(
-      sponsoredBytes,
-      kindBytes,
-      session.userAddress,
-      args.client,
-    );
+    try {
+      await assertSponsoredMatchesKind(sponsoredBytes, kindBytes, session.userAddress);
+    } catch (err) {
+      console.warn('[sponsored-tx] sponsor bytes refused before signing, paying own gas:', err);
+      await reportRefusedSponsorBytes(args.action, err);
+      return null;
+    }
 
     // 4. Sign locally. This is the step the server structurally cannot do.
     const signature = await signTransactionBytes(session, sponsoredBytes);
