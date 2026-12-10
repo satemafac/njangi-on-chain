@@ -18,7 +18,7 @@ import {
   clearSignerSession,
   loadSignerSession,
   saveSignerSession,
-} from '@/lib/zklogin-client-signer';
+} from '@/lib/zklogin-signer-session';
 
 
 // Define the interface for the context

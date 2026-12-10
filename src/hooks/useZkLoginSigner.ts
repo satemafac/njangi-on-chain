@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  loadSignerSession,
-  type ClientSignerResult,
-  type ClientSignerSession,
-  type SignTransactionInput,
+// Every page mounts this hook (the signed-in-elsewhere banner), so it reads
+// the tab's session from the light module and loads the signing code, with
+// the zkLogin math behind it (about 440 kB compressed), only when something
+// signs.
+import { loadSignerSession } from '@/lib/zklogin-signer-session';
+import type {
+  ClientSignerResult,
+  ClientSignerSession,
+  SignTransactionInput,
 } from '@/lib/zklogin-client-signer';
-import {
-  signAndExecuteSponsoredFirst,
-  type SponsoredFirstResult,
-  type SponsorRequest,
-} from '@/lib/sponsored-first-signer';
+import type { SponsoredFirstResult, SponsorRequest } from '@/lib/sponsored-first-signer';
 import { getSigningSuiClient } from '@/lib/signing-sui-client';
 import { listenForSignerChanges, sameSignerSession } from '@/lib/signer-session-watch';
 import {
@@ -114,6 +114,7 @@ export function useZkLoginSigner() {
       }
       const network = overrides?.network ?? current.network;
       const client = getClient(network);
+      const { signAndExecuteSponsoredFirst } = await import('@/lib/sponsored-first-signer');
       return signAndExecuteSponsoredFirst(current, client, input, overrides?.sponsor);
     },
     [recheck, getClient],

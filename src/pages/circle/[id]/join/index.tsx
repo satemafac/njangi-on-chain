@@ -36,8 +36,9 @@ import type { GetServerSideProps } from 'next';
 import {
   buildInviteShareCopy,
   normalizeCircleIdParam,
-  readInvitePreview,
+  readInviteDetails,
   type InvitePreview,
+  type InviteTerms,
 } from '@/lib/invite-preview';
 import { getCurrentNetwork } from '@/services/network-config';
 import { circleCoinFromConfig, formatUsdcFromCents, type CircleCoin } from '@/lib/circle-coin-display';
@@ -114,6 +115,11 @@ interface TransactionInputData {
 interface JoinCircleProps {
   /** Server-side read for the share card; null when the read failed or the id was bad. */
   invitePreview: InvitePreview | null;
+  /**
+   * The rest of the terms from the same server read, shown with the name
+   * until the page's own read answers; null when the read failed.
+   */
+  inviteTerms: InviteTerms | null;
 }
 
 /**
@@ -127,16 +133,16 @@ export const getServerSideProps: GetServerSideProps<JoinCircleProps> = async ({ 
   const circleId = normalizeCircleIdParam(params?.id);
   res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
   if (!circleId) {
-    return { props: { invitePreview: null } };
+    return { props: { invitePreview: null, inviteTerms: null } };
   }
   // The reading client: without one the helper reads over JSON-RPC, which
   // testnet no longer serves, and every card falls back to generic copy.
   const network = getCurrentNetwork();
-  const invitePreview = await readInvitePreview(circleId, network, getReadingSuiClient(network));
-  return { props: { invitePreview } };
+  const details = await readInviteDetails(circleId, network, getReadingSuiClient(network));
+  return { props: { invitePreview: details?.preview ?? null, inviteTerms: details?.terms ?? null } };
 };
 
-export default function JoinCircle({ invitePreview }: JoinCircleProps) {
+export default function JoinCircle({ invitePreview, inviteTerms }: JoinCircleProps) {
   const router = useRouter();
   const { id } = router.query;
   const { t } = useTranslation();
@@ -246,6 +252,12 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
       // which nothing serves off JSON-RPC: its failure is caught below.
       const client = getSuiClientFromPool(getCurrentRpcUrl());
 
+      // The circle's dynamic fields need only its id, so their read starts
+      // with the object's instead of after it. Awaited below; a failure there
+      // throws to the load error like any other read.
+      const dynamicFieldsRead = listDynamicFields(id as string);
+      dynamicFieldsRead.catch(() => undefined);
+
       // Get circle object (any other Move type throws: it is not a circle)
       const objectData = await readObject(
         id as string,
@@ -278,65 +290,79 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
 
       // Get dynamic fields: the whole list, or a throw (a partial list would
       // hide the CircleConfig and leave the terms at their defaults).
-      const dynamicFields = await listDynamicFields(id as string);
+      const dynamicFields = await dynamicFieldsRead;
       console.log('Join - Dynamic Fields:', dynamicFields);
+
+      // The CircleConfig the complete list names. A failed read throws to the
+      // load error, never to the default terms; null means only that the
+      // list has no CircleConfig field.
+      const configFields = await getCircleConfigFieldsFromDynamicFields(
+        getReadingSuiClient(),
+        dynamicFields,
+      );
 
       // --- Fetch Event/Transaction Data (like dashboard) ---
       let transactionInput: TransactionInputData | undefined;
       let circleCreationEventData: CircleCreationEventData | undefined;
       let creationTxUnread = false;
 
-      // 1. Fetch CircleCreated event: every event, or a throw to the load error.
-      const circleEvents = await readAllEvents({
-        MoveEventType: `${determinedPackageId}::njangi_circles::CircleCreated`,
-      });
-      const createEvent = circleEvents.find(event =>
-        (event.parsedJson as { circle_id?: string })?.circle_id === id
-      );
-      console.log('Join - Found creation event:', !!createEvent);
+      // The creation event and transaction only fill in what a circle without
+      // a CircleConfig lacks: the config holds every term they carry, and its
+      // values win below. A circle with a config skips this package-wide
+      // event scan and its transaction read (four round trips on a phone).
+      if (!configFields) {
+        // 1. Fetch CircleCreated event: every event, or a throw to the load error.
+        const circleEvents = await readAllEvents({
+          MoveEventType: `${determinedPackageId}::njangi_circles::CircleCreated`,
+        });
+        const createEvent = circleEvents.find(event =>
+          (event.parsedJson as { circle_id?: string })?.circle_id === id
+        );
+        console.log('Join - Found creation event:', !!createEvent);
 
-      if (createEvent?.parsedJson) {
-        circleCreationEventData = createEvent.parsedJson as CircleCreationEventData;
-      }
+        if (createEvent?.parsedJson) {
+          circleCreationEventData = createEvent.parsedJson as CircleCreationEventData;
+        }
 
-      try {
-        // 2. Fetch Transaction Block for inputs (if possible)
-        if (createEvent?.id?.txDigest) {
-          const txData = await client.getTransactionBlock({
-            digest: createEvent.id.txDigest,
-            options: { showInput: true } // Only need inputs
-          });
-          console.log('Join - Transaction data fetched:', !!txData);
-          if (txData?.transaction?.data?.transaction?.kind === 'ProgrammableTransaction') {
-            const tx = txData.transaction.data.transaction;
-            const inputs = tx.inputs || [];
-            console.log('Join - Transaction inputs:', inputs);
-            // Try to find cycle_day and currency_type
-            if (inputs.length > 6 && inputs[6].type === 'pure' && inputs[6].valueType === 'u64') {
-              transactionInput = { cycle_day: Number(inputs[6].value) };
-              console.log(`Join - Found cycle_day ${transactionInput.cycle_day} from tx`);
-            }
-            // Look for currency_type in transaction inputs
-            const currencyInput = inputs.find((input) => 
-              input.type === 'pure' && 
-              'value' in input &&
-              typeof input.value === 'string' && 
-              ['USD', 'XAF', 'NGN', 'EUR', 'GBP'].includes(input.value)
-            );
-            if (currencyInput && 'value' in currencyInput) {
-              transactionInput = { 
-                ...transactionInput, 
-                currency_type: currencyInput.value as string
-              };
-              console.log(`Join - Found currency_type ${currencyInput.value} from tx`);
+        try {
+          // 2. Fetch Transaction Block for inputs (if possible)
+          if (createEvent?.id?.txDigest) {
+            const txData = await client.getTransactionBlock({
+              digest: createEvent.id.txDigest,
+              options: { showInput: true } // Only need inputs
+            });
+            console.log('Join - Transaction data fetched:', !!txData);
+            if (txData?.transaction?.data?.transaction?.kind === 'ProgrammableTransaction') {
+              const tx = txData.transaction.data.transaction;
+              const inputs = tx.inputs || [];
+              console.log('Join - Transaction inputs:', inputs);
+              // Try to find cycle_day and currency_type
+              if (inputs.length > 6 && inputs[6].type === 'pure' && inputs[6].valueType === 'u64') {
+                transactionInput = { cycle_day: Number(inputs[6].value) };
+                console.log(`Join - Found cycle_day ${transactionInput.cycle_day} from tx`);
+              }
+              // Look for currency_type in transaction inputs
+              const currencyInput = inputs.find((input) => 
+                input.type === 'pure' && 
+                'value' in input &&
+                typeof input.value === 'string' && 
+                ['USD', 'XAF', 'NGN', 'EUR', 'GBP'].includes(input.value)
+              );
+              if (currencyInput && 'value' in currencyInput) {
+                transactionInput = { 
+                  ...transactionInput, 
+                  currency_type: currencyInput.value as string
+                };
+                console.log(`Join - Found currency_type ${currencyInput.value} from tx`);
+              }
             }
           }
+        } catch (error) {
+          // Not served off JSON-RPC. The CircleConfig below supplies what this
+          // gave; when there is none, the check after it stops the load.
+          creationTxUnread = true;
+          logSuiReadError('Join - Error fetching the creation transaction:', error);
         }
-      } catch (error) {
-        // Not served off JSON-RPC. The CircleConfig below supplies what this
-        // gave; when there is none, the check after it stops the load.
-        creationTxUnread = true;
-        logSuiReadError('Join - Error fetching the creation transaction:', error);
       }
 
       // --- Process Extracted Data (Prioritize sources) ---
@@ -367,14 +393,6 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
         configValues.cycleDay = transactionInput.cycle_day;
       }
       console.log('Join - Config after Tx/Event:', configValues);
-
-      // The CircleConfig the complete list names. A failed read throws to the
-      // load error, never to the default terms; null means only that the
-      // list has no CircleConfig field.
-      const configFields = await getCircleConfigFieldsFromDynamicFields(
-        getReadingSuiClient(),
-        dynamicFields,
-      );
 
       if (configFields) {
         console.log('Join - CircleConfig fields:', configFields);
@@ -911,6 +929,29 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
   const primaryActionClass =
     'inline-flex w-full items-center justify-center rounded-full bg-[#171923] px-5 py-3.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#10131b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70819b]/35';
 
+  const renderSignInSection = () => (
+    <section className={sectionCardClass}>
+      <div className="flex items-start gap-4">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ddd4c5] bg-white">
+          <LogIn className="h-5 w-5 text-[#5f6b7f]" />
+        </div>
+        <div>
+          <span className={eyebrowClass}>Authentication</span>
+          <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
+            {t('join.signInToRequest')}
+          </h3>
+          <p className="mt-4 text-sm leading-7 text-[#667085]">
+            {t('join.signInBody')}
+          </p>
+        </div>
+      </div>
+      <LoginButton
+        variant="landing"
+        className="mt-6 sm:!grid-cols-1"
+      />
+    </section>
+  );
+
   const renderBackButton = () => (
     <div className="mb-6 sm:mb-8">
       <button
@@ -1025,7 +1066,101 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
           {renderBackButton()}
 
           <div className={shellCardClass}>
-            {loading ? (
+            {loading && invitePreview?.name ? (
+              // The server's read of this circle, in the first HTML: a friend
+              // on a slow phone sees the name, the terms and how to ask while
+              // the page's own read runs; that read then replaces all of it.
+              // Only what the server read is shown, never a default.
+              <>
+                <div className="grid gap-8 border-b border-[#ece4d7] px-6 py-8 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_340px]">
+                  <div className="space-y-4">
+                    <span className={eyebrowClass}>{t('join.eyebrow')}</span>
+                    <div className="space-y-3">
+                      <h1 className="text-3xl font-semibold tracking-[-0.05em] text-[#171923] sm:text-[3rem]">
+                        {invitePreview.name}
+                      </h1>
+                      <p className="max-w-2xl text-base leading-8 text-[#5f6b7f]">
+                        {t('join.reviewTerms')}
+                      </p>
+                    </div>
+                  </div>
+
+                  {invitePreview.contributionUsd !== null ? (
+                    <div className={sectionCardClass}>
+                      <span className={eyebrowClass}>At a glance</span>
+                      <dl className="mt-6 space-y-4">
+                        <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
+                          <dt className="text-sm font-medium text-[#667085]">
+                            {t('join.contribution')}
+                          </dt>
+                          <dd>
+                            <CurrencyDisplay
+                              usd={invitePreview.contributionUsd}
+                              sui={inviteTerms?.contributionSui ?? undefined}
+                              usdc={inviteTerms?.contributionUsdc ?? null}
+                              coin={inviteTerms?.coin ?? null}
+                              currencyType={inviteTerms?.currencyType ?? 'USD'}
+                              className="items-end text-right"
+                            />
+                          </dd>
+                        </div>
+                        {inviteTerms && inviteTerms.depositUsd !== null ? (
+                          <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
+                            <dt className="text-sm font-medium text-[#667085]">
+                              {t('join.securityDeposit')}
+                            </dt>
+                            <dd>
+                              <CurrencyDisplay
+                                usd={inviteTerms.depositUsd}
+                                sui={inviteTerms.depositSui ?? undefined}
+                                usdc={inviteTerms.depositUsdc}
+                                coin={inviteTerms.coin}
+                                currencyType={inviteTerms.currencyType ?? 'USD'}
+                                className="items-end text-right"
+                              />
+                            </dd>
+                          </div>
+                        ) : null}
+                        {invitePreview.cycleLength !== null && inviteTerms && inviteTerms.cycleDay !== null ? (
+                          <div className="flex items-start justify-between gap-4">
+                            <dt className="text-sm font-medium text-[#667085]">
+                              Contribution cadence
+                            </dt>
+                            <dd className="text-right text-sm font-semibold text-[#171923]">
+                              {formatCycleInfo(invitePreview.cycleLength, inviteTerms.cycleDay)}
+                            </dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-6 px-6 py-8 sm:px-8">
+                  {/* Signing in is safe to offer before the page's own read:
+                      the request itself is sent only after it. */}
+                  {inviteTerms?.requestsOpen === true && !isAuthenticated ? renderSignInSection() : null}
+                  <p className="flex items-center gap-3 text-sm leading-7 text-[#667085]">
+                    <svg
+                      className="h-4 w-4 shrink-0 animate-spin text-[#70819b]"
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      />
+                    </svg>
+                    We&apos;re checking the contribution terms and whether you already
+                    have an active request.
+                  </p>
+                </div>
+              </>
+            ) : loading ? (
               <>
                 <div className="border-b border-[#ece4d7] px-6 py-8 sm:px-8">
                   <span className={eyebrowClass}>Join circle</span>
@@ -1312,26 +1447,7 @@ export default function JoinCircle({ invitePreview }: JoinCircleProps) {
                         </div>
                       </section>
                     ) : !isAuthenticated ? (
-                      <section className={sectionCardClass}>
-                        <div className="flex items-start gap-4">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ddd4c5] bg-white">
-                            <LogIn className="h-5 w-5 text-[#5f6b7f]" />
-                          </div>
-                          <div>
-                            <span className={eyebrowClass}>Authentication</span>
-                            <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                              {t('join.signInToRequest')}
-                            </h3>
-                            <p className="mt-4 text-sm leading-7 text-[#667085]">
-                              {t('join.signInBody')}
-                            </p>
-                          </div>
-                        </div>
-                        <LoginButton
-                          variant="landing"
-                          className="mt-6 sm:!grid-cols-1"
-                        />
-                      </section>
+                      renderSignInSection()
                     ) : hasPendingRequest ? (
                       <section className={sectionCardClass}>
                         <div className="flex items-start gap-4">
