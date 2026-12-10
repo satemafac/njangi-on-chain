@@ -2,11 +2,12 @@ import React, { useState, useCallback } from 'react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, User, Info, Shuffle } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, User, Info, Shuffle } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { shuffleDistinct } from '@/lib/rotation-shuffle';
 import { rotationMemberLabel } from '@/lib/rotation-member-label';
 import { organizerRowLabel, organizerTagShown } from '@/lib/member-list-label';
+import { moveByOne } from '@/lib/rotation-move';
 
 interface Member {
   address: string;
@@ -25,6 +26,10 @@ interface SortableMemberProps {
   isAdmin: boolean;
   viewerIsOrganizer: boolean;
   viewerName?: string | null;
+  /** How many rows the list has, so the last row's "down" is off. */
+  count: number;
+  /** Moves this row one place: -1 up (paid sooner), 1 down. */
+  onMove: (index: number, direction: -1 | 1) => void;
 }
 
 interface RotationOrderListProps {
@@ -58,6 +63,8 @@ const SortableMember: React.FC<SortableMemberProps> = ({
   isAdmin,
   viewerIsOrganizer,
   viewerName,
+  count,
+  onMove,
 }) => {
   const label = organizerRowLabel(
     rotationMemberLabel(member.address, memberNames, shortenAddress),
@@ -110,10 +117,26 @@ const SortableMember: React.FC<SortableMemberProps> = ({
           </div>
         </div>
       </div>
-      <div className="flex items-center space-x-2">
-        <div className="flex items-center justify-center w-8 h-8 bg-blue-50 rounded-full">
-          {index + 1}
-        </div>
+      {/* Up and down, for a phone: dragging was the only way to reorder. */}
+      <div className="ml-2 flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onMove(index, -1)}
+          disabled={index === 0}
+          aria-label={`Move ${label.primary} up to position ${index}`}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronUp size={18} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onMove(index, 1)}
+          disabled={index === count - 1}
+          aria-label={`Move ${label.primary} down to position ${index + 2}`}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronDown size={18} />
+        </button>
       </div>
     </div>
   );
@@ -165,6 +188,10 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
    * happened, and pressing it again just queued another confirmation for a
    * different order.
    */
+  const handleMove = useCallback((index: number, direction: -1 | 1) => {
+    setMemberList((current) => moveByOne(current, index, direction));
+  }, []);
+
   const handleShuffle = useCallback(() => {
     setMemberList((current) => shuffleDistinct(current, (member) => member.address));
   }, []);
@@ -180,8 +207,9 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
       <h3 className="text-lg font-medium text-gray-900 mb-2">Manage Rotation Order</h3>
       <div className="text-sm text-gray-500 mb-4 flex items-center">
         <p>
-          Drag and drop members to set the order in which they will receive payouts. 
-          Position 1 will receive the first payout, position 2 the second, and so on.
+          Drag members, or use the up and down arrows, to set the order in which they
+          will receive payouts. Position 1 will receive the first payout, position 2 the
+          second, and so on.
         </p>
         <Tooltip.Provider>
           <Tooltip.Root>
@@ -230,6 +258,8 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
                 isAdmin={member.address === adminAddress}
                 viewerIsOrganizer={isCurrentUserAdmin}
                 viewerName={currentUserName}
+                count={memberList.length}
+                onMove={handleMove}
               />
             ))}
           </div>
