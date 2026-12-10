@@ -11,6 +11,8 @@ type CallbackStatusShellProps = {
   lead: string;
   helper: string;
   chips?: string[];
+  /** Shown on an error: how to start again from this tab. */
+  action?: React.ReactNode;
 };
 
 const STEPS = [
@@ -31,6 +33,7 @@ export function CallbackStatusShell({
   lead,
   helper,
   chips = ['OAuth callback', 'zkLogin proof', 'Secure redirect'],
+  action,
 }: CallbackStatusShellProps) {
   const normalizedProgress = clampProgress(progress);
   const isError = tone === 'error';
@@ -174,10 +177,10 @@ export function CallbackStatusShell({
                   Recovery
                 </p>
                 <p className="mt-4 text-sm leading-7 text-[#667085]">
-                  The current sign-in attempt could not be completed. You&apos;ll be
-                  taken back to the entry point so you can retry with a clean
-                  session.
+                  This sign-in didn&apos;t finish, so this tab isn&apos;t signed in.
+                  Start a new sign-in from this tab.
                 </p>
+                {action ? <div className="mt-4">{action}</div> : null}
               </div>
             )}
 
