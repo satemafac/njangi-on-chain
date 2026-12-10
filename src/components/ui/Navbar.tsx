@@ -9,6 +9,7 @@ import { useRouter } from 'next/router';
 import type { JoinRequest } from '@/services/database-service';
 import { classifyJoinRequestQueueFailure, joinRequestBellNotice } from '@/lib/join-request-access-copy';
 import LocaleSwitcher from '@/components/ui/LocaleSwitcher';
+import { SignInProviderBadge } from '@/components/SignInProvider';
 
 // Bundled (src/fonts, SIL OFL 1.1) so a build never downloads it; see src/lib/fonts.ts.
 const wordmarkFont = localFont({
@@ -398,6 +399,7 @@ export const Navbar: React.FC = () => {
                       sideOffset={5}
                     >
                       {account.name || 'My Profile'}
+                      <SignInProviderBadge variant="inline" className="mt-1" />
                       <Tooltip.Arrow className="fill-gray-800" />
                     </Tooltip.Content>
                   </Tooltip.Portal>
@@ -622,6 +624,7 @@ export const Navbar: React.FC = () => {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-sm font-medium text-slate-950">{account.name || 'My Account'}</span>
+                  <SignInProviderBadge className="my-1 self-start" />
                   <span className="text-xs text-slate-500">View dashboard</span>
                 </div>
               </button>

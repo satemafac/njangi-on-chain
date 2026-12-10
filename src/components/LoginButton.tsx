@@ -22,7 +22,7 @@ type LoginButtonViewProps = LoginButtonProps & {
 
 const providers: OAuthProvider[] = ['Google', 'Facebook', 'Apple'];
 
-function ProviderIcon({
+export function ProviderIcon({
   provider,
   className,
 }: {
