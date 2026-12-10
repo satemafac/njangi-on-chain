@@ -153,23 +153,63 @@ async function validateSession(sessionId: string | undefined, action: string): P
   return session;
 }
 
+// The attributes the session cookie is set with. Expiring it repeats them, so
+// the expiry names the same cookie the browser holds.
+function sessionCookieAttributes(): string[] {
+  const attributes = ['Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (process.env.NODE_ENV === 'production') {
+    attributes.push('Secure');
+  }
+  return attributes;
+}
+
 // Helper to set session cookie
 function setSessionCookie(res: NextApiResponse, sessionId: string) {
-  const cookieValue = `session-id=${sessionId}`;
-  const cookieOptions = [
-    cookieValue,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    // Set a long Max-Age since we handle expiration with maxEpoch
-    'Max-Age=86400',
-  ];
+  res.setHeader(
+    'Set-Cookie',
+    [
+      `session-id=${sessionId}`,
+      ...sessionCookieAttributes(),
+      // Set a long Max-Age since we handle expiration with maxEpoch
+      'Max-Age=86400',
+    ].join('; '),
+  );
+}
 
-  if (process.env.NODE_ENV === 'production') {
-    cookieOptions.push('Secure');
+// Sign-out: the browser drops the session cookie at once.
+function expireSessionCookie(res: NextApiResponse) {
+  res.setHeader('Set-Cookie', ['session-id=', ...sessionCookieAttributes(), 'Max-Age=0'].join('; '));
+}
+
+/**
+ * Sign-out ends the server session this browser's cookie names, and only that
+ * one: the same account signed in on another device keeps its own session.
+ *
+ * The cookie is expired on every answer, before the store is touched, so the
+ * browser forgets the session even when the row cannot be deleted. A row that
+ * survives a store outage expires on its own (the registry's TTL), and no
+ * browser holds its id any more.
+ */
+async function endServerSession(res: NextApiResponse, sessionId: string | undefined) {
+  expireSessionCookie(res);
+  if (!sessionId) {
+    return res.status(200).json({ signedOut: true });
   }
-
-  res.setHeader('Set-Cookie', cookieOptions.join('; '));
+  PROCESSING_SESSIONS.delete(sessionId);
+  try {
+    // Deleting a row that is already gone is not an error: the result is the same.
+    await sessions.delete(sessionId);
+  } catch (err) {
+    console.error('logout: the session store could not delete the session', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return res.status(503).json({
+      signedOut: true,
+      error: 'The server could not end the session now. It expires on its own.',
+      code: 'SESSION_STORE_UNAVAILABLE',
+    });
+  }
+  return res.status(200).json({ signedOut: true });
 }
 
 // Helper to clear session cookie
@@ -218,6 +258,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     const { action, jwt, provider, network, origin } = req.body;
     let sessionId = req.cookies['session-id'];
+
+    // Answered before the session-state log below: that log reads the store,
+    // and a store that is down must not stop sign-out from expiring the cookie.
+    if (action === 'logout') {
+      return await endServerSession(res, sessionId);
+    }
 
     // Always log the current session state for debugging. Never the
     // session id itself: the cookie value is the session's credential.
