@@ -151,7 +151,7 @@ export type CadenceHintKey =
 /**
  * The line under "How often" for a monthly or quarterly circle: when rounds
  * fall due and how long a full turn takes. While the schedule spaces rounds
- * a week or more apart, everyone is paid once in about a month (3 months);
+ * a week or more apart, everyone gets one turn in about a month (3 months);
  * closer than that, the week each round gets sets the pace: a round about
  * every week, a full turn in about as many weeks as members. Null for
  * weekly, or while the member count is out of range. `locale` formats the
