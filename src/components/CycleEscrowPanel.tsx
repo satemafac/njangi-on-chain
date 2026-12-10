@@ -152,6 +152,12 @@ interface CycleEscrowPanelProps {
    */
   onRoundStageChange?: (round: { stage: EscrowStage; recipient: string | null }) => void;
   /**
+   * The circle-wide number of the round the panel shows (round-number.ts),
+   * null until it can be placed: the manage page's "What's next" card names
+   * the round with it, and says "this round" while it is null.
+   */
+  onRoundLabelChange?: (roundNo: number | null) => void;
+  /**
    * The signed-in member's address as the page knows it. The status above
    * falls back to it when the zkLogin signer is not loaded (a new tab drops
    * it while the login itself stands), so a member who paid still reads
@@ -220,6 +226,7 @@ export function CycleEscrowPanel({
   adminAddress,
   onRoundStatusChange,
   onRoundStageChange,
+  onRoundLabelChange,
   viewerAddress,
   onTransactionSettled,
   showAdminOpenButton = false,
@@ -494,6 +501,10 @@ export function CycleEscrowPanel({
   useEffect(() => {
     onRoundStageChange?.({ stage, recipient });
   }, [stage, recipient, onRoundStageChange]);
+
+  useEffect(() => {
+    onRoundLabelChange?.(roundLabel);
+  }, [roundLabel, onRoundLabelChange]);
 
   // Who may send an expired round's contributions back: every member of the
   // round, the admin included, never only the admin. An unreadable member
