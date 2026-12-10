@@ -20,6 +20,8 @@ import {
   setZkLoginSession,
 } from '@/lib/zklogin-session-registry';
 import { screenAddress, sanctionsErrorBody } from '@/lib/sanctions';
+import { signInFromAnotherTab } from '@/lib/signin-tab-check';
+import { SIGNIN_OTHER_TAB, SIGNIN_OTHER_TAB_SERVER_MESSAGE } from '@/lib/auth-callback-outcome';
 import {
   checkAddressDrift,
   alertDrift,
@@ -325,6 +327,29 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         try {
+          // Get and validate setup data
+          const savedSetup = await validateSession(sessionId, 'handleCallback');
+
+          // Is this the sign-in this session was started for? The cookie is
+          // browser-wide and every beginLogin overwrites it, so a tab's late
+          // callback can reach a session another tab started. Answered before
+          // anything else uses the session, and before another tab's
+          // processing makes this one wait. A refusal leaves the session and
+          // its cookie alone: they belong to the other tab.
+          // (src/lib/signin-tab-check.ts)
+          const otherTab = signInFromAnotherTab({
+            postedKey: req.body.ephemeralPublicKey,
+            jwt,
+            session: savedSetup,
+          });
+          if (otherTab) {
+            console.warn('handleCallback: refused a callback from another tab:', { reason: otherTab });
+            return res.status(409).json({
+              error: SIGNIN_OTHER_TAB_SERVER_MESSAGE,
+              code: SIGNIN_OTHER_TAB,
+            });
+          }
+
           // Check if this session is already being processed to prevent duplicate processing
           const processingInfo = PROCESSING_SESSIONS.get(sessionId);
           if (processingInfo) {
@@ -344,9 +369,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             }
           }
 
-          // Get and validate setup data
-          const savedSetup = await validateSession(sessionId, 'handleCallback');
-          
           // Preserve the auth session network from beginLogin. Only use the callback
           // request network as a fallback if the session did not already store one.
           if (!savedSetup.network && (network === 'testnet' || network === 'mainnet')) {
@@ -360,7 +382,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             console.log('📱 handleCallback: Using existing session network:', savedSetup.network || 'not set');
           }
           
-          // If we already have account data, return it immediately
+          // If we already have account data, return it immediately. The tab
+          // check above has already confirmed it is this person's account.
           if (savedSetup.account) {
             console.log('Session already has account data, returning immediately');
             return res.status(200).json(savedSetup.account);
