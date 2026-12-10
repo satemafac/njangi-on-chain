@@ -134,12 +134,14 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.whoseTurn.organizer': 'The organizer',
     'escrow.yourTurn': "That's you — your payout is waiting.",
     'escrow.paymentsReceived': 'Payments received',
+    'escrow.paymentsReceived.refunded': 'Every contribution went back to the member who paid it.',
     // The progress ring's centre: "1 of 2" over "paid".
     'escrow.ring.count': '{paid} of {required}',
     'escrow.ring.caption': 'paid',
     'escrow.progressLabel': '{paid} of {required} members have paid in for this round',
     'escrow.ringCaption': 'Current round contributions',
     'escrow.status.receiving': 'Receiving payout',
+    'escrow.status.payoutExpired': 'Payout expired',
     'escrow.status.paid': 'Contributed',
     'escrow.status.pending': 'Pending',
     'escrow.alreadyPaid': "✓ You've paid your share for this round. Waiting on the other members.",
@@ -156,7 +158,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "This round's pot has already been closed, but the claim that pays it out isn't in this wallet. If it was closed moments ago, refresh in a minute and try again. If it still isn't there, please contact support.",
     'escrow.prompt.someoneElseCollects':
       'The pot is full. {recipient} can collect their payout now.',
-    'escrow.member.circleAdmin': 'Circle admin',
     'escrow.completed.openNextRound':
       '✓ Round {round} complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.',
     'escrow.completed.openNextRound.noNumber':
@@ -755,11 +756,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.whoseTurn.organizer': "L'organisateur",
     'escrow.yourTurn': "C'est vous — votre versement est prêt.",
     'escrow.paymentsReceived': 'Versements reçus',
+    'escrow.paymentsReceived.refunded': "Chaque versement est revenu au membre qui l'avait fait.",
     'escrow.ring.count': '{paid} sur {required}',
     'escrow.ring.caption': 'ont payé',
     'escrow.progressLabel': '{paid} sur {required} membres ont versé leur part pour ce tour',
     'escrow.ringCaption': 'Versements de ce tour',
     'escrow.status.receiving': 'Reçoit le versement',
+    'escrow.status.payoutExpired': 'Versement expiré',
     'escrow.status.paid': 'A versé',
     'escrow.status.pending': 'En attente',
     'escrow.alreadyPaid':
@@ -778,7 +781,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "La cagnotte de ce tour a déjà été clôturée, mais le bon qui permet de la récupérer n'est pas dans ce portefeuille. Si elle vient d'être clôturée, actualisez dans une minute et réessayez. S'il n'y est toujours pas, contactez l'assistance.",
     'escrow.prompt.someoneElseCollects':
       'La cagnotte est complète. {recipient} peut récupérer son versement maintenant.',
-    'escrow.member.circleAdmin': "L'administrateur du cercle",
     'escrow.completed.openNextRound':
       '✓ Tour {round} terminé. {recipient} a récupéré le versement. L\'administrateur peut ouvrir le prochain tour quand tout le monde est prêt.',
     'escrow.completed.openNextRound.noNumber':
@@ -1317,7 +1319,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.action.collecting': 'Dey collect…',
     'escrow.prompt.someoneElseCollects':
       'Di pot don full. {recipient} go fit collect dem payout now.',
-    'escrow.member.circleAdmin': 'Circle admin',
     'escrow.completed.openNextRound':
       '✓ Round {round} don finish. {recipient} don collect di payout. Admin fit open di next round when everybody ready.',
     'escrow.completed.resumeCycle':
@@ -1379,7 +1380,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.action.collecting': 'Inakusanya…',
     'escrow.prompt.someoneElseCollects':
       'Kibanda kimejaa. {recipient} anaweza kuchukua malipo yake sasa.',
-    'escrow.member.circleAdmin': 'Msimamizi wa duara',
     'escrow.completed.openNextRound':
       '✓ Raundi {round} imekamilika. {recipient} amechukua malipo. Msimamizi anaweza kufungua raundi inayofuata wakati wote wako tayari.',
     'escrow.completed.resumeCycle':
@@ -1441,7 +1441,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.action.collecting': 'በመሰብሰብ ላይ…',
     'escrow.prompt.someoneElseCollects':
       'ገንዘቡ ሞልቷል። {recipient} አሁን ክፍያውን ሊወስድ ይችላል።',
-    'escrow.member.circleAdmin': 'የክበቡ አስተዳዳሪ',
     'escrow.completed.openNextRound':
       '✓ ዙር {round} ተጠናቅቋል። {recipient} ክፍያውን ወስዷል። ሁሉም ሲዘጋጅ አስተዳዳሪው ቀጣዩን ዙር ሊከፍት ይችላል።',
     'escrow.completed.resumeCycle':
@@ -1501,7 +1500,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.action.collecting': 'جاري الاستلام…',
     'escrow.prompt.someoneElseCollects':
       'الصندوق ممتلئ. يمكن لـ {recipient} استلام مستحقاته الآن.',
-    'escrow.member.circleAdmin': 'مشرف الدائرة',
     'escrow.completed.openNextRound':
       '✓ اكتملت الجولة {round}. لقد استلم {recipient} المستحقات. يمكن للمشرف فتح الجولة التالية عندما يكون الجميع جاهزاً.',
     'escrow.completed.resumeCycle':
@@ -1561,7 +1559,6 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.action.collecting': 'در حال دریافت…',
     'escrow.prompt.someoneElseCollects':
       'صندوق پر است. {recipient} اکنون می‌تواند مبلغ خود را دریافت کند.',
-    'escrow.member.circleAdmin': 'مدیر حلقه',
     'escrow.completed.openNextRound':
       '✓ دور {round} به پایان رسید. {recipient} مبلغ را دریافت کرده است. مدیر می‌تواند هر زمان که همه آماده بودند دور بعدی را باز کند.',
     'escrow.completed.resumeCycle':

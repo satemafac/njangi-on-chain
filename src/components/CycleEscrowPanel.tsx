@@ -134,7 +134,7 @@ interface CycleEscrowPanelProps {
    * The circle's admin address. Names come from join requests, and the
    * admin who created the circle never files one, so without this their
    * rows and sentences fall back to a raw 0x address. With it they read
-   * "Circle admin". No name is stored for them.
+   * "The organizer" (escrow.whoseTurn.organizer).
    */
   adminAddress?: string | null;
   /**
@@ -144,6 +144,13 @@ interface CycleEscrowPanelProps {
    * legacy member row, which the escrow never writes.
    */
   onRoundStatusChange?: (status: RoundMemberStatus) => void;
+  /**
+   * The stage of the round this panel shows and that round's recipient, as
+   * read off the escrow. Manage labels its member list with it: a recipient
+   * whose collect window closed reads "Payout expired", not "Receiving
+   * payout". Labels only; nothing signs from it.
+   */
+  onRoundStageChange?: (round: { stage: EscrowStage; recipient: string | null }) => void;
   /**
    * The signed-in member's address as the page knows it. The status above
    * falls back to it when the zkLogin signer is not loaded (a new tab drops
@@ -212,6 +219,7 @@ export function CycleEscrowPanel({
   memberNames,
   adminAddress,
   onRoundStatusChange,
+  onRoundStageChange,
   viewerAddress,
   onTransactionSettled,
   showAdminOpenButton = false,
@@ -482,6 +490,10 @@ export function CycleEscrowPanel({
   useEffect(() => {
     onRoundStatusChange?.(roundMemberStatus);
   }, [roundMemberStatus, onRoundStatusChange]);
+
+  useEffect(() => {
+    onRoundStageChange?.({ stage, recipient });
+  }, [stage, recipient, onRoundStageChange]);
 
   // Who may send an expired round's contributions back: every member of the
   // round, the admin included, never only the admin. An unreadable member
@@ -1466,10 +1478,20 @@ export function CycleEscrowPanel({
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-600">
                 {t('escrow.paymentsReceived')}
               </p>
-              <p className="mt-1 text-lg font-semibold text-slate-900">
-                {paidSoFar} / {totalRequired}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">{progressLabel}</p>
+              {/* A refunded round's count reads "0 / 2" once the shares are
+                  back, which looks like nobody paid. Say where they went. */}
+              {stage === 'refunded' ? (
+                <p className="mt-1 text-sm font-medium text-slate-900" data-testid="payments-received-refunded">
+                  {t('escrow.paymentsReceived.refunded')}
+                </p>
+              ) : (
+                <>
+                  <p className="mt-1 text-lg font-semibold text-slate-900">
+                    {paidSoFar} / {totalRequired}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{progressLabel}</p>
+                </>
+              )}
             </div>
           </div>
 
@@ -1557,17 +1579,26 @@ export function CycleEscrowPanel({
 
               <div className="mt-3 grid w-full max-w-xs grid-cols-1 gap-2 text-xs">
                 {memberRows.map((member) => {
+                  // Past the collect window the payout can no longer be
+                  // collected, so the recipient is not "Receiving payout".
+                  const payoutExpired = member.isRecipient && stage === 'claim-expired';
                   const statusText = member.isRecipient
-                    ? t('escrow.status.receiving')
+                    ? payoutExpired
+                      ? t('escrow.status.payoutExpired')
+                      : t('escrow.status.receiving')
                     : member.hasContributed
                       ? t('escrow.status.paid')
                       : t('escrow.status.pending');
-                  const statusColorClass = member.isRecipient
+                  const statusColorClass = payoutExpired
+                    ? 'text-amber-700 font-medium'
+                    : member.isRecipient
                     ? 'text-sky-700 font-medium'
                     : member.hasContributed
                       ? 'text-emerald-700 font-medium'
                       : 'text-slate-500';
-                  const dotColorClass = member.isRecipient
+                  const dotColorClass = payoutExpired
+                    ? 'bg-amber-500'
+                    : member.isRecipient
                     ? 'bg-sky-500'
                     : member.hasContributed
                       ? 'bg-emerald-500'

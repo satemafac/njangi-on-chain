@@ -44,8 +44,11 @@ export interface CircleLifecycleLabelInput {
 export function circleLifecycleLabel(input: CircleLifecycleLabelInput): CircleLifecycleLabel {
   if (input.stopped === true) return input.closedByOrganizer === true ? 'Closed by the organizer' : 'Stopped';
   if (input.isActive === true) return input.pausedAfterCycle === true ? 'Paused between laps' : 'Active';
-  if (input.isActive === false && input.currentCycle === 0) return 'Not started yet';
-  // Not active after it started: only a stop does that, and the stop state
-  // was not read. Or is_active itself was not read.
+  // Not started: only when the stop state was read and says not stopped. A
+  // circle can be stopped before Start (the organizer's stop, the away
+  // period), and an unread stop state is not "not stopped".
+  if (input.isActive === false && input.currentCycle === 0 && input.stopped === false) return 'Not started yet';
+  // Not active with the stop state unread (before or after Start), or
+  // is_active itself was not read.
   return input.checking ? 'Checking…' : 'Couldn’t check';
 }

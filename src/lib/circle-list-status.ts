@@ -40,9 +40,17 @@ export type LiveLifecycleState = 'loading' | 'read' | 'unknown';
 export type ListedCircleStatusTone = 'active' | 'inactive' | 'unknown';
 
 export interface ListedCircleStatus {
-  label: 'Active' | 'Paused between laps' | 'Not started yet' | 'Ended' | 'Inactive' | 'Status unknown';
+  label: 'Active' | 'Paused between laps' | 'Not started yet' | 'Stopped' | 'Ended' | 'Inactive' | 'Status unknown';
   tone: ListedCircleStatusTone;
 }
+
+/**
+ * Where the stop-state read of a circle that has not started stands
+ * (listed-circle-stops.ts): not back yet, stopped, not stopped, or failed.
+ * A circle can be stopped before Start (the organizer's stop, the away
+ * period), and then it is not "Not started yet".
+ */
+export type ListedStopReading = 'loading' | 'stopped' | 'not-stopped' | 'unknown';
 
 /**
  * The status every list spot shows for a circle: its record, unless the
@@ -54,13 +62,20 @@ export interface ListedCircleStatus {
  * and only a stop (a vote, the away period, or the organizer's close) turns
  * an active circle off again (njangi_circles.move). So a record that carries
  * those fields reads "Not started yet", "Paused between laps" or "Ended".
- * The list does not read the stop state, so "Ended" covers a stop and a
- * close alike (the circle page and Manage say which); a record without
- * current_cycle still reads "Inactive".
+ * The list does not read the stop state of a circle that has started, so
+ * "Ended" covers a stop and a close alike (the circle page and Manage say
+ * which); a record without current_cycle still reads "Inactive".
+ *
+ * A circle that has not started is read for its stop state when the caller
+ * passes `stop`: "Stopped" when it was stopped before Start, "Not started
+ * yet" only when it reads not stopped, and "Status unknown" while that read
+ * is out or when it failed, never "Not started yet" on a guess. A caller that
+ * passes no `stop` gets "Not started yet", as before.
  */
 export function listedCircleStatus(
   circle: { isActive: boolean; isPausedAfterCycle?: boolean | null; currentCycle?: number | null },
   live?: LiveLifecycleState,
+  stop?: ListedStopReading,
 ): ListedCircleStatus {
   if (live === 'unknown') return { label: 'Status unknown', tone: 'unknown' };
   if (circle.isActive) {
@@ -68,7 +83,11 @@ export function listedCircleStatus(
       ? { label: 'Paused between laps', tone: 'active' }
       : { label: 'Active', tone: 'active' };
   }
-  if (circle.currentCycle === 0) return { label: 'Not started yet', tone: 'inactive' };
+  if (circle.currentCycle === 0) {
+    if (stop === 'stopped') return { label: 'Stopped', tone: 'inactive' };
+    if (stop === 'loading' || stop === 'unknown') return { label: 'Status unknown', tone: 'unknown' };
+    return { label: 'Not started yet', tone: 'inactive' };
+  }
   if (typeof circle.currentCycle === 'number' && circle.currentCycle > 0) return { label: 'Ended', tone: 'inactive' };
   return { label: 'Inactive', tone: 'inactive' };
 }
