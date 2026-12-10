@@ -667,6 +667,17 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'record.shared.loadFailed': 'We couldn’t load this record just now. Please try again shortly.',
     'record.dashboard.title': 'Your record',
     'record.dashboard.blurb': 'Your circle history — view, print, or share it',
+    // The one line that stands in for the safety cards when nothing about
+    // them needs anyone (safety-disclosure.ts, SafetySummary).
+    'safety.summary.eyebrow': 'Safety',
+    'safety.summary.quiet':
+      'Nothing needs you here. If something goes wrong, the circle can be stopped, and security deposits go back to the members who paid them.',
+    'safety.summary.show': 'What happens if something goes wrong',
+    'safety.summary.hide': 'Hide the details',
+    'safety.summary.checking': 'Checking this circle’s safety settings…',
+    'safety.summary.unread':
+      'We couldn’t check this circle’s safety settings, so we can’t say whether anything needs you.',
+    'safety.summary.retry': 'Try again',
   },
   fr: {
     // Escrow panel
@@ -1279,6 +1290,15 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'record.shared.loadFailed': 'Impossible de charger ce relevé pour le moment. Veuillez réessayer sous peu.',
     'record.dashboard.title': 'Votre relevé',
     'record.dashboard.blurb': 'L’historique de vos tontines — à consulter, imprimer ou partager',
+    'safety.summary.eyebrow': 'Sécurité',
+    'safety.summary.quiet':
+      'Rien ne vous attend ici. En cas de problème, le cercle peut être arrêté, et les dépôts de garantie reviennent aux membres qui les ont payés.',
+    'safety.summary.show': 'Que se passe-t-il en cas de problème',
+    'safety.summary.hide': 'Masquer les détails',
+    'safety.summary.checking': 'Vérification des réglages de sécurité de ce cercle…',
+    'safety.summary.unread':
+      'Nous n’avons pas pu vérifier les réglages de sécurité de ce cercle, donc nous ne pouvons pas dire si quelque chose vous attend.',
+    'safety.summary.retry': 'Réessayer',
   },
   pcm: {
     // Escrow panel — Nigerian / Cameroonian Pidgin

@@ -33,6 +33,8 @@ import {
   type RecoveryExecutionStatus,
 } from '@/lib/recovery-execution';
 import { getRecoveryProposalUiState } from '@/lib/recovery-ui';
+import { safetyView } from '@/lib/safety-disclosure';
+import { SafetySummary } from '@/components/recovery/SafetySummary';
 import {
   AWAY_SETTINGS_LOADING,
   NO_AWAY_PERIOD_INTRO,
@@ -280,6 +282,12 @@ export default function CircleDetails() {
   const [circlePackageId, setCirclePackageId] = useState<string | null>(null);
   const [recoveryStatus, setRecoveryStatus] = useState<RecoveryStatusSnapshot | null>(null);
   const [loadingRecoveryStatus, setLoadingRecoveryStatus] = useState(false);
+  // The last refresh of the circle's settings failed (the status above may
+  // be stale): the safety line says it couldn't check, never "all fine".
+  const [recoveryStatusReadFailed, setRecoveryStatusReadFailed] = useState(false);
+  // The safety cards fold into one line while nothing about them needs
+  // anyone (safety-disclosure.ts); this opens them on request.
+  const [safetyExpanded, setSafetyExpanded] = useState(false);
   const [recoveryExecution, setRecoveryExecution] = useState<RecoveryExecutionStatus | null>(null);
   const [loadingRecoveryExecution, setLoadingRecoveryExecution] = useState(false);
   // The last read of the recovery execution events failed (not "no events").
@@ -807,8 +815,10 @@ export default function CircleDetails() {
       // (circle-config.ts). A failed read keeps the last known status (the
       // catch below); null means only that the list has no CircleConfig.
       setRecoveryStatus(parseRecoveryStatus(await getCircleConfigFields(client, id as string)));
+      setRecoveryStatusReadFailed(false);
     } catch (error) {
       logSuiReadError('Details - Error refreshing recovery status:', error);
+      setRecoveryStatusReadFailed(true);
     } finally {
       setLoadingRecoveryStatus(false);
     }
@@ -1231,6 +1241,19 @@ export default function CircleDetails() {
       || recoveryStatus?.rawState === 2
       || recoveryStatus?.rawState === 3,
   );
+  // The safety cards in full only when they matter: a vote open or passed,
+  // the circle stopped or refunding, or the away period run out. Otherwise
+  // one line (safety-disclosure.ts). Every circle has its settings on chain,
+  // so none read back is a failed read, never "nothing needs you".
+  const circleSafetyView = safetyView({
+    statusKnown: recoveryStatus !== null,
+    readFailed: recoveryStatusReadFailed || (!loadingRecoveryStatus && recoveryStatus === null),
+    rawState: recoveryStatus?.rawState ?? null,
+    proposalPhase: recoveryProposal && recoveryProposalUi ? recoveryProposalUi.phase : null,
+    refundsStarted: recoveryExecutionStarted,
+    awayPeriodOver: autoReleaseUi.ready,
+  });
+  const safetyCardsOpen = circleSafetyView.kind === 'full' || (circleSafetyView.kind === 'quiet' && safetyExpanded);
   // One status for the header, from the circle state read above: its own
   // is_active and current_cycle, and the CircleConfig's recovery_state
   // (circle-status-badge.ts). Two badges used to say "Awaiting activation"
@@ -1752,8 +1775,26 @@ export default function CircleDetails() {
                 </div>
               )}
 
-              {shouldShowRecoverySection && (
+              {(circleSafetyView.kind !== 'full' || shouldShowRecoverySection) && (
                 <div className={`${pageSurfaceClass} p-6 sm:p-8`}>
+                  {circleSafetyView.kind !== 'full' ? (
+                    <div className={safetyCardsOpen ? 'mb-6 border-b border-[#e8e1d6] pb-6' : undefined}>
+                      <SafetySummary
+                        view={circleSafetyView}
+                        expanded={safetyCardsOpen}
+                        onToggle={() => setSafetyExpanded(!safetyCardsOpen)}
+                        onRetry={() => {
+                          void fetchRecoveryStatus();
+                          void fetchRecoveryExecutionState();
+                          void fetchRecoveryLivenessState();
+                        }}
+                        retrying={loadingRecoveryStatus || loadingRecoveryExecution || loadingRecoveryLiveness}
+                        detailsId="circle-safety-cards"
+                      />
+                    </div>
+                  ) : null}
+                  {safetyCardsOpen ? (
+                  <div id="circle-safety-cards">
                   <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                     <div className="max-w-2xl">
                       <span className={detailLabelClass}>Stopping the circle</span>
@@ -2274,6 +2315,8 @@ export default function CircleDetails() {
                       )}
                     </div>
                   )}
+                  </div>
+                  ) : null}
                 </div>
               )}
             </section>
