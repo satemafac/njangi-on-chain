@@ -242,6 +242,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.prompt.payYourShare': 'Pay your share and the pot moves one step closer to full.',
     'escrow.action.payShare': 'Pay my share — {amount}',
     'escrow.action.paying': 'Paying…',
+    'escrow.pay.shortfall': 'You need {amount} more to pay your share.',
+    'escrow.pay.addFunds': 'Add funds',
     'escrow.prompt.collectPayout':
       "Everyone has paid. It's your turn — tap below to send the pot straight to your wallet.",
     'escrow.action.collect': 'Collect my payout',
@@ -983,6 +985,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Versez votre part et la cagnotte se rapproche d'être complète.",
     'escrow.action.payShare': 'Verser ma part — {amount}',
     'escrow.action.paying': 'Paiement en cours…',
+    'escrow.pay.shortfall': 'Il vous manque {amount} pour verser votre part.',
+    'escrow.pay.addFunds': 'Ajouter des fonds',
     'escrow.prompt.collectPayout':
       "Tout le monde a payé. C'est votre tour — appuyez ci-dessous pour envoyer la cagnotte à votre portefeuille.",
     'escrow.action.collect': 'Récupérer mon versement',

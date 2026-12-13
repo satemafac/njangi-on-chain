@@ -71,6 +71,8 @@ import {
 } from '@/lib/cycle-open-round-lock';
 import { getNetworkConfig, getPackageIdForNetwork } from '@/services/network-config';
 import { insufficientBalanceUserMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
+import { checkPayShortfall } from '@/lib/pay-shortfall';
+import { readBalance } from '@/lib/reading-sui-client';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import {
@@ -203,6 +205,11 @@ interface CycleEscrowPanelProps {
    * reporting its status either way.
    */
   hideSettledRound?: boolean;
+  /**
+   * Opens the page's Add funds guide. When Pay finds the wallet short of the
+   * share, the line saying how much is missing offers it as a button.
+   */
+  onAddFunds?: () => void;
 }
 
 function shortenAddress(addr: string | null | undefined): string {
@@ -234,6 +241,7 @@ export function CycleEscrowPanel({
   autoOpenWhenReady = false,
   onAutoOpenFired,
   hideSettledRound = false,
+  onAddFunds,
 }: CycleEscrowPanelProps) {
   const { isReady, userAddress, recheckSigner, signAndExecute } = useZkLoginSigner();
   // 'other-account': this tab's signer is someone else's (a sign-in in another
@@ -256,6 +264,10 @@ export function CycleEscrowPanel({
   const [busy, setBusy] = useState<null | 'pay' | 'claim' | 'advance' | 'refund' | 'cancel'>(
     null,
   );
+  // What Pay found missing from the wallet (base units of the round's coin),
+  // keyed to its escrow so a later round never inherits it. Cleared by the
+  // next press, which checks again.
+  const [payShortfall, setPayShortfall] = useState<{ escrowId: string; missing: string } | null>(null);
   // Why the last Collect on a finalized round did not sign, keyed to its
   // escrow so a later round never inherits it. `unreadable` is a failed
   // lookup (retry); `missing` means the claim is not in this wallet.
@@ -1074,6 +1086,23 @@ export function CycleEscrowPanel({
       finish: () => setBusy(null),
       fail: (err) => toast.error(moveAbortUserMessage(err) ?? t('toast.genericError', { error: explain(err) })),
       run: async () => {
+        // Before anything is built or signed: does the wallet hold the share?
+        // Coins plus the address balance, as the builders spend them
+        // (pay-shortfall.ts). A balance that could not be read is not zero:
+        // no shortfall is claimed and the build decides.
+        setPayShortfall(null);
+        const funds = await checkPayShortfall(
+          () => readBalance(owner, coinType, network),
+          BigInt(contributionAmountBase),
+        );
+        if (funds.kind === 'short') {
+          setPayShortfall({ escrowId: summary.escrowId, missing: funds.missing.toString() });
+          return;
+        }
+        if (funds.kind === 'unread') {
+          console.warn('[CycleEscrowPanel] balance unread before paying; the build decides:', funds.error);
+        }
+
         const attestationId = await resolveAttestationIdOrAbort();
         if (attestationId === 'ABORT') return;
 
@@ -1674,6 +1703,27 @@ export function CycleEscrowPanel({
                       : t('escrow.action.payShare', { amount: friendlyAmount })}
                   </button>
                   {signInAgainLine('pay')}
+                  {payShortfall && payShortfall.escrowId === summary?.escrowId ? (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
+                    >
+                      <p className="text-sm text-amber-900">
+                        {t('escrow.pay.shortfall', {
+                          amount: formatEscrowAmount(payShortfall.missing, escrowCoin, unsupportedCoinLabel),
+                        })}
+                      </p>
+                      {onAddFunds ? (
+                        <button
+                          type="button"
+                          onClick={onAddFunds}
+                          className="inline-flex items-center justify-center rounded-full border border-amber-300 bg-white px-3 py-1 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                        >
+                          {t('escrow.pay.addFunds')}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </>
               )
             ) : null}
