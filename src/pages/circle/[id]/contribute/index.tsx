@@ -4262,6 +4262,8 @@ export default function ContributeToCircle() {
                   // back, is history: the panel stays only while a round
                   // still has something to collect or send back.
                   hideSettledRound={circleEnded}
+                  // Pay short of the share offers the Add funds guide below.
+                  onAddFunds={openAddFundsFromPicker}
                 />
               ) : null}
 
