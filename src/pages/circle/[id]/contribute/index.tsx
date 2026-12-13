@@ -35,7 +35,7 @@ import {
   type EndedDepositView,
 } from '@/lib/ended-circle-deposit';
 import { circleLifecycleLabel } from '@/lib/circle-lifecycle-label';
-import { useCircleCoinTerms } from '@/lib/circle-coin-terms';
+import { addFundsGuideCoin, useCircleCoinTerms } from '@/lib/circle-coin-terms';
 import { cetusService } from '../../../../lib/cetus-service';
 import { ZkLoginClient } from '@/services/zkLoginClient';
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
@@ -4648,6 +4648,7 @@ export default function ContributeToCircle() {
         walletAddress={userAddress || ''}
         pollBalance={pollFundingBalances}
         onArrived={handleFundsArrived}
+        coin={addFundsGuideCoin(coinTerms, circle ? Boolean(circle.autoSwapEnabled) : null)}
       />
     </div>
   );
