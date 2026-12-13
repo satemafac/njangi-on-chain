@@ -7,6 +7,10 @@
  * is refused too.
  */
 import type { NextApiRequest, NextApiResponse } from 'next';
+import {
+  getZkLoginSessionStore,
+  type ZkLoginSessionRecord,
+} from '@/lib/zklogin-session-registry';
 
 const mockCreateSessionToken = jest.fn();
 const mockScreenAddress = jest.fn();
@@ -65,6 +69,36 @@ const MEMBER_WALLET =
   '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd';
 const CLIENT_IP = '203.0.113.44';
 
+// The route acts only for the signed-in member's own wallet. Requests carry
+// this session's cookie; signInAs seeds the real session registry, which is
+// in memory under jest (no DATABASE_URL) and shared with the isolated route
+// module through globalThis.
+const SESSION_ID = 'onramp-test-session';
+
+function signInAs(userAddr: string): void {
+  const record: ZkLoginSessionRecord = {
+    provider: 'Google',
+    maxEpoch: 100,
+    randomness: 'rand',
+    ephemeralPrivateKey: 'ephemeral-key',
+    account: {
+      provider: 'Google',
+      userAddr,
+      zkProofs: {
+        proofPoints: { a: ['1'], b: [['2']], c: ['3'] },
+        issBase64Details: { value: 'iss', indexMod4: 0 },
+        headerBase64: 'header',
+      },
+      ephemeralPrivateKey: 'ephemeral-key',
+      userSalt: '42',
+      sub: 'sub-' + userAddr.slice(2, 6),
+      aud: 'aud',
+      maxEpoch: 100,
+    },
+  };
+  getZkLoginSessionStore().set(SESSION_ID, record);
+}
+
 /**
  * Load the route AFTER the env is stubbed. src/services/network-config.ts
  * captures the configured network at module load, so a hoisted static import
@@ -86,6 +120,7 @@ function createMockRequest(body: unknown): NextApiRequest {
     method: 'POST',
     body,
     headers: {},
+    cookies: { 'session-id': SESSION_ID },
     socket: { remoteAddress: CLIENT_IP },
   } as unknown as NextApiRequest;
 }
@@ -142,6 +177,8 @@ describe('POST /api/onramp/coinbase/session on testnet (NJA-5392)', () => {
       channelId: 'channel-1',
       assetIntent: 'USDC_ON_SUI',
     });
+    getZkLoginSessionStore().clear();
+    signInAs(MEMBER_WALLET);
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.spyOn(console, 'info').mockImplementation(() => {});

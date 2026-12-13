@@ -16,6 +16,7 @@ import {
 import { isSanctionedCountry } from '../../../../lib/ramp-geo';
 import { screenRampWallet } from '@/lib/ramp-wallet-screen';
 import { isRampRefusedForNetwork } from '@/config/feature-flags';
+import { requireSignedInAddress, signedInFailureFields } from '@/lib/session-auth';
 import {
   getDriftStatusForAddress,
   addressDriftErrorBody,
@@ -130,12 +131,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
+  // The purchase is only ever for the signed-in member's own wallet: the
+  // body's walletAddress must be the session's address, and everything from
+  // here on acts on the session's address. Before the wallet screen and the
+  // drift lookup, so a signed-out caller reaches neither.
+  const auth = await requireSignedInAddress(req, body.walletAddress.trim());
+  if (!auth.ok) {
+    return res.status(auth.status).json({
+      provider: 'transak',
+      ...signedInFailureFields(auth),
+    });
+  }
+  const walletAddress = auth.address;
+
   // Screen the DESTINATION WALLET, not just the country: a listed address
   // funding itself from a permitted jurisdiction is the case geo-blocking
   // misses. Fail CLOSED — a ramp session is a new commitment. Same
   // status/code/message as the Coinbase and MoonPay routes
   // (src/lib/ramp-wallet-screen.ts). Nothing is signed before this point.
-  const walletScreen = await screenRampWallet(body.walletAddress.trim());
+  const walletScreen = await screenRampWallet(walletAddress);
   if (walletScreen.refused) {
     console.warn(`[transak/session] wallet screen refused (${walletScreen.reason})`);
     return res.status(walletScreen.status).json({
@@ -147,7 +161,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   // Address-drift gate — same rationale and failure mode as the MoonPay
   // and Coinbase session routes.
-  const driftScreen = await getDriftStatusForAddress(body.walletAddress.trim());
+  const driftScreen = await getDriftStatusForAddress(walletAddress);
   if (driftScreen.drifted) {
     return res.status(409).json({
       provider: 'transak',
@@ -180,7 +194,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     const input: CreateTransakSessionInput = {
-      walletAddress: body.walletAddress.trim(),
+      walletAddress,
       preferredAssetIntent: body.preferredAssetIntent,
       fiatCurrency: body.fiatCurrency?.trim().toUpperCase(),
       fiatAmount: body.fiatAmount,

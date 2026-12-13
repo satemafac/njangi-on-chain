@@ -6,6 +6,10 @@
 
 import type { NextApiRequest, NextApiResponse } from 'next';
 import handler from '@/pages/api/onramp/transak/session';
+import {
+  getZkLoginSessionStore,
+  type ZkLoginSessionRecord,
+} from '@/lib/zklogin-session-registry';
 
 const mockScreenAddress = jest.fn();
 
@@ -24,15 +28,46 @@ type MockResponse = NextApiResponse & {
 const MEMBER_WALLET =
   '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd';
 
+// The route acts only for the signed-in member's own wallet. Requests carry
+// this session's cookie unless a test says otherwise; signInAs seeds the real
+// session registry, which is in memory under jest (no DATABASE_URL).
+const SESSION_ID = 'onramp-test-session';
+
+function signInAs(userAddr: string): void {
+  const record: ZkLoginSessionRecord = {
+    provider: 'Google',
+    maxEpoch: 100,
+    randomness: 'rand',
+    ephemeralPrivateKey: 'ephemeral-key',
+    account: {
+      provider: 'Google',
+      userAddr,
+      zkProofs: {
+        proofPoints: { a: ['1'], b: [['2']], c: ['3'] },
+        issBase64Details: { value: 'iss', indexMod4: 0 },
+        headerBase64: 'header',
+      },
+      ephemeralPrivateKey: 'ephemeral-key',
+      userSalt: '42',
+      sub: 'sub-' + userAddr.slice(2, 6),
+      aud: 'aud',
+      maxEpoch: 100,
+    },
+  };
+  getZkLoginSessionStore().set(SESSION_ID, record);
+}
+
 function createMockRequest(input: {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  cookies?: Record<string, string>;
 }): NextApiRequest {
   return {
     method: input.method ?? 'POST',
     body: input.body ?? {},
     headers: input.headers ?? {},
+    cookies: input.cookies ?? { 'session-id': SESSION_ID },
   } as unknown as NextApiRequest;
 }
 
@@ -85,6 +120,8 @@ describe('POST /api/onramp/transak/session', () => {
     process.env.TRANSAK_API_SECRET = 'transak-secret';
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-10-01' });
+    getZkLoginSessionStore().clear();
+    signInAs(MEMBER_WALLET);
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
   });

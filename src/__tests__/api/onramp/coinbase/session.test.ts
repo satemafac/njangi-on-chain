@@ -1,6 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import handler from '@/pages/api/onramp/coinbase/session';
 import { CoinbaseOnrampError } from '@/services/coinbase-onramp-service';
+import {
+  getZkLoginSessionStore,
+  type ZkLoginSessionRecord,
+} from '@/lib/zklogin-session-registry';
 
 const mockCreateSessionToken = jest.fn();
 const mockScreenAddress = jest.fn();
@@ -51,16 +55,47 @@ type MockResponse = NextApiResponse & {
   body: unknown;
 };
 
+// The route acts only for the signed-in member's own wallet. Requests carry
+// this session's cookie unless a test says otherwise; signInAs seeds the real
+// session registry, which is in memory under jest (no DATABASE_URL).
+const SESSION_ID = 'onramp-test-session';
+
+function signInAs(userAddr: string): void {
+  const record: ZkLoginSessionRecord = {
+    provider: 'Google',
+    maxEpoch: 100,
+    randomness: 'rand',
+    ephemeralPrivateKey: 'ephemeral-key',
+    account: {
+      provider: 'Google',
+      userAddr,
+      zkProofs: {
+        proofPoints: { a: ['1'], b: [['2']], c: ['3'] },
+        issBase64Details: { value: 'iss', indexMod4: 0 },
+        headerBase64: 'header',
+      },
+      ephemeralPrivateKey: 'ephemeral-key',
+      userSalt: '42',
+      sub: 'sub-' + userAddr.slice(2, 6),
+      aud: 'aud',
+      maxEpoch: 100,
+    },
+  };
+  getZkLoginSessionStore().set(SESSION_ID, record);
+}
+
 function createMockRequest(input: {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
   ip?: string;
+  cookies?: Record<string, string>;
 }): NextApiRequest {
   return {
     method: input.method ?? 'POST',
     body: input.body ?? {},
     headers: input.headers ?? {},
+    cookies: input.cookies ?? { 'session-id': SESSION_ID },
     socket: {
       remoteAddress: input.ip ?? '203.0.113.44',
     },
@@ -110,6 +145,8 @@ describe('POST /api/onramp/coinbase/session', () => {
     // disabled path is covered separately below.
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-08-01' });
+    getZkLoginSessionStore().clear();
+    signInAs('0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd');
   });
 
   afterEach(() => {
@@ -209,6 +246,7 @@ describe('POST /api/onramp/coinbase/session', () => {
   });
 
   it('returns 429 when per-minute ip limit is exceeded', async () => {
+    signInAs('0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     const ip = '203.0.113.201';
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const req = createMockRequest({
@@ -246,6 +284,7 @@ describe('POST /api/onramp/coinbase/session', () => {
   });
 
   it('returns mapped Coinbase upstream error', async () => {
+    signInAs('0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
     mockCreateSessionToken.mockRejectedValue(
       new CoinbaseOnrampError(
         'Coinbase request timed out',
@@ -276,6 +315,7 @@ describe('POST /api/onramp/coinbase/session', () => {
   });
 
   it('uses forwarded client IP when socket address is private', async () => {
+    signInAs('0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc');
     mockCreateSessionToken.mockResolvedValue({
       token: 'session-token-forwarded',
       channelId: 'channel-forwarded',
@@ -326,6 +366,8 @@ describe('POST /api/onramp/coinbase/session — wallet sanctions screen', () => 
       channelId: 'channel-1',
       assetIntent: 'USDC_ON_SUI',
     });
+    getZkLoginSessionStore().clear();
+    signInAs(validBody.walletAddress);
   });
 
   afterEach(() => {

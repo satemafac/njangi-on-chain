@@ -76,8 +76,15 @@ Common errors:
 
 Purpose: create short-lived hosted checkout session token.
 
+Sign-in: the request must carry the member's sign-in session (the HttpOnly
+`session-id` cookie, sent by the browser on a same-origin call). The token is
+only ever for the signed-in member's own wallet: `walletAddress` must be the
+session's address, and the route screens, rate-limits and mints for the
+session's address (`src/lib/session-auth.ts`). The MoonPay and Transak session
+routes apply the same rule.
+
 Body:
-- `walletAddress`
+- `walletAddress` (the account the page shows; must be the signed-in one)
 - `preferredAssetIntent` (`SUI` or `USDC_ON_SUI`)
 - `country` (`US` for phase 1)
 - optional `fiatAmount`, `fiatCurrency`, `subdivision`
@@ -89,6 +96,9 @@ Success response keys:
 
 Common errors:
 - `VALIDATION_ERROR` (`400`)
+- `AUTH_REQUIRED` (`401`, with `requiresReauth: true`): no session, or it expired
+- `SESSION_ADDRESS_MISMATCH` (`403`): signed in as another account than `walletAddress`
+- `SESSION_UNVERIFIED` (`503`, retryable): the session store could not be read
 - `UNSUPPORTED_REGION` (`400`)
 - `RATE_LIMITED` (`429`)
 - Coinbase upstream mapped errors (`5xx`)

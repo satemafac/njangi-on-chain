@@ -7,6 +7,10 @@
  * is refused too.
  */
 import type { NextApiRequest, NextApiResponse } from 'next';
+import {
+  getZkLoginSessionStore,
+  type ZkLoginSessionRecord,
+} from '@/lib/zklogin-session-registry';
 
 const mockCreateMoonPaySession = jest.fn();
 const mockScreenRampWallet = jest.fn();
@@ -38,6 +42,36 @@ const ENV_KEYS = ['NEXT_PUBLIC_SUI_NETWORK', 'NEXT_PUBLIC_MOONPAY_ENABLED'] as c
 // Synthetic values only (public repository).
 const MEMBER_WALLET =
   '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd';
+
+// The route acts only for the signed-in member's own wallet. Requests carry
+// this session's cookie; signInAs seeds the real session registry, which is
+// in memory under jest (no DATABASE_URL) and shared with the isolated route
+// module through globalThis.
+const SESSION_ID = 'onramp-test-session';
+
+function signInAs(userAddr: string): void {
+  const record: ZkLoginSessionRecord = {
+    provider: 'Google',
+    maxEpoch: 100,
+    randomness: 'rand',
+    ephemeralPrivateKey: 'ephemeral-key',
+    account: {
+      provider: 'Google',
+      userAddr,
+      zkProofs: {
+        proofPoints: { a: ['1'], b: [['2']], c: ['3'] },
+        issBase64Details: { value: 'iss', indexMod4: 0 },
+        headerBase64: 'header',
+      },
+      ephemeralPrivateKey: 'ephemeral-key',
+      userSalt: '42',
+      sub: 'sub-' + userAddr.slice(2, 6),
+      aud: 'aud',
+      maxEpoch: 100,
+    },
+  };
+  getZkLoginSessionStore().set(SESSION_ID, record);
+}
 const SESSION = {
   provider: 'moonpay',
   url: 'https://buy.example.invalid/?signature=synthetic',
@@ -59,6 +93,7 @@ function createMockRequest(body: unknown): NextApiRequest {
     method: 'POST',
     body,
     headers: {},
+    cookies: { 'session-id': SESSION_ID },
     socket: { remoteAddress: '203.0.113.44' },
   } as unknown as NextApiRequest;
 }
@@ -96,6 +131,8 @@ describe('POST /api/onramp/moonpay/session on testnet (NJA-5392)', () => {
     mockGetDriftStatusForAddress
       .mockReset()
       .mockResolvedValue({ drifted: false, previousAddresses: [] });
+    getZkLoginSessionStore().clear();
+    signInAs(MEMBER_WALLET);
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
   });
