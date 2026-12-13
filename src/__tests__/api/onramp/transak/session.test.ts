@@ -83,6 +83,7 @@ describe('POST /api/onramp/transak/session', () => {
     process.env.NEXT_PUBLIC_TRANSAK_ENABLED = 'true';
     process.env.NEXT_PUBLIC_TRANSAK_API_KEY = 'pk_transak_test';
     process.env.TRANSAK_API_SECRET = 'transak-secret';
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-10-01' });
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -190,6 +191,7 @@ describe('POST /api/onramp/transak/session', () => {
   });
 
   it('mints a staging widget URL with XAF + CM parameters (CEMAC happy path)', async () => {
+    process.env.TRANSAK_ENVIRONMENT = 'STAGING';
     const res = createMockResponse();
     await handler(
       createMockRequest({
@@ -204,7 +206,7 @@ describe('POST /api/onramp/transak/session', () => {
     expect(body.assetIntent).toBe('USDC_ON_SUI');
 
     const url = new URL(body.url);
-    // Testnet default → Transak STAGING host.
+    // TRANSAK_ENVIRONMENT=STAGING → Transak STAGING host.
     expect(url.origin).toBe('https://global-stg.transak.com');
     expect(url.searchParams.get('apiKey')).toBe('pk_transak_test');
     expect(url.searchParams.get('network')).toBe('sui');

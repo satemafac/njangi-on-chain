@@ -24,6 +24,8 @@
 // pulling it into this client-shared module adds nothing to the browser
 // bundle. It must stay the only source of the embargoed countries/regions.
 import { EMBARGOED_COUNTRIES, isEmbargoedLocation } from './embargo';
+// feature-flags.ts has no imports either, so it adds nothing to the bundle.
+import { isRampRefusedForNetwork } from '../config/feature-flags';
 
 export type RampProviderId = 'coinbase' | 'moonpay' | 'transak';
 
@@ -200,16 +202,25 @@ export function readServerProviderAvailability(
  * off, as in production while funding is exchange transfer only, "Buy
  * crypto" has nowhere to go: the dashboard offers "Add funds" (the
  * exchange-transfer sheet) instead.
+ *
+ * False on a testnet deployment whatever the flags (NJA-5392): no card ramp
+ * runs there, so the Add funds path is the one to offer.
  */
 export function anyRampProviderEnabled(flags: RampProviderFlags = readClientProviderFlags()): boolean {
+  if (isRampRefusedForNetwork()) return false;
   return flags.coinbase || flags.moonpay || flags.transak;
 }
 
-/** Geo-ordered providers with disabled providers filtered out. */
+/**
+ * Geo-ordered providers with disabled providers filtered out. Empty on a
+ * testnet deployment whatever the flags, including the /api/onramp/geo
+ * answer (NJA-5392), so RampPicker shows its no-provider state.
+ */
 export function orderedEnabledProviders(
   country: string | null | undefined,
   flags: RampProviderFlags,
 ): RampProviderId[] {
+  if (isRampRefusedForNetwork()) return [];
   return providerOrderForCountry(country).filter((provider) => flags[provider]);
 }
 

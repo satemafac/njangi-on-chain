@@ -85,9 +85,12 @@ function validBody(overrides: Record<string, unknown> = {}) {
 
 describe('POST /api/onramp/moonpay/session', () => {
   let savedEnabled: string | undefined;
+  let savedNetwork: string | undefined;
 
   beforeEach(() => {
     savedEnabled = process.env.NEXT_PUBLIC_MOONPAY_ENABLED;
+    savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     process.env.NEXT_PUBLIC_MOONPAY_ENABLED = 'true';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-10-01' });
     mockCreateMoonPaySession.mockReturnValue(SESSION_RESULT);
@@ -98,6 +101,8 @@ describe('POST /api/onramp/moonpay/session', () => {
   afterEach(() => {
     if (savedEnabled === undefined) delete process.env.NEXT_PUBLIC_MOONPAY_ENABLED;
     else process.env.NEXT_PUBLIC_MOONPAY_ENABLED = savedEnabled;
+    if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
+    else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
 
   it('rejects non-POST methods', async () => {
@@ -152,9 +157,12 @@ describe('POST /api/onramp/moonpay/session', () => {
 
 describe('POST /api/onramp/moonpay/session — geo block', () => {
   let savedEnabled: string | undefined;
+  let savedNetwork: string | undefined;
 
   beforeEach(() => {
     savedEnabled = process.env.NEXT_PUBLIC_MOONPAY_ENABLED;
+    savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     process.env.NEXT_PUBLIC_MOONPAY_ENABLED = 'true';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-10-01' });
     mockCreateMoonPaySession.mockReturnValue(SESSION_RESULT);
@@ -165,6 +173,8 @@ describe('POST /api/onramp/moonpay/session — geo block', () => {
   afterEach(() => {
     if (savedEnabled === undefined) delete process.env.NEXT_PUBLIC_MOONPAY_ENABLED;
     else process.env.NEXT_PUBLIC_MOONPAY_ENABLED = savedEnabled;
+    if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
+    else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
 
   it.each(['IR', 'KP', 'SY', 'CU'])(
@@ -232,9 +242,12 @@ describe('POST /api/onramp/moonpay/session — geo block', () => {
 
 describe('POST /api/onramp/moonpay/session — wallet sanctions screen', () => {
   let savedEnabled: string | undefined;
+  let savedNetwork: string | undefined;
 
   beforeEach(() => {
     savedEnabled = process.env.NEXT_PUBLIC_MOONPAY_ENABLED;
+    savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     process.env.NEXT_PUBLIC_MOONPAY_ENABLED = 'true';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-10-01' });
     mockCreateMoonPaySession.mockReturnValue(SESSION_RESULT);
@@ -245,6 +258,8 @@ describe('POST /api/onramp/moonpay/session — wallet sanctions screen', () => {
   afterEach(() => {
     if (savedEnabled === undefined) delete process.env.NEXT_PUBLIC_MOONPAY_ENABLED;
     else process.env.NEXT_PUBLIC_MOONPAY_ENABLED = savedEnabled;
+    if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
+    else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
 
   it('refuses a listed destination wallet and mints no URL', async () => {

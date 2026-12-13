@@ -100,6 +100,18 @@ describe('providerOrderForCountry', () => {
 });
 
 describe('orderedEnabledProviders', () => {
+  let savedNetwork: string | undefined;
+
+  beforeEach(() => {
+    savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
+  });
+
+  afterEach(() => {
+    if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
+    else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
+  });
+
   it('returns the full geo order when everything is enabled', () => {
     expect(orderedEnabledProviders('CM', ALL_ENABLED)).toEqual([
       'transak',

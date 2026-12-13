@@ -15,6 +15,7 @@ import {
 } from '../../../../services/transak-service';
 import { isSanctionedCountry } from '../../../../lib/ramp-geo';
 import { screenRampWallet } from '@/lib/ramp-wallet-screen';
+import { isRampRefusedForNetwork } from '@/config/feature-flags';
 import {
   getDriftStatusForAddress,
   addressDriftErrorBody,
@@ -57,6 +58,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       provider: 'transak',
       error: 'TRANSAK_DISABLED',
       message: 'Transak onramp is not enabled in this environment.',
+    });
+  }
+
+  // NJA-5392: no card ramp on a testnet deployment, flag or no flag. Refuse
+  // before anything is minted, in the flag-off shape with a distinct code.
+  if (isRampRefusedForNetwork()) {
+    return res.status(503).json({
+      provider: 'transak',
+      error: 'RAMP_TESTNET',
+      message: 'Transak onramp is not available on testnet.',
     });
   }
 
