@@ -39,6 +39,28 @@ export type CircleCoinTerms =
   /** The policy could not be read. Never treated as "unpinned". */
   | { status: 'unknown' };
 
+/**
+ * The coin the Add funds guide names for a circle, or undefined to name both
+ * coins.
+ * - Pinned terms decide (USDC or SUI).
+ * - A pinned coin the app does not support names neither.
+ * - A circle that predates v11 settles in its SUI/USDC mode (`autoSwapEnabled`,
+ *   as circle-settlement.ts resolves it). Pass null while the circle is unread.
+ * - Terms still loading, or unreadable, name both: an unread policy is not a coin.
+ */
+export function addFundsGuideCoin(
+  terms: CircleCoinTerms,
+  circleSettlesInSui: boolean | null,
+): 'USDC' | 'SUI' | undefined {
+  if (terms.status === 'pinned') {
+    return terms.symbol === 'USDC' || terms.symbol === 'SUI' ? terms.symbol : undefined;
+  }
+  if (terms.status === 'unpinned' && circleSettlesInSui !== null) {
+    return circleSettlesInSui ? 'SUI' : 'USDC';
+  }
+  return undefined;
+}
+
 export function describeCircleCoinTerms(
   policy: V11CircleAssetPolicy | null,
   network: NetworkType,

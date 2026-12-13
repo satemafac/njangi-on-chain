@@ -42,7 +42,7 @@ describe('contribute page funding without a ramp provider', () => {
   it('renders the same exchange-transfer sheet as the dashboard, watching both coins', () => {
     expect(SOURCE).toContain("import ReceiveFundsModal from '@/components/ReceiveFundsModal';");
     expect(SOURCE).toMatch(
-      /<ReceiveFundsModal\s+isOpen=\{isReceiveOpen\}\s+onClose=\{\(\) => setIsReceiveOpen\(false\)\}\s+walletAddress=\{userAddress \|\| ''\}\s+pollBalance=\{pollFundingBalances\}\s+onArrived=\{handleFundsArrived\}\s*\/>/,
+      /<ReceiveFundsModal\s+isOpen=\{isReceiveOpen\}\s+onClose=\{\(\) => setIsReceiveOpen\(false\)\}\s+walletAddress=\{userAddress \|\| ''\}\s+pollBalance=\{pollFundingBalances\}\s+onArrived=\{handleFundsArrived\}(?:\s+[A-Za-z]+=\{[^}]*\})*\s*\/>/,
     );
     expect(SOURCE).toMatch(/readBalance\(userAddress, '0x2::sui::SUI'\),\s*readBalance\(userAddress, USDC_COIN_TYPE\),/);
   });
