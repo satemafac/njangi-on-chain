@@ -13,12 +13,15 @@ const FLAG_VARS = [
 
 describe('anyRampProviderEnabled', () => {
   const saved: Partial<Record<(typeof FLAG_VARS)[number], string | undefined>> = {};
+  let savedNetwork: string | undefined;
 
   beforeEach(() => {
     for (const name of FLAG_VARS) {
       saved[name] = process.env[name];
       delete process.env[name];
     }
+    savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
   });
 
   afterEach(() => {
@@ -26,6 +29,8 @@ describe('anyRampProviderEnabled', () => {
       if (saved[name] === undefined) delete process.env[name];
       else process.env[name] = saved[name];
     }
+    if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
+    else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
 
   it('is false when every provider is off', () => {

@@ -98,7 +98,11 @@ function createMockResponse(): MockResponse {
 }
 
 describe('POST /api/onramp/coinbase/session', () => {
+  let savedNetwork: string | undefined;
+
   beforeEach(() => {
+    savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     jest.clearAllMocks();
     delete process.env.COINBASE_ONRAMP_ALLOWED_ORIGINS;
     // The provider flag now gates this endpoint server-side. It defaults OFF,
@@ -110,6 +114,8 @@ describe('POST /api/onramp/coinbase/session', () => {
 
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED;
+    if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
+    else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
 
   it('refuses when the provider flag is off, even on a valid request', async () => {
@@ -307,8 +313,11 @@ describe('POST /api/onramp/coinbase/session — wallet sanctions screen', () => 
     preferredAssetIntent: 'USDC_ON_SUI',
     country: 'US',
   };
+  let savedNetwork: string | undefined;
 
   beforeEach(() => {
+    savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     jest.clearAllMocks();
     delete process.env.COINBASE_ONRAMP_ALLOWED_ORIGINS;
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
@@ -321,6 +330,8 @@ describe('POST /api/onramp/coinbase/session — wallet sanctions screen', () => 
 
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED;
+    if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
+    else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
 
   it('refuses a listed destination wallet and mints no session token', async () => {

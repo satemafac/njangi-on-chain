@@ -17,7 +17,7 @@ import {
   addressDriftErrorBody,
 } from '@/lib/zklogin-address-bindings';
 import { getTrustedClientIp } from '@/lib/trusted-client-ip';
-import { isRampEnabled } from '@/config/feature-flags';
+import { isRampEnabled, isRampRefusedForNetwork } from '@/config/feature-flags';
 
 type ErrorResponse = {
   provider: 'coinbase';
@@ -250,6 +250,20 @@ export default async function handler(
       provider: 'coinbase',
       error: 'COINBASE_DISABLED',
       message: 'Coinbase onramp is not enabled in this environment.',
+      fallbackProvider: null,
+    });
+  }
+
+  // NJA-5392: every card ramp is refused on a testnet deployment, flag or
+  // no flag. Coinbase sells real USDC on Sui mainnet; on testnet that would
+  // land at a testnet address. Refuse before anything is minted, in the
+  // flag-off shape with a distinct code (see isRampRefusedForNetwork).
+  if (isRampRefusedForNetwork()) {
+    logger.warn('session_network_refused');
+    return res.status(503).json({
+      provider: 'coinbase',
+      error: 'RAMP_TESTNET',
+      message: 'Coinbase onramp is not available on testnet.',
       fallbackProvider: null,
     });
   }

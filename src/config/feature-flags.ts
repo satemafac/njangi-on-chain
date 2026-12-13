@@ -226,6 +226,31 @@ export function isRampEnabled(provider: 'coinbase' | 'moonpay' | 'transak'): boo
   }
 }
 
+/**
+ * NJA-5392: every card ramp is refused on a testnet deployment. The
+ * partners sell real money for Sui MAINNET assets (the Coinbase service
+ * talks to its production host), so a ramp on testnet would deliver real
+ * USDC to a testnet address. The provider flags above stay as they are;
+ * this is a second gate, on the network, on top of them.
+ *
+ * Reads NEXT_PUBLIC_SUI_NETWORK live, as a static member access so Next.js
+ * inlines it for the browser. Not getCurrentNetwork(): network-config.ts
+ * captures the network once at module load.
+ *
+ * Anything other than exactly 'mainnet' refuses, an unset value included:
+ * public-env.ts runs every such value (unset, an explicit 'testnet', or a
+ * typo) as testnet, so refusing is the fail-closed reading (rule 1 above).
+ * Only a deployment configured explicitly for mainnet leaves the provider
+ * flags in charge.
+ *
+ * Server-enforced (rule 2): each session route refuses with RAMP_TESTNET
+ * before minting anything; ramp-geo gives the picker the same answer, so
+ * it offers no provider and shows its Add funds path instead.
+ */
+export function isRampRefusedForNetwork(): boolean {
+  return process.env.NEXT_PUBLIC_SUI_NETWORK !== 'mainnet';
+}
+
 /** Uniform 503 body so a disabled capability is machine-distinguishable. */
 export function disabledResponse(capability: string, message: string) {
   return {
