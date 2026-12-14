@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { buildCoinbaseOnrampUrl } from '@/lib/coinbase-onramp';
+import { normalizeCountryCode } from '@/lib/ramp-geo';
 import { useCoinbaseSession, type CoinbaseSessionClientError } from '@/hooks/useCoinbaseSession';
 import type {
   CoinbaseApiErrorPayload,
@@ -18,7 +19,11 @@ export interface CoinbaseOnrampLauncherProps {
   preferredAssetIntent: CoinbaseAssetIntent;
   amount?: number;
   fiatCurrency?: string;
-  country?: string;
+  /**
+   * ISO 3166-1 alpha-2 country, or null when unknown. There is no default:
+   * with no known country the launcher starts nothing.
+   */
+  country?: string | null;
   subdivision?: string;
   providerFlag?: 'auto' | 'coinbase' | 'moonpay';
   disabled?: boolean;
@@ -260,6 +265,29 @@ function resolveLaunchMode(): CoinbaseLaunchMode {
 }
 
 /**
+ * The country a launch is for. The launcher never assumes the US: an unknown
+ * or malformed country starts nothing (no popup, no request) and answers the
+ * US-only refusal, so the picker's Add funds path is the way on. The server
+ * still decides on its own detected location.
+ */
+export function resolveLaunchCountry(
+  country: string | null | undefined,
+): { ok: true; country: string } | { ok: false; error: CoinbaseSessionClientError } {
+  const known = normalizeCountryCode(country);
+  if (known) return { ok: true, country: known };
+  return {
+    ok: false,
+    error: {
+      code: 'UNSUPPORTED_REGION',
+      message: 'Coinbase checkout is currently available for US users only.',
+      status: 400,
+      fallbackProvider: null,
+      isRetryable: false,
+    },
+  };
+}
+
+/**
  * Reusable Coinbase hosted onramp launcher.
  *
  * Usage:
@@ -271,7 +299,7 @@ export default function CoinbaseOnrampLauncher({
   preferredAssetIntent,
   amount = 50,
   fiatCurrency = 'USD',
-  country = 'US',
+  country,
   subdivision,
   providerFlag = 'coinbase',
   disabled = false,
@@ -292,7 +320,7 @@ export default function CoinbaseOnrampLauncher({
     preferredAssetIntent,
     fiatAmount: amount,
     fiatCurrency,
-    country,
+    country: normalizeCountryCode(country) ?? undefined,
     subdivision,
   });
 
@@ -329,6 +357,13 @@ export default function CoinbaseOnrampLauncher({
       return;
     }
 
+    const launchCountry = resolveLaunchCountry(country);
+    if (!launchCountry.ok) {
+      setLocalError(launchCountry.error);
+      onError?.(launchCountry.error);
+      return;
+    }
+
     const launchMode = resolveLaunchMode();
     const shouldUseSameTab =
       launchMode === 'same_tab' ||
@@ -354,7 +389,7 @@ export default function CoinbaseOnrampLauncher({
 
     const optionsResult = await fetchOptionsPayload({
       walletAddress: normalizedWalletAddress,
-      country,
+      country: launchCountry.country,
       subdivision,
     });
     if (optionsResult.error) {

@@ -113,7 +113,7 @@ function createMockResponse(): MockResponse {
 function validBody(overrides: Record<string, unknown> = {}) {
   return {
     walletAddress: MEMBER_WALLET,
-    preferredAssetIntent: 'USDC_ON_SUI',
+    preferredAssetIntent: 'SUI',
     ...overrides,
   };
 }
@@ -179,16 +179,39 @@ describe('POST /api/onramp/moonpay/session', () => {
 
   it('mints the signed URL on the happy path', async () => {
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(
+      createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }),
+      res,
+    );
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual(SESSION_RESULT);
     expect(mockCreateMoonPaySession).toHaveBeenCalledWith(
       expect.objectContaining({
         walletAddress: MEMBER_WALLET,
-        preferredAssetIntent: 'USDC_ON_SUI',
+        preferredAssetIntent: 'SUI',
       }),
     );
+  });
+
+  it('refuses the USDC-on-Sui intent, which MoonPay does not list, and mints nothing', async () => {
+    const res = createMockResponse();
+    await handler(
+      createMockRequest({
+        body: validBody({ preferredAssetIntent: 'USDC_ON_SUI' }),
+        headers: { 'x-vercel-ip-country': 'US' },
+      }),
+      res,
+    );
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      provider: 'moonpay',
+      error: 'INVALID_REQUEST',
+      message: expect.any(String),
+    });
+    expect(mockScreenAddress).not.toHaveBeenCalled();
+    expect(mockCreateMoonPaySession).not.toHaveBeenCalled();
   });
 });
 
@@ -265,7 +288,7 @@ describe('POST /api/onramp/moonpay/session — geo block', () => {
     expect(mockCreateMoonPaySession).not.toHaveBeenCalled();
   });
 
-  it('leaves the rest of Ukraine open', async () => {
+  it('refuses the rest of Ukraine too: card purchases start only from the US', async () => {
     const res = createMockResponse();
     await handler(
       createMockRequest({
@@ -274,8 +297,9 @@ describe('POST /api/onramp/moonpay/session — geo block', () => {
       }),
       res,
     );
-    expect(res.statusCode).toBe(200);
-    expect(mockCreateMoonPaySession).toHaveBeenCalledTimes(1);
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual(expect.objectContaining({ error: 'UNSUPPORTED_REGION' }));
+    expect(mockCreateMoonPaySession).not.toHaveBeenCalled();
   });
 });
 
@@ -313,7 +337,7 @@ describe('POST /api/onramp/moonpay/session — wallet sanctions screen', () => {
     });
 
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(res.statusCode).toBe(403);
     expect(res.body).toEqual({
@@ -334,7 +358,7 @@ describe('POST /api/onramp/moonpay/session — wallet sanctions screen', () => {
     });
 
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(res.statusCode).toBe(503);
     expect(res.body).toEqual({
@@ -348,7 +372,10 @@ describe('POST /api/onramp/moonpay/session — wallet sanctions screen', () => {
 
   it('screens the wallet as a new commitment (failClosed) and then proceeds to the builder', async () => {
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(
+      createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }),
+      res,
+    );
 
     expect(mockScreenAddress).toHaveBeenCalledWith(MEMBER_WALLET, 'ramp_session', {
       failClosed: true,

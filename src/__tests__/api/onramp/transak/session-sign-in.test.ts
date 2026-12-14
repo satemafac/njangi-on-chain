@@ -83,7 +83,7 @@ function createMockRequest(input: {
   return {
     method: 'POST',
     body: { walletAddress: input.walletAddress, preferredAssetIntent: 'USDC_ON_SUI' },
-    headers: input.headers ?? {},
+    headers: { 'x-vercel-ip-country': 'US', ...input.headers },
     cookies: input.cookies ?? { 'session-id': SESSION_ID },
   } as unknown as NextApiRequest;
 }

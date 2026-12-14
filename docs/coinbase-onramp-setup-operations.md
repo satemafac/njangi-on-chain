@@ -83,10 +83,18 @@ session's address, and the route screens, rate-limits and mints for the
 session's address (`src/lib/session-auth.ts`). The MoonPay and Transak session
 routes apply the same rule.
 
+Location: card ramps require a server-detected US location. The route reads
+the edge header `x-vercel-ip-country` (`src/lib/ramp-location.ts`); anything
+but `US`, and a missing or malformed header, is refused with
+`UNSUPPORTED_REGION` before the sign-in check, the wallet screen and the mint.
+A sanctioned location is still answered `BLOCKED_REGION` first. The MoonPay and
+Transak session routes apply the same check (403, `UNSUPPORTED_REGION`), and
+the picker offers Coinbase alone, to a US member only.
+
 Body:
 - `walletAddress` (the account the page shows; must be the signed-in one)
 - `preferredAssetIntent` (`SUI` or `USDC_ON_SUI`)
-- `country` (`US` for phase 1)
+- `country` (must be `US`; there is no default, so a body without it is refused)
 - optional `fiatAmount`, `fiatCurrency`, `subdivision`
 
 Success response keys:
@@ -156,8 +164,9 @@ Redaction policy:
 - Confirm values are available in server runtime (not client-only).
 
 ### `UNSUPPORTED_REGION`
-- Confirm request country is `US`.
-- Verify geolocation headers or explicit query/body country.
+- Confirm the server-detected country (`x-vercel-ip-country`) is `US`; a missing
+  header is refused, so local requests without it are refused too.
+- Confirm the body `country` is `US` (it has no default).
 
 ### `VALIDATION_ERROR`
 - Verify wallet format (`0x` + hex, up to 64 chars).

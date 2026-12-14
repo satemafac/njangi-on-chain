@@ -225,6 +225,22 @@ export function orderedEnabledProviders(
 }
 
 /**
+ * The providers the picker offers (NJA-5393): Coinbase alone, and only where
+ * providerOrderForCountry puts it first (the US). MoonPay and Transak are
+ * never offered, whatever their flags; every other country, and an unknown
+ * one, gets the no-provider state with Add funds. Empty on testnet, as
+ * orderedEnabledProviders is. The session routes enforce the same on the
+ * server-detected location (src/lib/ramp-location.ts).
+ */
+export function offeredRampProviders(
+  country: string | null | undefined,
+  flags: RampProviderFlags,
+): RampProviderId[] {
+  if (providerOrderForCountry(country)[0] !== 'coinbase') return [];
+  return orderedEnabledProviders(country, flags).filter((provider) => provider === 'coinbase');
+}
+
+/**
  * Fiat currency (upper-case ISO 4217) each provider should check out in for
  * a country. Transak and MoonPay both support XAF for the CEMAC zone;
  * Coinbase is USD-only. Callers must NOT forward a USD-denominated amount
