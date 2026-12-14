@@ -214,7 +214,9 @@ Frontend → zkLogin API (/api/zkLogin) → Move Contract → Event Parsing → 
 ### Environment Configuration
 Key environment variables:
 - `NEXT_PUBLIC_PACKAGE_ID`: Auto-updated by build script
-- `ZKLOGIN_SECRET`: Session encryption
+- `ZKLOGIN_SESSION_ENC_KEY`: encrypts zkLogin sessions at rest (AES-256, 32
+  bytes, hex or base64; `npm run generate:secrets` fills it in, and
+  `npm run validate:env` requires it once `DATABASE_URL` is set)
 - `ENOKI_API_KEY_TESTNET`/`ENOKI_API_KEY_MAINNET`: Enoki key for zkLogin salts
   and zkProofs (server-only; the old `NEXT_PUBLIC_ENOKI*` names put it in the
   browser bundle, are no longer read, and fail `npm run validate:env`)
@@ -270,7 +272,8 @@ zkProofs.)
   either one moves users to new addresses (see "Address-affecting
   configuration" below).
 - Clear zkLogin session state in browser
-- Check ZKLOGIN_SECRET in .env.local
+- Check `ZKLOGIN_SESSION_ENC_KEY` in .env.local: without it, sessions cannot be
+  stored once `DATABASE_URL` is set
 
 **Fiat Ramp Errors**:
 - Verify provider is enabled: `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED`,
@@ -385,7 +388,7 @@ publish runbook below is separate (it ships contracts, not the web app).
    first deploy — idempotent; it also adds the `walrus_end_epoch` column to
    `whatsapp_phone_index` and creates `walrus_renewal_audit`.
 2. Set env vars in the Vercel project (see `.env.example`). Server-only secrets
-   (`ZKLOGIN_SECRET`, `WALRUS_PII_MASTER_KEY`, `INTERNAL_NOTIFY_SECRET`,
+   (`ZKLOGIN_SESSION_ENC_KEY`, `WALRUS_PII_MASTER_KEY`, `INTERNAL_NOTIFY_SECRET`,
    `CRON_SECRET`, `ENOKI_API_KEY_TESTNET`/`ENOKI_API_KEY_MAINNET`, ramp secrets)
    must NOT carry the `NEXT_PUBLIC_` prefix so Next.js keeps them off the client
    bundle. `RENEWAL_THRESHOLD_EPOCHS` (default 2) is an optional knob for the
