@@ -40,7 +40,7 @@ this compatible with the non-custodial posture.
 |---------|-----------|-------|-----------|
 | **Login / proof issuance** | `screenAddress(addr,'proof_issuance')` in `api/zkLogin.ts` `handleCallback`, before proofs are returned → 403 | **Server (primary)** | open |
 | Circle join | `screenAddress(addr,'circle_join', {failClosed:true})` in `api/join-requests/create.ts` before any DB write | Server | **closed** |
-| Ramp session (Coinbase, MoonPay, Transak) | `screenRampWallet(wallet)` → `screenAddress(wallet,'ramp_session', {failClosed:true})` in all three `api/onramp/*/session.ts`, after the geo check and before any signed URL or session token is minted (`src/lib/ramp-wallet-screen.ts`). Ramps are OFF in production (`NEXT_PUBLIC_*_ENABLED=false`). | Server | **closed** |
+| Ramp session (Coinbase, MoonPay, Transak) | `screenRampWallet(wallet)` → `screenAddress(wallet,'ramp_session', {failClosed:true})` in all three `api/onramp/*/session.ts`, on the signed-in member's own address (`src/lib/session-auth.ts`), after the geo check and the sign-in check and before any signed URL or session token is minted (`src/lib/ramp-wallet-screen.ts`). Ramps are OFF in production (`NEXT_PUBLIC_*_ENABLED=false`). | Server | **closed** |
 | Ramp session (geo) | `isSanctionedCountry(country, region)` on `x-vercel-ip-country` / `-region` (Transak also checks the client-supplied `countryCode`) → 403 `BLOCKED_REGION` | Server | n/a |
 | WhatsApp link | `screenAddress(addr,'whatsapp_link')` in `api/whatsapp/admin-link-circle.ts` before the Walrus upload | Server | open |
 | Circle create | `screenAddress(addr,'circle_create')` in `api/zkLogin.ts` | **Vestigial** — inside `sendTransaction`, unreachable for current sessions. Covered by proof issuance. | n/a |

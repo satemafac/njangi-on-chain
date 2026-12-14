@@ -451,12 +451,14 @@ export async function assertNoAddressDrift(
 // ---------------------------------------------------------------------------
 // Address-based drift lookup
 //
-// The ramp-session routes authenticate by WALLET ADDRESS, not by zkLogin
-// session, so the identity-keyed check above cannot run there. This
-// answers the question those surfaces actually have: "does this address
-// belong to an identity that has drifted?" — in which case funding it (or
-// binding WhatsApp to it) is a new commitment the user may not understand
-// they are making at a different account than they think.
+// The ramp-session routes and WhatsApp linking look drift up by ADDRESS.
+// The ramp routes require a signed-in session and pass the session's own
+// address (src/lib/session-auth.ts); WhatsApp linking passes a
+// session-verified admin address. This answers the question those surfaces
+// have: "does this address belong to an identity that has drifted?" — in
+// which case funding it (or binding WhatsApp to it) is a new commitment the
+// user may not understand they are making at a different account than they
+// think.
 //
 // Both sides of a drifted identity are blocked, deliberately: topping up
 // the NEW address deepens a commitment at an account the user may not

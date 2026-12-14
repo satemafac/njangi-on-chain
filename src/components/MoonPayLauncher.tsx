@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import type { MoonPayAssetIntent, MoonPayBaseCurrency } from '@/services/moonpay-service';
+import { rampSessionFailureMessage } from '@/lib/ramp-session-error';
 
 export interface MoonPayLauncherProps {
   walletAddress: string;
@@ -55,7 +56,7 @@ export const MoonPayLauncher: React.FC<MoonPayLauncherProps> = ({
       });
       if (!response.ok) {
         const body = await response.text().catch(() => '');
-        throw new Error(`MoonPay session failed (${response.status}): ${body}`);
+        throw new Error(rampSessionFailureMessage('MoonPay', response.status, body));
       }
       const session = (await response.json()) as MoonPaySessionResponse;
       window.open(session.url, '_blank', 'noopener,noreferrer');

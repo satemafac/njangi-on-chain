@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import type { TransakAssetIntent } from '@/services/transak-service';
+import { rampSessionFailureMessage } from '@/lib/ramp-session-error';
 
 export interface TransakLauncherProps {
   walletAddress: string;
@@ -58,7 +59,7 @@ export const TransakLauncher: React.FC<TransakLauncherProps> = ({
       });
       if (!response.ok) {
         const body = await response.text().catch(() => '');
-        throw new Error(`Transak session failed (${response.status}): ${body}`);
+        throw new Error(rampSessionFailureMessage('Transak', response.status, body));
       }
       const session = (await response.json()) as TransakSessionResponse;
       window.open(session.url, '_blank', 'noopener,noreferrer');

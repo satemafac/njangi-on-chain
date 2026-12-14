@@ -17,6 +17,7 @@ import {
   addressDriftErrorBody,
 } from '@/lib/zklogin-address-bindings';
 import { getTrustedClientIp } from '@/lib/trusted-client-ip';
+import { requireSignedInAddress, signedInFailureFields } from '@/lib/session-auth';
 import { isRampEnabled, isRampRefusedForNetwork } from '@/config/feature-flags';
 
 type ErrorResponse = {
@@ -24,6 +25,7 @@ type ErrorResponse = {
   error: string;
   message: string;
   fallbackProvider: 'moonpay' | null;
+  requiresReauth?: true;
 };
 
 type SuccessResponse = {
@@ -345,11 +347,30 @@ export default async function handler(
     });
   }
 
+  // The purchase is only ever for the signed-in member's own wallet: the
+  // body's walletAddress must be the session's address, and everything from
+  // here on acts on the session's address. After the cheap stateless
+  // refusals (the IP limits shield this database read), before any
+  // per-wallet limit, screen or lookup.
+  const auth = await requireSignedInAddress(req, parsedBody.data.walletAddress);
+  if (!auth.ok) {
+    logger.warn('session_sign_in_refused', {
+      code: auth.code,
+      ipHash: hashForLogs(clientIp),
+    });
+    return res.status(auth.status).json({
+      provider: 'coinbase',
+      ...signedInFailureFields(auth),
+      fallbackProvider: null,
+    });
+  }
+  const walletAddress = auth.address;
+
   if (parsedBody.data.country !== 'US') {
     logger.info('session_unsupported_region', {
       country: parsedBody.data.country,
       ipHash: hashForLogs(clientIp),
-      walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+      walletAddress: maskWalletAddress(walletAddress),
     });
     return res.status(400).json({
       provider: 'coinbase',
@@ -359,7 +380,7 @@ export default async function handler(
     });
   }
 
-  const walletRateLimitKey = `${parsedBody.data.walletAddress}:${clientIp}`;
+  const walletRateLimitKey = `${walletAddress}:${clientIp}`;
   const walletPerMinuteLimitResult = checkRateLimit(
     rateLimitByWalletPerMinute,
     walletRateLimitKey,
@@ -370,7 +391,7 @@ export default async function handler(
     logger.warn('session_rate_limit_exceeded', {
       scope: 'wallet_per_minute',
       ipHash: hashForLogs(clientIp),
-      walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+      walletAddress: maskWalletAddress(walletAddress),
       retryAfterSeconds: walletPerMinuteLimitResult.retryAfterSeconds,
     });
     return respondRateLimited(res, walletPerMinuteLimitResult.retryAfterSeconds);
@@ -378,7 +399,7 @@ export default async function handler(
 
   const walletPerDayLimitResult = checkRateLimit(
     rateLimitByWalletPerDay,
-    parsedBody.data.walletAddress.toLowerCase(),
+    walletAddress.toLowerCase(),
     REQUESTS_PER_DAY_PER_WALLET,
     DAY_WINDOW_MS,
   );
@@ -386,7 +407,7 @@ export default async function handler(
     logger.warn('session_rate_limit_exceeded', {
       scope: 'wallet_per_day',
       ipHash: hashForLogs(clientIp),
-      walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+      walletAddress: maskWalletAddress(walletAddress),
       retryAfterSeconds: walletPerDayLimitResult.retryAfterSeconds,
     });
     return respondRateLimited(res, walletPerDayLimitResult.retryAfterSeconds);
@@ -398,11 +419,11 @@ export default async function handler(
   // new commitment, and an unscreened one cannot be undone once the partner
   // has delivered funds on chain. Shared with the MoonPay and Transak routes
   // (src/lib/ramp-wallet-screen.ts) so the three refusals cannot drift.
-  const walletScreen = await screenRampWallet(parsedBody.data.walletAddress);
+  const walletScreen = await screenRampWallet(walletAddress);
   if (walletScreen.refused) {
     logger.warn('session_sanctions_blocked', {
       reason: walletScreen.reason,
-      walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+      walletAddress: maskWalletAddress(walletAddress),
     });
     return res.status(walletScreen.status).json({
       provider: 'coinbase',
@@ -418,10 +439,10 @@ export default async function handler(
   // they may not realise is new, or topping up an old one no login can
   // reach. Pause the session either way. Fail-open on lookup errors —
   // consistent with src/lib/zklogin-address-bindings.ts.
-  const driftScreen = await getDriftStatusForAddress(parsedBody.data.walletAddress);
+  const driftScreen = await getDriftStatusForAddress(walletAddress);
   if (driftScreen.drifted) {
     logger.warn('session_address_drift_blocked', {
-      walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+      walletAddress: maskWalletAddress(walletAddress),
       previousCount: driftScreen.previousAddresses.length,
     });
     return res.status(409).json({
@@ -434,7 +455,7 @@ export default async function handler(
   try {
     const service = new CoinbaseOnrampService();
     const session = await service.createSessionToken({
-      walletAddress: parsedBody.data.walletAddress,
+      walletAddress,
       preferredAssetIntent: parsedBody.data.preferredAssetIntent,
       clientIp,
       correlationId: logger.correlationId,
@@ -442,7 +463,7 @@ export default async function handler(
 
     logger.info('session_created', {
       ipHash: hashForLogs(clientIp),
-      walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+      walletAddress: maskWalletAddress(walletAddress),
       assetIntent: parsedBody.data.preferredAssetIntent,
       hasChannelId: Boolean(session.channelId),
     });
@@ -476,7 +497,7 @@ export default async function handler(
         upstreamStatus,
         upstreamBodyPreview,
         ipHash: hashForLogs(clientIp),
-        walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+        walletAddress: maskWalletAddress(walletAddress),
         assetIntent: parsedBody.data.preferredAssetIntent,
       });
 
@@ -490,7 +511,7 @@ export default async function handler(
 
     logger.error('session_unexpected_failure', {
       ipHash: hashForLogs(clientIp),
-      walletAddress: maskWalletAddress(parsedBody.data.walletAddress),
+      walletAddress: maskWalletAddress(walletAddress),
       assetIntent: parsedBody.data.preferredAssetIntent,
       error,
     });

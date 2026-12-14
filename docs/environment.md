@@ -95,7 +95,7 @@ The app deploys on **Vercel**; production Postgres is **Neon**. There is no
 per-app config-sync script — set environment variables directly in the Vercel
 project dashboard (Project → Settings → Environment Variables).
 
-- Server-only secrets (`ZKLOGIN_SECRET`, `WALRUS_PII_MASTER_KEY` and, during
+- Server-only secrets (`ZKLOGIN_SESSION_ENC_KEY`, `WALRUS_PII_MASTER_KEY` and, during
   a key rotation, `WALRUS_PII_PREVIOUS_MASTER_KEY`,
   `INTERNAL_NOTIFY_SECRET`, `CRON_SECRET`,
   `ENOKI_API_KEY_TESTNET`/`ENOKI_API_KEY_MAINNET`, `LEGAL_ACCEPT_IP_SALT`,

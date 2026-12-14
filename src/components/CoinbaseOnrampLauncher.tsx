@@ -191,6 +191,14 @@ function mapErrorMessage(
       ? error.message
       : 'Payment setup temporarily unavailable. Please retry.';
 
+  if (code === 'AUTH_REQUIRED') {
+    return 'Please sign in again to continue.';
+  }
+
+  if (code === 'SESSION_ADDRESS_MISMATCH') {
+    return 'This page shows another account than the one you are signed in with. Reload the page or sign in again.';
+  }
+
   if (code === 'UNSUPPORTED_REGION') {
     return 'Coinbase checkout is currently available for US users only.';
   }
