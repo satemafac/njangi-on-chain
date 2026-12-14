@@ -7,7 +7,7 @@ Validate environment configuration for njangi-on-chain development.
 1. Check that .env.local exists and has required variables
 2. Verify key environment variables are set:
    - NEXT_PUBLIC_PACKAGE_ID
-   - ZKLOGIN_SECRET
+   - ZKLOGIN_SESSION_ENC_KEY (required once DATABASE_URL is set)
    - Database connection strings
    - The active network's Enoki API key (server-only `ENOKI_API_KEY_TESTNET` / `ENOKI_API_KEY_MAINNET`)
    - API keys for Cetus, NAVI
@@ -19,7 +19,7 @@ Validate environment configuration for njangi-on-chain development.
 
 ### Core
 - `NEXT_PUBLIC_PACKAGE_ID` - Move package ID (auto-updated by build script)
-- `ZKLOGIN_SECRET` - Session encryption key
+- `ZKLOGIN_SESSION_ENC_KEY` - AES-256 key (32 bytes, hex or base64) that encrypts zkLogin sessions at rest; `npm run generate:secrets` fills it in, and `npm run validate:env` requires it once `DATABASE_URL` is set
 
 ### Services
 - Cetus API keys/endpoints
