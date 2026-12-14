@@ -12,6 +12,7 @@ import {
 } from '@/lib/onramp-logging';
 import { isSanctionedCountry } from '@/lib/ramp-geo';
 import { screenRampWallet } from '@/lib/ramp-wallet-screen';
+import { cardRampLocation } from '@/lib/ramp-location';
 import {
   getDriftStatusForAddress,
   addressDriftErrorBody,
@@ -75,7 +76,8 @@ const sessionPayloadSchema = z.object({
     .length(3)
     .optional()
     .default('USD'),
-  country: z.string().trim().toUpperCase().length(2).optional().default('US'),
+  // No default: a request that names no country is not read as the US.
+  country: z.string().trim().toUpperCase().length(2).optional(),
   subdivision: z.string().trim().toUpperCase().min(2).max(3).optional(),
 });
 
@@ -343,6 +345,24 @@ export default async function handler(
       provider: 'coinbase',
       error: 'BLOCKED_REGION',
       message: 'This service is not available in your region.',
+      fallbackProvider: null,
+    });
+  }
+
+  // Card purchases start only from a server-detected US location; a missing
+  // location is refused (src/lib/ramp-location.ts). After the sanctioned
+  // block, before the sign-in check, the wallet screen and the mint.
+  const location = cardRampLocation(req);
+  if (!location.allowed) {
+    logger.info('session_unsupported_region', {
+      source: 'edge',
+      country: location.country ?? 'unknown',
+      ipHash: hashForLogs(clientIp),
+    });
+    return res.status(400).json({
+      provider: 'coinbase',
+      error: 'UNSUPPORTED_REGION',
+      message: getErrorMessage('UNSUPPORTED_REGION'),
       fallbackProvider: null,
     });
   }

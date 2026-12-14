@@ -119,7 +119,7 @@ function createMockRequest(body: unknown): NextApiRequest {
   return {
     method: 'POST',
     body,
-    headers: {},
+    headers: { 'x-vercel-ip-country': 'US' },
     cookies: { 'session-id': SESSION_ID },
     socket: { remoteAddress: CLIENT_IP },
   } as unknown as NextApiRequest;

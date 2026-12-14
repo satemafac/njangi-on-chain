@@ -94,7 +94,8 @@ function createMockRequest(input: {
   return {
     method: input.method ?? 'POST',
     body: input.body ?? {},
-    headers: input.headers ?? {},
+    // Card purchases start only from a server-detected US location.
+    headers: { 'x-vercel-ip-country': 'US', ...input.headers },
     cookies: input.cookies ?? { 'session-id': SESSION_ID },
     socket: {
       remoteAddress: input.ip ?? '203.0.113.44',

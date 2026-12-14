@@ -15,6 +15,7 @@ import {
 } from '../../../../services/transak-service';
 import { isSanctionedCountry } from '../../../../lib/ramp-geo';
 import { screenRampWallet } from '@/lib/ramp-wallet-screen';
+import { cardRampLocation } from '@/lib/ramp-location';
 import { isRampRefusedForNetwork } from '@/config/feature-flags';
 import { requireSignedInAddress, signedInFailureFields } from '@/lib/session-auth';
 import {
@@ -128,6 +129,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(403).json({
       error: 'This service is not available in your region.',
       code: 'BLOCKED_REGION',
+    });
+  }
+
+  // Card purchases start only from a server-detected US location; a missing
+  // location is refused (src/lib/ramp-location.ts). The body's countryCode
+  // never counts.
+  if (!cardRampLocation(req).allowed) {
+    return res.status(403).json({
+      error: 'This service is not available in your region.',
+      code: 'UNSUPPORTED_REGION',
     });
   }
 

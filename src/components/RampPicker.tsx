@@ -13,7 +13,7 @@ import {
   fetchRampGeo,
   fiatCurrencyForProvider,
   getStoredCountryOverride,
-  orderedEnabledProviders,
+  offeredRampProviders,
   readClientProviderFlags,
   setStoredCountryOverride,
 } from '@/lib/ramp-geo';
@@ -86,8 +86,16 @@ const REGION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: COUNTRY_OVERRIDE_OTHER, label: 'Other / International' },
 ];
 
-/** Coinbase launcher errors that are user-side, not a provider outage. */
-const NON_OUTAGE_COINBASE_CODES = new Set(['POPUP_BLOCKED', 'VALIDATION_ERROR']);
+/**
+ * Coinbase launcher errors that are user-side, not a provider outage. A region
+ * refusal shows the launcher's own US-only sentence instead of "All providers
+ * are temporarily unavailable".
+ */
+const NON_OUTAGE_COINBASE_CODES = new Set([
+  'POPUP_BLOCKED',
+  'VALIDATION_ERROR',
+  'UNSUPPORTED_REGION',
+]);
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -171,8 +179,10 @@ export const RampPicker: React.FC<RampPickerProps> = ({
     [geo],
   );
 
+  // Coinbase alone, and only for the US (offeredRampProviders); everyone else
+  // gets the no-provider state with Add funds.
   const ordered = useMemo(
-    () => orderedEnabledProviders(effectiveCountry, flags),
+    () => offeredRampProviders(effectiveCountry, flags),
     [effectiveCountry, flags],
   );
 

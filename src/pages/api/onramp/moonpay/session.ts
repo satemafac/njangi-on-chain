@@ -15,6 +15,7 @@ import {
 } from '../../../../services/moonpay-service';
 import { isSanctionedCountry } from '../../../../lib/ramp-geo';
 import { screenRampWallet } from '@/lib/ramp-wallet-screen';
+import { cardRampLocation } from '@/lib/ramp-location';
 import { isRampRefusedForNetwork } from '@/config/feature-flags';
 import { requireSignedInAddress, signedInFailureFields } from '@/lib/session-auth';
 import {
@@ -73,6 +74,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
+  // MoonPay lists no USDC on Sui, so only the SUI intent can mint a URL for a
+  // currency MoonPay actually sells.
+  if (body.preferredAssetIntent !== 'SUI') {
+    return res.status(400).json({
+      provider: 'moonpay',
+      error: 'INVALID_REQUEST',
+      message: 'preferredAssetIntent must be SUI: MoonPay does not offer USDC on Sui.',
+    });
+  }
+
   // Sanctions screen on the edge-detected IP country — and, for UA, the
   // region header, which is what makes the embargoed Ukrainian regions
   // matchable (embargo.ts). Refuse to mint ramp sessions for blocked
@@ -87,6 +98,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(403).json({
       provider: 'moonpay',
       error: 'BLOCKED_REGION',
+      message: 'This service is not available in your region.',
+    });
+  }
+
+  // Card purchases start only from a server-detected US location; a missing
+  // location is refused (src/lib/ramp-location.ts).
+  if (!cardRampLocation(req).allowed) {
+    return res.status(403).json({
+      provider: 'moonpay',
+      error: 'UNSUPPORTED_REGION',
       message: 'This service is not available in your region.',
     });
   }

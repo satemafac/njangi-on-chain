@@ -221,44 +221,34 @@ describe('POST /api/onramp/transak/session', () => {
     await handler(
       createMockRequest({
         body: validBody({ redirectURL: 'http://evil.example.com/phish' }),
+        headers: { 'x-vercel-ip-country': 'US' },
       }),
       res,
     );
     expect(res.statusCode).toBe(400);
   });
 
-  it('mints a staging widget URL with XAF + CM parameters (CEMAC happy path)', async () => {
+  it('refuses a CEMAC location (XAF + CM): card purchases start only from the US', async () => {
     process.env.TRANSAK_ENVIRONMENT = 'STAGING';
     const res = createMockResponse();
     await handler(
       createMockRequest({
         body: validBody({ fiatCurrency: 'xaf', countryCode: 'cm', fiatAmount: 25000 }),
+        headers: { 'x-vercel-ip-country': 'CM' },
       }),
       res,
     );
 
-    expect(res.statusCode).toBe(200);
-    const body = res.body as { provider: string; url: string; assetIntent: string };
-    expect(body.provider).toBe('transak');
-    expect(body.assetIntent).toBe('USDC_ON_SUI');
-
-    const url = new URL(body.url);
-    // TRANSAK_ENVIRONMENT=STAGING → Transak STAGING host.
-    expect(url.origin).toBe('https://global-stg.transak.com');
-    expect(url.searchParams.get('apiKey')).toBe('pk_transak_test');
-    expect(url.searchParams.get('network')).toBe('sui');
-    expect(url.searchParams.get('cryptoCurrencyCode')).toBe('USDC');
-    expect(url.searchParams.get('walletAddress')).toBe(MEMBER_WALLET);
-    expect(url.searchParams.get('fiatCurrency')).toBe('XAF');
-    expect(url.searchParams.get('countryCode')).toBe('CM');
-    expect(url.searchParams.get('fiatAmount')).toBe('25000');
-    expect(url.searchParams.get('disableWalletAddressForm')).toBe('true');
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual(expect.objectContaining({ code: 'UNSUPPORTED_REGION' }));
+    expect(mockScreenAddress).not.toHaveBeenCalled();
+    expect(res.body).not.toHaveProperty('url');
   });
 
   it('honours TRANSAK_ENVIRONMENT=PRODUCTION over the network default', async () => {
     process.env.TRANSAK_ENVIRONMENT = 'PRODUCTION';
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(res.statusCode).toBe(200);
     const body = res.body as { url: string };
@@ -269,7 +259,7 @@ describe('POST /api/onramp/transak/session', () => {
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     process.env.TRANSAK_ENVIRONMENT = 'STAGING';
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(res.statusCode).toBe(200);
     const body = res.body as { url: string };
@@ -279,7 +269,7 @@ describe('POST /api/onramp/transak/session', () => {
   it('falls back to the production host on mainnet without the env flag', async () => {
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(res.statusCode).toBe(200);
     const body = res.body as { url: string };
@@ -328,7 +318,7 @@ describe('POST /api/onramp/transak/session', () => {
     expect(mockScreenAddress).not.toHaveBeenCalled();
   });
 
-  it('leaves the rest of Ukraine open', async () => {
+  it('refuses the rest of Ukraine too: card purchases start only from the US', async () => {
     const res = createMockResponse();
     await handler(
       createMockRequest({
@@ -337,8 +327,9 @@ describe('POST /api/onramp/transak/session', () => {
       }),
       res,
     );
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toHaveProperty('url');
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual(expect.objectContaining({ code: 'UNSUPPORTED_REGION' }));
+    expect(res.body).not.toHaveProperty('url');
   });
 
   // --- Wallet sanctions screen (same shape as the Coinbase route) ---------
@@ -353,7 +344,7 @@ describe('POST /api/onramp/transak/session', () => {
     });
 
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(res.statusCode).toBe(403);
     expect(res.body).toEqual({
@@ -373,7 +364,7 @@ describe('POST /api/onramp/transak/session', () => {
     });
 
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(res.statusCode).toBe(503);
     expect(res.body).toEqual({
@@ -386,7 +377,7 @@ describe('POST /api/onramp/transak/session', () => {
 
   it('screens the wallet as a new commitment (failClosed) and then mints the URL', async () => {
     const res = createMockResponse();
-    await handler(createMockRequest({ body: validBody() }), res);
+    await handler(createMockRequest({ body: validBody(), headers: { 'x-vercel-ip-country': 'US' } }), res);
 
     expect(mockScreenAddress).toHaveBeenCalledWith(MEMBER_WALLET, 'ramp_session', {
       failClosed: true,
