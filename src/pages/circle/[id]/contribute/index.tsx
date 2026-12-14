@@ -56,6 +56,7 @@ import {
   isDynamicFieldMissingResponse,
 } from '@/lib/sui-read';
 import { getReadingSuiClient, readBalance } from '@/lib/reading-sui-client';
+import { walletTotalBalance } from '@/lib/address-balance';
 import { waitForTxIndexed } from '@/lib/wait-for-tx-indexed';
 import { memberEventTimes, membershipFromEventTimes, readEveryEvent } from '@/lib/circle-membership-events';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
@@ -362,6 +363,59 @@ function NotRunningNote({ circle, depositPaid }: { circle: Circle; depositPaid: 
       </p>
     </>
   );
+}
+
+/** What this page tells the Add funds guide is due (ReceiveFundsModal's amountDue). */
+type AddFundsAmountDue =
+  | { symbol: 'USDC' | 'SUI'; baseUnits: bigint; purpose: 'share' | 'deposit' }
+  | { status: 'unknown' }
+  | { status: 'none' };
+
+/** A pinned amount in base units, or null when it is not a non-negative integer. */
+function pinnedBaseUnits(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value >= 0n ? value : null;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return BigInt(value.trim());
+  return null;
+}
+
+/**
+ * What the Add funds guide is told is due on this page: the payment the page
+ * asks for (the security deposit until it is paid, then the share), in the
+ * circle's pinned coin and that coin's base units, the amounts members pay.
+ * - "none": nothing is asked for, in an ended circle or from the round's
+ *   recipient once their deposit is paid (the share tile shows no amount).
+ * - "unknown": any of it is not read or does not check out: the circle, the
+ *   wallet's first read, the deposit status, the pinned terms (loading,
+ *   unreadable, or a circle that predates v11, whose dollar figure is not
+ *   turned into a coin amount at a price here), the coin, its decimals or
+ *   the amount. Never left out: with no amountDue at all the guide keeps the
+ *   dashboard's rise detection and would call any rise funded.
+ * The guide only reads balances; Pay checks the balance again before it builds.
+ */
+function addFundsAmountDueFor(input: {
+  terms: ReturnType<typeof useCircleCoinTerms>['terms'];
+  circleRead: boolean;
+  circleEnded: boolean;
+  walletRead: boolean;
+  depositStatusUnreadable: boolean;
+  depositPaid: boolean;
+  /**
+   * The payment tile names no amount: the round's recipient, deposit paid,
+   * pays nothing into their own round. Read off the tile's own label, so the
+   * guide and the tile decide it once, the same way.
+   */
+  tileNamesNoPayment: boolean;
+}): AddFundsAmountDue {
+  if (input.circleEnded) return { status: 'none' };
+  if (!input.circleRead || !input.walletRead || input.depositStatusUnreadable) return { status: 'unknown' };
+  if (input.tileNamesNoPayment) return { status: 'none' };
+  const { terms } = input;
+  if (terms.status !== 'pinned') return { status: 'unknown' };
+  const symbol = terms.symbol === 'USDC' ? 'USDC' : terms.symbol === 'SUI' ? 'SUI' : null;
+  if (symbol === null || Number(terms.decimals) !== (symbol === 'USDC' ? 6 : 9)) return { status: 'unknown' };
+  const purpose: 'share' | 'deposit' = input.depositPaid ? 'share' : 'deposit';
+  const baseUnits = pinnedBaseUnits(purpose === 'deposit' ? terms.securityDeposit : terms.contributionAmount);
+  return baseUnits === null ? { status: 'unknown' } : { symbol, baseUnits, purpose };
 }
 
 export default function ContributeToCircle() {
@@ -908,7 +962,10 @@ export default function ContributeToCircle() {
   };
 
   // The Add funds sheet's arrival watcher: SUI and USDC in base units, read
-  // straight from the chain. A failed read throws, and the sheet keeps
+  // straight from the chain. Each is the wallet total payments can spend,
+  // coins plus the address balance (walletTotalBalance, as Pay's own check
+  // reads it), so the sheet's "enough" agrees with Pay. A failed read, or
+  // one that leaves the address balance out, throws, and the sheet keeps
   // polling rather than reading it as zero. Both callbacks keep one identity
   // per wallet, because the sheet restarts its poll whenever they change.
   const pollFundingBalances = useCallback(async (): Promise<FundingBalances> => {
@@ -917,7 +974,7 @@ export default function ContributeToCircle() {
       readBalance(userAddress, '0x2::sui::SUI'),
       readBalance(userAddress, USDC_COIN_TYPE),
     ]);
-    return { SUI: BigInt(suiBalance.totalBalance), USDC: BigInt(usdcBalance.totalBalance) };
+    return { SUI: walletTotalBalance(suiBalance), USDC: walletTotalBalance(usdcBalance) };
   }, [userAddress, USDC_COIN_TYPE]);
   const refreshDataRef = useRef(refreshData);
   refreshDataRef.current = refreshData;
@@ -3271,6 +3328,18 @@ export default function ContributeToCircle() {
           : formatUsdCentsAsUsdc(!userDepositPaid ? circle.securityDepositUsd || 0 : circle.contributionAmountUsd || 0)
       }`;
 
+  // What the Add funds guide is told is due: the payment this tile names, or
+  // "unknown" / "none", never nothing at all (addFundsAmountDueFor).
+  const addFundsAmountDue = addFundsAmountDueFor({
+    terms: coinTerms,
+    circleRead: Boolean(circle),
+    circleEnded: Boolean(endedCopy),
+    walletRead: walletBalancesRead,
+    depositStatusUnreadable,
+    depositPaid: userDepositPaid,
+    tileNamesNoPayment: mobilePaymentAmountLabel === null,
+  });
+
   // Update the renderContributionOptions function to show a message when user is the current recipient
   // Rendered at page level, NOT inside renderContributionOptions(): that
   // helper returns null once the deposit is paid, which made this panel —
@@ -4651,6 +4720,8 @@ export default function ContributeToCircle() {
         pollBalance={pollFundingBalances}
         onArrived={handleFundsArrived}
         coin={addFundsGuideCoin(coinTerms, circle ? Boolean(circle.autoSwapEnabled) : null)}
+        amountDue={addFundsAmountDue}
+        onCovered={handleFundsArrived}
       />
     </div>
   );

@@ -32,7 +32,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
-import { detectFundsArrival, type FundingBalances, type FundsArrival } from '@/lib/funds-arrival';
+import {
+  detectFundsArrival,
+  fundsWatchFor,
+  fundsWatchStep,
+  guideLinesAfter,
+  NO_GUIDE_LINES,
+  sameCoveredAmount,
+  type AmountDuePurpose,
+  type FundingBalances,
+  type FundsArrival,
+  type FundsWatch,
+  type GuideAmountDue,
+  type GuideLines,
+} from '@/lib/funds-arrival';
 import {
   COUNTRY_OVERRIDE_OTHER,
   fetchRampGeo,
@@ -76,9 +89,40 @@ const STRINGS = {
   watching: 'Watching for your transfer…',
   arrivedPrefix: 'Received ',
   arrivedSuffix: ' — you’re funded!',
+  /** By the address when an amount is due: "Send at least 25 USDC". */
+  sendAtLeast: (amount: string) => `Send at least ${amount}`,
+  /** The amount due was not read, or does not check out: no amount, and never "enough". */
+  amountUnknown:
+    'This guide couldn’t check the amount due, so it can’t tell you when you have enough. Check the amount on the circle page before you send.',
+  /** A rise while the amount due is unknown, nothing is due, or the amount is not covered yet: what landed, nothing more. */
+  receivedOnly: (amount: string) => `Received ${amount}.`,
   done: 'Done',
   close: 'Close',
 } as const;
+
+/**
+ * The guide's line when the wallet covers the amount due: the member has
+ * enough to pay that payment, named for what it is (a security deposit is
+ * never called the share), never that anything was paid. Pay checks the
+ * balance again before it builds.
+ */
+export function fundsCoveredMessage(amount: string, purpose: AmountDuePurpose | null): string {
+  const payment =
+    purpose === 'deposit' ? 'your security deposit' : purpose === 'share' ? 'your share' : 'the amount due';
+  return `You have enough to pay ${payment}: your wallet holds at least ${amount}. Nothing has been paid yet, and Pay checks your balance again before it sends anything.`;
+}
+
+/**
+ * What the guide watches for, from what it is told is due. Left out (the
+ * dashboard), it is the rise watch, read without calling into the watcher
+ * module (src/lib/funds-arrival.ts), so the dashboard's guide paints with
+ * no more of it than before amountDue. Any value given, an unknown or
+ * malformed one too, is read by fundsWatchFor, which never takes it for one
+ * left out.
+ */
+function guideWatchFor(amountDue: unknown): FundsWatch {
+  return amountDue === undefined ? { kind: 'rise' } : fundsWatchFor(amountDue);
+}
 
 export type ExchangeId = 'binance' | 'coinbase' | 'okx' | 'kucoin' | 'other';
 
@@ -246,11 +290,14 @@ export interface ReceiveFundsModalProps {
   walletAddress: string;
   /**
    * Optional live balance getter: SUI and USDC in base units. When provided,
-   * the modal polls it while open and celebrates when either balance rises,
-   * in that coin's own decimals (src/lib/funds-arrival.ts). It used to poll
-   * one "USDC in whole units" number, so a SUI transfer was never noticed.
+   * the modal polls it while open. Without amountDue it celebrates when
+   * either balance rises, in that coin's own decimals (src/lib/funds-arrival.ts);
+   * with an amount due it says the wallet has enough only when that coin's
+   * balance covers it (fundsCover). It used to poll one "USDC in whole units"
+   * number, so a SUI transfer was never noticed.
    */
   pollBalance?: () => Promise<FundingBalances>;
+  /** Called when a balance rises, and only without amountDue (the dashboard). */
   onArrived?: (arrival: FundsArrival) => void;
   /**
    * The circle's coin. With it the subtitle and the network warning name
@@ -258,6 +305,29 @@ export interface ReceiveFundsModalProps {
    * circle) they keep naming both coins.
    */
   coin?: GuideCoin;
+  /**
+   * What the member is asked to pay (GuideAmountDue, src/lib/funds-arrival.ts):
+   * - an amount in its coin's base units, and the payment it is for: the
+   *   guide shows "Send at least X" by the address, and says the wallet has
+   *   enough only when that coin's live balance is at least X. Every read is
+   *   compared with the amount, the first one too, so funds that landed in
+   *   the exchange app or before a reload count. A rise that does not cover
+   *   it (a small test transfer) shows only what landed, and the "enough"
+   *   line goes when a later read no longer covers the amount or fails.
+   * - `{ status: 'unknown' }`: the amount was not read. No amount line, never
+   *   "funded" or "enough": only what landed, and a line saying the amount
+   *   due could not be checked.
+   * - `{ status: 'none' }`: nothing is due now. Only what landed.
+   * Left out (the dashboard), the guide keeps its rise detection. A value
+   * that does not validate is unknown, never left out. The guide only reads
+   * balances; it never starts a payment.
+   */
+  amountDue?: GuideAmountDue;
+  /**
+   * Called once per opening, the first time the balance covers amountDue:
+   * enough to pay, never a payment.
+   */
+  onCovered?: () => void;
 }
 
 export function ReceiveFundsModal({
@@ -267,6 +337,8 @@ export function ReceiveFundsModal({
   pollBalance,
   onArrived,
   coin,
+  amountDue,
+  onCovered,
 }: ReceiveFundsModalProps) {
   // 'failed' keeps the full address on screen until the modal closes, so it
   // can still be copied by hand after the toast is gone.
@@ -275,7 +347,18 @@ export function ReceiveFundsModal({
   // read once the modal opens, and one that is not read stays unknown.
   const [exchange, setExchange] = useState<ExchangeId>(() => defaultExchangeForCountry(null));
   const [arrival, setArrival] = useState<FundsArrival | null>(null);
+  // "Enough" and what landed, as the latest read supports them
+  // (guideLinesAfter). "Enough" shows only while it was read for the amount
+  // still due.
+  const [lines, setLines] = useState<GuideLines>(NO_GUIDE_LINES);
   const baselineRef = useRef<FundingBalances | null>(null);
+  // The arrival watcher reads these through refs, so its dependency list
+  // stays as it is and a changed amount due reaches the next read.
+  const amountDueRef = useRef(amountDue);
+  amountDueRef.current = amountDue;
+  const onCoveredRef = useRef(onCovered);
+  onCoveredRef.current = onCovered;
+  const coveredNotifiedRef = useRef(false);
   const mountedRef = useRef(true);
   const [guide] = useState(() => createExchangeGuideSelection(setExchange, () => mountedRef.current));
   // Testnet: exchanges can't send test USDC, so the sheet shows no exchange guide.
@@ -288,7 +371,15 @@ export function ReceiveFundsModal({
     };
   }, []);
 
-  // Arrival watcher: capture a baseline when opened, then poll for an increase.
+  // Arrival watcher. The first read of each opening is the baseline, and
+  // what rose over it is what landed (detectFundsArrival). With an amount
+  // due, every read is also compared with that amount (fundsCover), the
+  // first one too: only a read that covers it says "enough", and one that
+  // does not shows only what landed. The "enough" line follows the latest
+  // read: a read that no longer covers the amount, or that fails, takes it
+  // away. While the amount is unknown, or nothing is due, a rise is only
+  // "received". Without amountDue (the dashboard) a rise is the arrival, as
+  // before, and polling stops there.
   useEffect(() => {
     if (!isOpen || !pollBalance) return;
     let cancelled = false;
@@ -298,18 +389,31 @@ export function ReceiveFundsModal({
       try {
         const balances = await pollBalance();
         if (cancelled || !mountedRef.current) return;
-        if (baselineRef.current === null) {
-          baselineRef.current = balances;
-        } else {
-          const landed = detectFundsArrival(baselineRef.current, balances);
-          if (landed) {
-            setArrival(landed);
-            onArrived?.(landed);
-            return; // stop polling once funds land
-          }
+        const watch = guideWatchFor(amountDueRef.current);
+        const baseline = baselineRef.current;
+        const landed = baseline === null ? null : detectFundsArrival(baseline, balances);
+        // Throws when the balance of the coin due does not read (fundsCover).
+        const step = fundsWatchStep(watch, landed, balances);
+        if (baseline === null) baselineRef.current = balances;
+        if (step.kind === 'arrived') {
+          setArrival(step.arrival);
+          onArrived?.(step.arrival);
+          return; // stop polling once funds land
+        }
+        // Enough to pay, nothing paid, only while this read covers the
+        // amount; otherwise only what landed. Polling goes on, so the lines
+        // keep following the live balance and the amount due.
+        setLines((previous) => guideLinesAfter(previous, watch, step));
+        if (step.kind === 'covered' && !coveredNotifiedRef.current) {
+          coveredNotifiedRef.current = true;
+          onCoveredRef.current?.();
         }
       } catch {
-        // transient RPC error — keep polling
+        // The balance was not read: it is not a zero one, and it no longer
+        // supports "enough". Keep polling.
+        if (!cancelled && mountedRef.current) {
+          setLines((previous) => guideLinesAfter(previous, guideWatchFor(amountDueRef.current), null));
+        }
       }
       if (!cancelled) timer = setTimeout(tick, 8000);
     };
@@ -325,7 +429,9 @@ export function ReceiveFundsModal({
   useEffect(() => {
     if (isOpen) {
       setArrival(null);
+      setLines(NO_GUIDE_LINES);
       baselineRef.current = null;
+      coveredNotifiedRef.current = false;
       setCopyState('idle');
     }
   }, [isOpen]);
@@ -361,6 +467,16 @@ export function ReceiveFundsModal({
   const active = EXCHANGES.find((e) => e.id === exchange) ?? EXCHANGES[0];
   const subtitle = coin ? STRINGS.coinSubtitle(coin) : STRINGS.subtitle;
   const networkWarning = `${coin ? STRINGS.coinNetworkWarning(coin) : STRINGS.networkWarning} ${STRINGS.lookalikeNetworks}`;
+  // What is due, as the props say now. A covered line shows only while it
+  // was read for this amount; "funded" only without amountDue.
+  const watch = guideWatchFor(amountDue);
+  const coveredShown =
+    watch.kind === 'amount' &&
+    sameCoveredAmount(lines.covered, { symbol: watch.due.symbol, baseUnits: watch.due.baseUnits, purpose: watch.purpose });
+  const arrivalShown = watch.kind === 'rise' ? arrival : null;
+  // What landed, never "funded" or "enough": while the amount is unknown,
+  // nothing is due, or the balance does not cover the amount yet.
+  const receivedShown = watch.kind !== 'rise' && !coveredShown ? lines.received : null;
 
   return (
     <div
@@ -390,12 +506,12 @@ export function ReceiveFundsModal({
         </div>
 
         {/* Arrival success state */}
-        {arrival !== null && (
+        {arrivalShown !== null && (
           <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
             <div className="text-2xl">🎉</div>
             <p className="mt-1 text-sm font-semibold text-emerald-800">
               {STRINGS.arrivedPrefix}
-              {arrival.label}
+              {arrivalShown.label}
               {STRINGS.arrivedSuffix}
             </p>
             <button
@@ -405,6 +521,27 @@ export function ReceiveFundsModal({
             >
               {STRINGS.done}
             </button>
+          </div>
+        )}
+
+        {/* Enough to pay what is due, never that anything was paid */}
+        {coveredShown && watch.kind === 'amount' && (
+          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+            <p className="text-sm font-semibold text-emerald-800">{fundsCoveredMessage(watch.label, watch.purpose)}</p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-3 rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              {STRINGS.done}
+            </button>
+          </div>
+        )}
+
+        {/* What landed while the amount is unknown, nothing is due, or it is not covered yet: never "funded" */}
+        {receivedShown !== null && (
+          <div className="mb-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
+            <p className="text-sm font-semibold text-slate-800">{STRINGS.receivedOnly(receivedShown.label)}</p>
           </div>
         )}
 
@@ -419,6 +556,12 @@ export function ReceiveFundsModal({
           <p className="mt-1 break-all text-center font-mono text-sm text-slate-800">
             {groupAddress(walletAddress)}
           </p>
+          {watch.kind === 'amount' && (
+            <p className="mt-2 text-center text-sm font-semibold text-slate-900">{STRINGS.sendAtLeast(watch.label)}</p>
+          )}
+          {watch.kind === 'unknown' && (
+            <p className="mt-2 text-center text-xs text-amber-800">{STRINGS.amountUnknown}</p>
+          )}
           <button
             type="button"
             onClick={handleCopy}
@@ -495,7 +638,7 @@ export function ReceiveFundsModal({
         )}
 
         {/* Live watcher hint */}
-        {pollBalance && arrival === null && (
+        {pollBalance && arrivalShown === null && !coveredShown && (
           <div className="mt-4 flex items-center justify-center gap-2 text-sm text-slate-500">
             <span className="inline-block h-3 w-3 animate-pulse rounded-full bg-emerald-500" />
             {STRINGS.watching}
