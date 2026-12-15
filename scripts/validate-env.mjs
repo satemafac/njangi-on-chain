@@ -421,6 +421,11 @@ if (read('NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED') === 'true') {
       'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED is true but NEXT_PUBLIC_BASE_URL is unset: Apple Pay checkout has no domain and refuses every order.',
     );
   }
+  if (!read('COINBASE_ONRAMP_EVENTS_SECRET')) {
+    warnings.push(
+      'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED is true but COINBASE_ONRAMP_EVENTS_SECRET is unset: /api/onramp/coinbase/order-events answers 503 and records no Apple Pay order.',
+    );
+  }
 }
 
 if (fs.existsSync(path.join(repoRoot, 'whatsapp-bot-backend', '.env.local'))) {
