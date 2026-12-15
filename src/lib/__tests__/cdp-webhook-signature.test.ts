@@ -31,7 +31,10 @@ function v1(t = T, body = BODY, headers: Record<string, string> = HEADERS): stri
   return hmac(`${t}.${H}.${values}.${body}`);
 }
 
-function check(header: string, overrides: { body?: string; nowMs?: number; headers?: Record<string, string> } = {}) {
+function check(
+  header: string,
+  overrides: { body?: string | Buffer; nowMs?: number; headers?: Record<string, string> } = {},
+) {
   return verifyCdpWebhookSignature({
     header,
     rawBody: overrides.body ?? BODY,
@@ -86,6 +89,14 @@ describe('verifyCdpWebhookSignature', () => {
     expect(check(`t=${old},v0=${v0(old)}`)).toEqual({ ok: false, reason: 'stale' });
     expect(check(`t=${ahead},v0=${v0(ahead)}`)).toEqual({ ok: false, reason: 'stale' });
     expect(check(`t=${edge},v0=${v0(edge)}`).ok).toBe(true);
+  });
+
+  it('checks the exact bytes received, even ones that are not valid UTF-8', () => {
+    const bytes = Buffer.concat([Buffer.from('{"note":"'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')]);
+    const signed = crypto.createHmac('sha256', SECRET).update(`${T}.`).update(bytes).digest('hex');
+    expect(check(`t=${T},v0=${signed}`, { body: bytes }).ok).toBe(true);
+    // A decoded copy no longer matches: the bad byte became U+FFFD.
+    expect(check(`t=${T},v0=${signed}`, { body: bytes.toString('utf8') }).ok).toBe(false);
   });
 
   it('accepts upper-case hex', () => {

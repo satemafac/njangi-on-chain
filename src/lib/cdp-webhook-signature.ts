@@ -8,7 +8,8 @@
 //   v1 = HMAC-SHA256(secret, `${t}.${h}.${values of the h headers, joined by "."}.${rawBody}`)
 //
 // The secret is the one Coinbase returned when the subscription was created
-// (metadata.secret). The body must be the exact bytes received. The older
+// (metadata.secret). The body is HMACed as the exact bytes received (a
+// Buffer), never a decoded and re-encoded copy. The older
 // onramp webhook (webhook.ts) signs the body alone under another header, so
 // its check cannot verify these.
 
@@ -42,8 +43,12 @@ export function parseSignatureHeader(header: string): SignatureParts | null {
   return { t: parts.t, v0: parts.v0, h: parts.h, v1: parts.v1 };
 }
 
-function hmacHex(secret: string, payload: string): string {
-  return crypto.createHmac('sha256', secret).update(payload, 'utf8').digest('hex');
+/** HMAC-SHA256 over `${prefix}` followed by the body's bytes. */
+function hmacHex(secret: string, prefix: string, rawBody: Buffer | string): string {
+  const hmac = crypto.createHmac('sha256', secret);
+  hmac.update(prefix, 'utf8');
+  hmac.update(typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody);
+  return hmac.digest('hex');
 }
 
 function sameHex(expected: string, provided: string | undefined): boolean {
@@ -67,7 +72,8 @@ function headerValue(headers: Record<string, string | string[] | undefined>, nam
  */
 export function verifyCdpWebhookSignature(input: {
   header: string;
-  rawBody: string;
+  /** The body as received: pass the Buffer read from the request. */
+  rawBody: Buffer | string;
   secret: string;
   headers?: Record<string, string | string[] | undefined>;
   nowMs?: number;
@@ -77,12 +83,12 @@ export function verifyCdpWebhookSignature(input: {
 
   let matches: boolean;
   if (parts.v0) {
-    matches = sameHex(hmacHex(input.secret, `${parts.t}.${input.rawBody}`), parts.v0);
+    matches = sameHex(hmacHex(input.secret, `${parts.t}.`, input.rawBody), parts.v0);
   } else {
     if (parts.h === undefined) return { ok: false, reason: 'malformed' };
     const names = parts.h.split(' ').filter(Boolean);
     const values = names.map((name) => headerValue(input.headers ?? {}, name)).join('.');
-    matches = sameHex(hmacHex(input.secret, `${parts.t}.${parts.h}.${values}.${input.rawBody}`), parts.v1);
+    matches = sameHex(hmacHex(input.secret, `${parts.t}.${parts.h}.${values}.`, input.rawBody), parts.v1);
   }
   if (!matches) return { ok: false, reason: 'mismatch' };
 

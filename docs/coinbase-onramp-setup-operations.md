@@ -50,9 +50,15 @@ Entry flow:
    For Apple Pay checkout orders, create a CDP webhook subscription instead
    (`cdp data webhooks subscriptions create`) for `onramp.transaction.created`,
    `.updated`, `.success` and `.failed`, with `target.url` set to
-   `https://<domain>/api/onramp/coinbase/order-events`. Store the `metadata.secret`
-   it returns in `COINBASE_ONRAMP_EVENTS_SECRET`. The route only records events
-   from PROCESSING on in the server log; it moves no funds and notifies no one.
+   `https://njangionchain.com/api/onramp/coinbase/order-events`. Use the apex
+   host: `www` answers with a 308 redirect, and webhook senders do not
+   reliably follow a redirect on POST.
+   The secret exists only once the subscription is created: its
+   `metadata.secret` goes into `COINBASE_ONRAMP_EVENTS_SECRET` in the Vercel
+   production env straight away, followed by a redeploy. Until then every
+   delivery is answered 503, and sustained failures make Coinbase disable the
+   subscription. The route only records events from PROCESSING on in the
+   server log; it moves no funds and notifies no one.
 5. Keep secrets server-only. Never expose CDP secrets to client code.
 
 ## 4. API Route Reference

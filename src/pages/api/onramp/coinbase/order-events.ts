@@ -39,7 +39,7 @@ type EventsResponse =
 
 class BodyTooLargeError extends Error {}
 
-function readRawBody(req: NextApiRequest): Promise<string> {
+function readRawBody(req: NextApiRequest): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -52,7 +52,7 @@ function readRawBody(req: NextApiRequest): Promise<string> {
       }
       chunks.push(buffer);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
@@ -86,7 +86,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     return fail(401, 'SIGNATURE_REQUIRED', 'Missing webhook signature.');
   }
 
-  let rawBody: string;
+  let rawBody: Buffer;
   try {
     rawBody = await readRawBody(req);
   } catch (error) {
@@ -106,7 +106,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
 
   let body: unknown;
   try {
-    body = JSON.parse(rawBody);
+    body = JSON.parse(rawBody.toString('utf8'));
   } catch {
     logger.warn('order_events_payload_invalid');
     return fail(400, 'INVALID_PAYLOAD', 'Webhook body is not JSON.');
