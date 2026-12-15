@@ -102,6 +102,9 @@ const STRINGS = {
   otherDevice: 'Sending from another device?',
 } as const;
 
+/** How long the Copy button says "Address copied" before it reads "Copy address" again. */
+const COPIED_LABEL_MS = 2200;
+
 /**
  * The guide's line when the wallet covers the amount due: the member has
  * enough to pay that payment, named for what it is (a security deposit is
@@ -354,9 +357,14 @@ export function ReceiveFundsModal({
   amountDue,
   onCovered,
 }: ReceiveFundsModalProps) {
-  // 'failed' keeps the full address on screen until the modal closes, so it
-  // can still be copied by hand after the toast is gone.
+  // After a copy the full address stays on screen in groups of four until the
+  // modal closes: 'copied' so it can be checked against the exchange, and
+  // 'failed' so it can still be copied by hand after the toast is gone.
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  // The Copy button's label, kept apart from copyState: it says "Address
+  // copied" for COPIED_LABEL_MS after a copy, while the grouped address stays.
+  const [copyLabel, setCopyLabel] = useState<'copy' | 'copied'>('copy');
+  const copyLabelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The first paint is the unknown-country guide (Coinbase): the country is
   // read once the modal opens, and one that is not read stays unknown.
   const [exchange, setExchange] = useState<ExchangeId>(() => defaultExchangeForCountry(null));
@@ -447,6 +455,9 @@ export function ReceiveFundsModal({
       baselineRef.current = null;
       coveredNotifiedRef.current = false;
       setCopyState('idle');
+      setCopyLabel('copy');
+      if (copyLabelTimerRef.current) clearTimeout(copyLabelTimerRef.current);
+      copyLabelTimerRef.current = null;
     }
   }, [isOpen]);
 
@@ -473,9 +484,13 @@ export function ReceiveFundsModal({
       return;
     }
     setCopyState('copied');
-    setTimeout(() => {
-      if (mountedRef.current) setCopyState((s) => (s === 'copied' ? 'idle' : s));
-    }, 2200);
+    // Only the label goes back: the grouped address stays until the modal closes.
+    setCopyLabel('copied');
+    if (copyLabelTimerRef.current) clearTimeout(copyLabelTimerRef.current);
+    copyLabelTimerRef.current = setTimeout(() => {
+      copyLabelTimerRef.current = null;
+      if (mountedRef.current) setCopyLabel('copy');
+    }, COPIED_LABEL_MS);
   };
 
   const active = EXCHANGES.find((e) => e.id === exchange) ?? EXCHANGES[0];
@@ -578,7 +593,7 @@ export function ReceiveFundsModal({
             onClick={handleCopy}
             className="mt-3 w-full rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
           >
-            {copyState === 'copied' ? STRINGS.copied : STRINGS.copy}
+            {copyState === 'copied' && copyLabel === 'copied' ? STRINGS.copied : STRINGS.copy}
           </button>
           {copyState !== 'idle' && (
             <p
