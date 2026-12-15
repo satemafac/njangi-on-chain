@@ -98,6 +98,8 @@ const STRINGS = {
   receivedOnly: (amount: string) => `Received ${amount}.`,
   done: 'Done',
   close: 'Close',
+  /** The disclosure the QR sits in, closed by default: for sending from a phone or another device. */
+  otherDevice: 'Sending from another device?',
 } as const;
 
 /**
@@ -201,6 +203,18 @@ const EXCHANGES: ExchangeGuide[] = [
 function groupAddress(addr: string): string {
   if (!addr || addr.length < 14) return addr;
   return `${addr.slice(0, 8)}…${addr.slice(-8)}`;
+}
+
+/**
+ * The full address in groups of four characters from the first one ("0x01",
+ * then the next four, …), the last group shorter when the length is not a
+ * multiple of four. Only what is shown is grouped: the copied text stays the
+ * exact address. An empty address gives no groups, not a placeholder.
+ */
+function addressGroupsOfFour(addr: string): string[] {
+  const groups: string[] = [];
+  for (let i = 0; i < addr.length; i += 4) groups.push(addr.slice(i, i + 4));
+  return groups;
 }
 
 /**
@@ -547,9 +561,6 @@ export function ReceiveFundsModal({
 
         {/* QR + address */}
         <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <div className="rounded-xl bg-white p-3 shadow-sm">
-            <QRCodeSVG value={walletAddress} size={160} level="M" />
-          </div>
           <p className="mt-3 text-xs font-medium uppercase tracking-wider text-slate-500">
             {STRINGS.yourAddress}
           </p>
@@ -575,9 +586,26 @@ export function ReceiveFundsModal({
                 copyState === 'failed' ? 'select-all' : ''
               }`}
             >
-              {walletAddress}
+              {/* Groups of four set apart by margin, with no space characters, so a
+                  hand selection after a failed copy is still the exact address. */}
+              {addressGroupsOfFour(walletAddress).map((group, i) => (
+                <span key={i} className={i === 0 ? 'inline-block' : 'ml-1 inline-block'}>
+                  {group}
+                </span>
+              ))}
             </p>
           )}
+          {/* The QR, for sending from another device: folded, closed by default. */}
+          <details className="mt-3 w-full text-center">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700 underline-offset-4 hover:underline">
+              {STRINGS.otherDevice}
+            </summary>
+            <div className="mt-3 flex justify-center">
+              <div className="rounded-xl bg-white p-3 shadow-sm">
+                <QRCodeSVG value={walletAddress} size={160} level="M" />
+              </div>
+            </div>
+          </details>
         </div>
 
         {/* Non-dismissable network warning */}
