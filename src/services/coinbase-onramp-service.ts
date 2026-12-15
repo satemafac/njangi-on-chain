@@ -69,10 +69,70 @@ export interface CoinbaseBuyOptionsResponse {
   purchase_currencies?: CoinbaseBuyOptionsPurchaseCurrency[];
 }
 
+/**
+ * One Apple Pay guest checkout order, or a quote for one, in Coinbase's
+ * EMBEDDED mode. Every value is set by our server: the caller passes the
+ * signed-in member's own address, never one from a request body.
+ *
+ * No email or phone number is ever sent. Leaving both out is what selects
+ * embedded mode: Coinbase collects and checks them on its own page.
+ */
+export interface CreateCoinbaseOrderInput {
+  /** The signed-in member's own Sui address (from the session). */
+  destinationAddress: string;
+  /** US dollars, two decimals ("5.00"); Coinbase's fee comes out of it. */
+  paymentAmount: string;
+  /** Opaque per-person reference (src/lib/onramp-user-ref.ts). */
+  partnerUserRef: string;
+  clientIp: string;
+  /** Host the checkout is framed on; Coinbase allowlists it. */
+  domain: string;
+  correlationId?: string;
+}
+
+export interface CoinbaseOrderFee {
+  type: string;
+  amount: string;
+  currency: string;
+}
+
+export interface CoinbaseOrderQuote {
+  paymentTotal: string;
+  paymentCurrency: string;
+  purchaseAmount: string;
+  purchaseCurrency: string;
+  fees: CoinbaseOrderFee[];
+}
+
+export interface CoinbaseOrderResult extends CoinbaseOrderQuote {
+  orderId: string;
+  /** Single-use: a reload or a retry needs a new order. */
+  paymentLinkUrl: string;
+}
+
+/** The only link type this app opens. Anything else is refused. */
+export const COINBASE_EMBEDDED_LINK_TYPE = 'PAYMENT_LINK_TYPE_EMBEDDED_ORDER';
+/** The only origin a payment link may point at. */
+export const COINBASE_PAY_ORIGIN = 'https://pay.coinbase.com';
+
+interface CoinbaseOrderApiResponse {
+  order?: {
+    orderId?: unknown;
+    paymentTotal?: unknown;
+    paymentCurrency?: unknown;
+    purchaseAmount?: unknown;
+    purchaseCurrency?: unknown;
+    fees?: unknown;
+  };
+  paymentLink?: { url?: unknown; paymentLinkType?: unknown };
+}
+
 interface CoinbaseServiceConfig {
   apiKeyId: string;
   apiKeySecret: string;
   baseUrl: string;
+  /** Host of the v2 Onramp APIs (orders). Defaults to api.cdp.coinbase.com. */
+  cdpBaseUrl?: string;
   jwtExpiresInSeconds: number;
   requestTimeoutMs: number;
 }
@@ -94,6 +154,8 @@ const COINBASE_DEFAULT_BASE_URL = 'https://api.developer.coinbase.com';
 const COINBASE_SESSION_TOKEN_PATH = '/onramp/v1/token';
 const COINBASE_BUY_CONFIG_PATH = '/onramp/v1/buy/config';
 const COINBASE_BUY_OPTIONS_PATH = '/onramp/v1/buy/options';
+const COINBASE_CDP_DEFAULT_BASE_URL = 'https://api.cdp.coinbase.com';
+const COINBASE_ORDERS_PATH = '/platform/v2/onramp/orders';
 const DEFAULT_JWT_EXPIRES_IN_SECONDS = 120;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
 const COINBASE_AUDIENCE = ['cdp_service'];
@@ -328,6 +390,8 @@ function loadConfigFromEnv(): CoinbaseServiceConfig {
     apiKeyId,
     apiKeySecret,
     baseUrl,
+    cdpBaseUrl:
+      process.env.COINBASE_ONRAMP_CDP_API_BASE_URL ?? COINBASE_CDP_DEFAULT_BASE_URL,
     jwtExpiresInSeconds,
     requestTimeoutMs,
   };
@@ -370,9 +434,16 @@ export class CoinbaseOnrampService {
       timeoutMs?: number;
       retries?: number;
       correlationId?: string;
+      /** Overrides the config's baseUrl (the v2 APIs live on another host). */
+      baseUrl?: string;
+      /**
+       * Return 4xx answers other than 401/403 instead of throwing, so the
+       * caller can read Coinbase's errorType. No retry on 429 then.
+       */
+      returnClientErrors?: boolean;
     },
   ): Promise<{ status: number; body: string }> {
-    const url = new URL(path, this.config.baseUrl);
+    const url = new URL(path, options?.baseUrl ?? this.config.baseUrl);
     if (options?.query) {
       for (const [key, value] of Object.entries(options.query)) {
         if (value) {
@@ -423,6 +494,14 @@ export class CoinbaseOnrampService {
               'COINBASE_AUTH_FAILED',
               502,
             );
+          }
+
+          if (
+            options?.returnClientErrors &&
+            response.status >= 400 &&
+            response.status < 500
+          ) {
+            return { status: response.status, body: rawBody };
           }
 
           if (response.status === 429) {
@@ -599,5 +678,200 @@ export class CoinbaseOnrampService {
       channelId: channelId || undefined,
       assetIntent: input.preferredAssetIntent,
     };
+  }
+
+  /** Prices an order (Coinbase's fee included) without creating one. */
+  async quoteOrder(input: CreateCoinbaseOrderInput): Promise<CoinbaseOrderQuote> {
+    const parsed = await this.postOrder(input, true);
+    const quote = readOrderQuote(parsed);
+    if (!quote) {
+      throw invalidOrderResponse('order fields missing');
+    }
+    return quote;
+  }
+
+  /**
+   * Creates one Apple Pay guest checkout order for USDC on Sui, in embedded
+   * mode. Never retried: a second order is a second purchase. Coinbase's
+   * refusals a member can act on come back as CoinbaseOnrampError with a
+   * member-facing message.
+   *
+   * The response's userAuthToken (Coinbase's "skip the code next time"
+   * token) is dropped: it is never stored or passed on.
+   */
+  async createOrder(input: CreateCoinbaseOrderInput): Promise<CoinbaseOrderResult> {
+    const parsed = await this.postOrder(input, false);
+    const quote = readOrderQuote(parsed);
+    if (!quote) {
+      throw invalidOrderResponse('order fields missing');
+    }
+
+    const orderId = parsed?.order?.orderId;
+    const linkUrl = parsed?.paymentLink?.url;
+    const linkType = parsed?.paymentLink?.paymentLinkType;
+    if (typeof orderId !== 'string' || orderId.length === 0) {
+      throw invalidOrderResponse('order id missing');
+    }
+    // Embedded orders only: the checkout is Coinbase's own page from start
+    // to finish. A link of any other type is refused, never opened.
+    if (linkType !== COINBASE_EMBEDDED_LINK_TYPE) {
+      throw invalidOrderResponse('payment link is not an embedded order');
+    }
+    if (typeof linkUrl !== 'string' || !isCoinbasePayUrl(linkUrl)) {
+      throw invalidOrderResponse('payment link is not on pay.coinbase.com');
+    }
+
+    return { ...quote, orderId, paymentLinkUrl: linkUrl };
+  }
+
+  private async postOrder(
+    input: CreateCoinbaseOrderInput,
+    isQuote: boolean,
+  ): Promise<CoinbaseOrderApiResponse | null> {
+    const requestBody = {
+      paymentAmount: input.paymentAmount,
+      paymentCurrency: 'USD',
+      purchaseCurrency: 'USDC',
+      paymentMethod: 'GUEST_CHECKOUT_APPLE_PAY',
+      destinationAddress: input.destinationAddress,
+      destinationNetwork: 'sui',
+      partnerUserRef: input.partnerUserRef,
+      clientIp: input.clientIp,
+      domain: input.domain,
+      ...(isQuote ? { isQuote: true } : {}),
+    };
+
+    const response = await this.performAuthenticatedRequest(
+      'POST',
+      COINBASE_ORDERS_PATH,
+      {
+        body: requestBody,
+        baseUrl: this.config.cdpBaseUrl ?? COINBASE_CDP_DEFAULT_BASE_URL,
+        correlationId: input.correlationId,
+        retries: 0,
+        returnClientErrors: true,
+      },
+    );
+
+    if (response.status >= 400) {
+      throw orderRefusal(response.status, response.body);
+    }
+    return parseOrderResponse(response.body);
+  }
+}
+
+function isCoinbasePayUrl(value: string): boolean {
+  try {
+    return new URL(value).origin === COINBASE_PAY_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+function invalidOrderResponse(reason: string): CoinbaseOnrampError {
+  return new CoinbaseOnrampError(
+    `Coinbase order response was invalid: ${reason}`,
+    'COINBASE_INVALID_RESPONSE',
+    502,
+    { fallbackProvider: null },
+  );
+}
+
+function parseOrderResponse(body: string): CoinbaseOrderApiResponse | null {
+  if (!body) return null;
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as CoinbaseOrderApiResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readOrderQuote(parsed: CoinbaseOrderApiResponse | null): CoinbaseOrderQuote | null {
+  const order = parsed?.order;
+  if (!order) return null;
+  const { paymentTotal, paymentCurrency, purchaseAmount, purchaseCurrency } = order;
+  if (
+    typeof paymentTotal !== 'string' ||
+    typeof paymentCurrency !== 'string' ||
+    typeof purchaseAmount !== 'string' ||
+    typeof purchaseCurrency !== 'string'
+  ) {
+    return null;
+  }
+  const fees: CoinbaseOrderFee[] = Array.isArray(order.fees)
+    ? order.fees.flatMap((fee: unknown) => {
+        if (!fee || typeof fee !== 'object') return [];
+        const { type, amount, currency } = fee as Record<string, unknown>;
+        return typeof type === 'string' &&
+          typeof amount === 'string' &&
+          typeof currency === 'string'
+          ? [{ type, amount, currency }]
+          : [];
+      })
+    : [];
+  return { paymentTotal, paymentCurrency, purchaseAmount, purchaseCurrency, fees };
+}
+
+const NOT_AVAILABLE_HERE_MESSAGE =
+  "Apple Pay checkout isn't available where you are. You can still send USDC from an exchange.";
+
+/**
+ * Maps Coinbase's refusal of an order to what the member is told. Only the
+ * refusals a member can act on get their own code; anything else is a
+ * generic upstream failure (its body goes to the logs as the error's cause).
+ */
+function orderRefusal(status: number, body: string): CoinbaseOnrampError {
+  let errorType: string | undefined;
+  try {
+    const parsed = JSON.parse(body) as { errorType?: unknown };
+    errorType = typeof parsed.errorType === 'string' ? parsed.errorType : undefined;
+  } catch {
+    errorType = undefined;
+  }
+  const cause = { status, body };
+  const memberFacing = (message: string, code: string, statusCode: number) =>
+    new CoinbaseOnrampError(message, code, statusCode, {
+      fallbackProvider: null,
+      exposeMessage: true,
+      cause,
+    });
+
+  switch (errorType) {
+    case 'network_not_tradable':
+    case 'guest_region_forbidden':
+      return memberFacing(NOT_AVAILABLE_HERE_MESSAGE, 'NOT_AVAILABLE_HERE', 400);
+    case 'guest_permission_denied':
+      return memberFacing(
+        "Coinbase can't offer you Apple Pay checkout. You can still send USDC from an exchange.",
+        'GUEST_NOT_PERMITTED',
+        403,
+      );
+    case 'guest_transaction_limit':
+      return memberFacing(
+        "This is over Coinbase's weekly limit for Apple Pay checkout. Try a smaller amount, or send USDC from an exchange.",
+        'GUEST_WEEKLY_LIMIT',
+        429,
+      );
+    case 'guest_transaction_count':
+      return memberFacing(
+        "You've reached Coinbase's limit on Apple Pay checkout purchases. You can still send USDC from an exchange.",
+        'GUEST_LIFETIME_LIMIT',
+        429,
+      );
+    case 'rate_limit_exceeded':
+      return new CoinbaseOnrampError(
+        'Coinbase rate limit exceeded',
+        'COINBASE_RATE_LIMITED',
+        503,
+        { fallbackProvider: null, cause },
+      );
+    default:
+      return new CoinbaseOnrampError(
+        'Coinbase upstream request failed',
+        'COINBASE_UPSTREAM_ERROR',
+        502,
+        { fallbackProvider: null, cause },
+      );
   }
 }
