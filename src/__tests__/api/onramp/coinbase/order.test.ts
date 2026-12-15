@@ -19,6 +19,7 @@ import {
   getZkLoginSessionStore,
   type ZkLoginSessionRecord,
 } from '@/lib/zklogin-session-registry';
+import * as rateLimit from '@/lib/rate-limit';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { onrampUserRef } from '@/lib/onramp-user-ref';
 
@@ -320,7 +321,22 @@ describe('POST /api/onramp/coinbase/order', () => {
     ])('rejects a body that also names %s', async (_name, extra) => {
       const res = await post({ body: { walletAddress: MEMBER_A, paymentAmount: '5', ...extra } });
       expect(res.statusCode).toBe(400);
-      expect(res.body.error).toBe('VALIDATION_ERROR');
+      expect(res.body).toEqual({
+        provider: 'coinbase',
+        error: 'VALIDATION_ERROR',
+        message: 'Invalid request.',
+      });
+      expectNothingScreened();
+    });
+
+    it.each([
+      ['a malformed address', { walletAddress: 'not-an-address', paymentAmount: '5' }],
+      ['a non-boolean quote', { walletAddress: MEMBER_A, paymentAmount: '5', quote: 'yes' }],
+      ['no address', { paymentAmount: '5' }],
+    ])('answers %s with the generic message, not the amount one', async (_name, body) => {
+      const res = await post({ body });
+      expect(res.statusCode).toBe(400);
+      expect(res.body.message).toBe('Invalid request.');
       expectNothingScreened();
     });
   });
@@ -383,6 +399,9 @@ describe('POST /api/onramp/coinbase/order', () => {
       const res = await post({ body: { walletAddress: MEMBER_A, paymentAmount } });
       expect(res.statusCode).toBe(400);
       expect(res.body.error).toBe('VALIDATION_ERROR');
+      expect(res.body.message).toBe(
+        `Enter an amount between $1 and $${MAX_PAYMENT_USD}, in dollars and cents.`,
+      );
       expectNothingScreened();
     });
 
@@ -510,6 +529,24 @@ describe('POST /api/onramp/coinbase/order', () => {
         expect(res.statusCode).toBe(200);
       }
       expect((await post()).statusCode).toBe(200);
+    });
+
+    it('still returns the single-use link when counting the order fails', async () => {
+      const consume = jest
+        .spyOn(rateLimit, 'consumeRateLimit')
+        .mockRejectedValue(new Error('limiter down'));
+      const res = await post();
+      expect(consume).toHaveBeenCalled();
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({ provider: 'coinbase', paymentLinkUrl: LINK });
+      expect(mockCreateOrder).toHaveBeenCalledTimes(1);
+    });
+
+    it('still returns the quote when counting it fails', async () => {
+      jest.spyOn(rateLimit, 'consumeRateLimit').mockRejectedValue(new Error('limiter down'));
+      const res = await post({ body: { walletAddress: MEMBER_A, paymentAmount: '5', quote: true } });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({ provider: 'coinbase', quote: QUOTE });
     });
   });
 

@@ -126,6 +126,23 @@ describe('createOrder', () => {
     });
   });
 
+  it('sends the signed JWT only to the pinned Coinbase host, whatever the env says', async () => {
+    const saved = process.env.COINBASE_ONRAMP_CDP_API_BASE_URL;
+    process.env.COINBASE_ONRAMP_CDP_API_BASE_URL = 'https://evil.example.test';
+    try {
+      answer(201, EMBEDDED_ORDER);
+      await service().createOrder(INPUT);
+      const [url] = fetchMock.mock.calls[0] as [string];
+      expect(new URL(url).origin).toBe('https://api.cdp.coinbase.com');
+      expect(mockGenerateJwt).toHaveBeenCalledWith(
+        expect.objectContaining({ requestHost: 'api.cdp.coinbase.com' }),
+      );
+    } finally {
+      if (saved === undefined) delete process.env.COINBASE_ONRAMP_CDP_API_BASE_URL;
+      else process.env.COINBASE_ONRAMP_CDP_API_BASE_URL = saved;
+    }
+  });
+
   it('never sends contact details, so Coinbase runs its embedded checkout', async () => {
     answer(201, EMBEDDED_ORDER);
     await service().createOrder(INPUT);

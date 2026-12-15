@@ -211,12 +211,20 @@ export default async function handler(
 
   const parsed = orderBodySchema.safeParse(readBody(req));
   if (!parsed.success) {
-    logger.warn('order_validation_failed', { ipHash: hashForLogs(clientIp) });
+    // Only an amount problem gets the amount message; anything else in the
+    // body (a bad address, an extra field, a non-boolean quote) is generic.
+    const onlyAmount = parsed.error.issues.every((issue) => issue.path[0] === 'paymentAmount');
+    logger.warn('order_validation_failed', {
+      ipHash: hashForLogs(clientIp),
+      fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? '')))],
+    });
     return refuse(
       res,
       400,
       'VALIDATION_ERROR',
-      `Enter an amount between $${MIN_PAYMENT_USD} and $${MAX_PAYMENT_USD}, in dollars and cents.`,
+      onlyAmount
+        ? `Enter an amount between $${MIN_PAYMENT_USD} and $${MAX_PAYMENT_USD}, in dollars and cents.`
+        : 'Invalid request.',
     );
   }
   const { walletAddress: shownAddress, paymentAmount, quote: isQuote } = parsed.data;
@@ -328,16 +336,29 @@ export default async function handler(
     correlationId: logger.correlationId,
   };
 
+  // After Coinbase answered, a failed count must not cost the member the
+  // answer: an order's link is single-use and cannot be fetched again.
+  const countRequest = async () => {
+    try {
+      await Promise.all([consumeRateLimit(memberLimit), consumeRateLimit(ipLimit)]);
+    } catch (error) {
+      logger.error('order_rate_limit_consume_failed', {
+        quote: isQuote,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
   try {
     const service = new CoinbaseOnrampService();
     if (isQuote) {
       const quote = await service.quoteOrder(orderInput);
-      await Promise.all([consumeRateLimit(memberLimit), consumeRateLimit(ipLimit)]);
+      await countRequest();
       return res.status(200).json({ provider: 'coinbase', quote });
     }
 
     const order = await service.createOrder(orderInput);
-    await Promise.all([consumeRateLimit(memberLimit), consumeRateLimit(ipLimit)]);
+    await countRequest();
     logger.info('order_created', {
       ipHash: hashForLogs(clientIp),
       walletAddress: maskWalletAddress(destinationAddress),

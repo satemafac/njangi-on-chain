@@ -131,8 +131,6 @@ interface CoinbaseServiceConfig {
   apiKeyId: string;
   apiKeySecret: string;
   baseUrl: string;
-  /** Host of the v2 Onramp APIs (orders). Defaults to api.cdp.coinbase.com. */
-  cdpBaseUrl?: string;
   jwtExpiresInSeconds: number;
   requestTimeoutMs: number;
 }
@@ -154,7 +152,8 @@ const COINBASE_DEFAULT_BASE_URL = 'https://api.developer.coinbase.com';
 const COINBASE_SESSION_TOKEN_PATH = '/onramp/v1/token';
 const COINBASE_BUY_CONFIG_PATH = '/onramp/v1/buy/config';
 const COINBASE_BUY_OPTIONS_PATH = '/onramp/v1/buy/options';
-const COINBASE_CDP_DEFAULT_BASE_URL = 'https://api.cdp.coinbase.com';
+// Pinned, not configurable: this host receives the signed CDP JWT.
+const COINBASE_CDP_BASE_URL = 'https://api.cdp.coinbase.com';
 const COINBASE_ORDERS_PATH = '/platform/v2/onramp/orders';
 const DEFAULT_JWT_EXPIRES_IN_SECONDS = 120;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
@@ -390,8 +389,6 @@ function loadConfigFromEnv(): CoinbaseServiceConfig {
     apiKeyId,
     apiKeySecret,
     baseUrl,
-    cdpBaseUrl:
-      process.env.COINBASE_ONRAMP_CDP_API_BASE_URL ?? COINBASE_CDP_DEFAULT_BASE_URL,
     jwtExpiresInSeconds,
     requestTimeoutMs,
   };
@@ -746,7 +743,7 @@ export class CoinbaseOnrampService {
       COINBASE_ORDERS_PATH,
       {
         body: requestBody,
-        baseUrl: this.config.cdpBaseUrl ?? COINBASE_CDP_DEFAULT_BASE_URL,
+        baseUrl: COINBASE_CDP_BASE_URL,
         correlationId: input.correlationId,
         retries: 0,
         returnClientErrors: true,
