@@ -407,6 +407,22 @@ if (!read('RATE_LIMIT_KEY_SALT') && !read('LEGAL_ACCEPT_IP_SALT')) {
   );
 }
 
+// Apple Pay checkout (/api/onramp/coinbase/order) refuses every order without
+// the buyer-reference salt or the canonical domain. Only matters once the
+// Coinbase ramp is on, so it is a warning until then.
+if (read('NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED') === 'true') {
+  if (!read('COINBASE_ONRAMP_USER_REF_SALT')) {
+    warnings.push(
+      'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED is true but COINBASE_ONRAMP_USER_REF_SALT is unset: Apple Pay checkout refuses every order. Run npm run generate:secrets.',
+    );
+  }
+  if (!read('NEXT_PUBLIC_BASE_URL')) {
+    warnings.push(
+      'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED is true but NEXT_PUBLIC_BASE_URL is unset: Apple Pay checkout has no domain and refuses every order.',
+    );
+  }
+}
+
 if (fs.existsSync(path.join(repoRoot, 'whatsapp-bot-backend', '.env.local'))) {
   warnings.push('whatsapp-bot-backend/.env.local still exists. The bot backend is deprecated (folded into the app); delete the file.');
 }

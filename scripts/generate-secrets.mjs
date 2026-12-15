@@ -28,6 +28,11 @@
 //                                    keys (src/lib/rate-limit-key.ts): the
 //                                    client IP + email/address are hashed
 //                                    before they reach the rate_limits table.
+//   * COINBASE_ONRAMP_USER_REF_SALT — HMAC salt for the opaque buyer
+//                                    reference sent with Apple Pay checkout
+//                                    orders (src/lib/onramp-user-ref.ts).
+//                                    Never rotate it once orders are live:
+//                                    Coinbase's per-person limits follow it.
 //
 // Usage:
 //   node scripts/generate-secrets.mjs           # patches .env.local
@@ -53,6 +58,7 @@ const SECRET_KEYS = [
   'CRON_SECRET',
   'LEGAL_ACCEPT_IP_SALT',
   'RATE_LIMIT_KEY_SALT',
+  'COINBASE_ONRAMP_USER_REF_SALT',
 ];
 
 function defaultEnvPath() {
