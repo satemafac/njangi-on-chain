@@ -25,6 +25,7 @@ Entry flow:
 | `CDP_API_KEY_SECRET` | Yes | Coinbase CDP private key/secret used for JWT signing. |
 | `COINBASE_ONRAMP_ALLOWED_ORIGINS` | Yes | Comma-separated origin allowlist for onramp API routes. |
 | `COINBASE_ONRAMP_WEBHOOK_SECRET` | Yes (if webhook enabled) | Signature verification secret for Coinbase webhook route. |
+| `COINBASE_ONRAMP_EVENTS_SECRET` | Yes (Apple Pay checkout) | Secret of the CDP webhook subscription (`metadata.secret`) for `/api/onramp/coinbase/order-events`. Not interchangeable with `COINBASE_ONRAMP_WEBHOOK_SECRET`: CDP webhooks sign differently. |
 | `COINBASE_ONRAMP_API_BASE_URL` | Optional | Defaults to `https://api.developer.coinbase.com`. |
 | `COINBASE_ONRAMP_JWT_EXPIRES_IN_SECONDS` | Optional | JWT expiry tuning. Default is 120s. |
 | `COINBASE_ONRAMP_REQUEST_TIMEOUT_MS` | Optional | Coinbase upstream timeout. Default is 10000ms. |
@@ -46,6 +47,18 @@ Entry flow:
 3. Configure domain/origin allowlist in your environment:
    - Add production and staging origins to `COINBASE_ONRAMP_ALLOWED_ORIGINS`.
 4. Configure webhook secret in Coinbase and store in `COINBASE_ONRAMP_WEBHOOK_SECRET`.
+   For Apple Pay checkout orders, create a CDP webhook subscription instead
+   (`cdp data webhooks subscriptions create`) for `onramp.transaction.created`,
+   `.updated`, `.success` and `.failed`, with `target.url` set to
+   `https://njangionchain.com/api/onramp/coinbase/order-events`. Use the apex
+   host: `www` answers with a 308 redirect, and webhook senders do not
+   reliably follow a redirect on POST.
+   The secret exists only once the subscription is created: its
+   `metadata.secret` goes into `COINBASE_ONRAMP_EVENTS_SECRET` in the Vercel
+   production env straight away, followed by a redeploy. Until then every
+   delivery is answered 503, and sustained failures make Coinbase disable the
+   subscription. The route only records events from PROCESSING on in the
+   server log; it moves no funds and notifies no one.
 5. Keep secrets server-only. Never expose CDP secrets to client code.
 
 ## 4. API Route Reference
