@@ -66,6 +66,9 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [pricing, setPricing] = useState(false);
   const [opening, setOpening] = useState(false);
+  // The double-tap guard: a ref, so a second tap in the same render cannot
+  // create a second order before `opening` re-renders the button disabled.
+  const openingRef = useRef(false);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -109,9 +112,11 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
 
   // One order per tap: the link is single-use, so a retry is a new order.
   const startCheckout = useCallback(async () => {
-    if (amount === null || opening) return;
+    if (amount === null || openingRef.current) return;
+    openingRef.current = true;
     setOpening(true);
     const answer = await callOrderRoute({ walletAddress, paymentAmount: amount.toFixed(2) });
+    openingRef.current = false;
     setOpening(false);
     const url = answer.ok ? answer.body.paymentLinkUrl : undefined;
     if (answer.ok && typeof url === 'string' && url.startsWith(`${COINBASE_PAY_ORIGIN}/`)) {
@@ -123,7 +128,7 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
       message: answer.ok ? CHECKOUT_COPY.notNow : answer.message,
       canRetry: answer.ok ? true : answer.canRetry,
     });
-  }, [amount, opening, walletAddress]);
+  }, [amount, walletAddress]);
 
   return (
     <div className="rounded-2xl border border-slate-200 p-4">

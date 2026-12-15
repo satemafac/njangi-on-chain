@@ -160,8 +160,11 @@ const NOT_US = 'Apple Pay checkout is available in the United States only.';
 const NOT_HERE =
   "Apple Pay checkout isn't available where you are. You can still send USDC from an exchange.";
 
-/** US states (x-vercel-ip-country-region) where Coinbase offers no Sui network. */
-export const NO_SUI_REGIONS: ReadonlySet<string> = new Set(['NY']);
+/**
+ * US states (x-vercel-ip-country-region) where Coinbase's Buy Options list
+ * USDC without the Sui network.
+ */
+export const NO_SUI_USDC_REGIONS: ReadonlySet<string> = new Set(['NY']);
 
 /** Coinbase's sandbox replaces the real Apple Pay sheet only with this on the link. */
 function withSandboxPaySheet(url: string): string {
@@ -266,7 +269,7 @@ export default async function handler(
 
   // Coinbase sells no USDC on the Sui network in New York. Refuse there from
   // the edge region, before the sign-in check and any call to Coinbase.
-  if (edgeRegion && NO_SUI_REGIONS.has(edgeRegion)) {
+  if (edgeRegion && NO_SUI_USDC_REGIONS.has(edgeRegion)) {
     logger.info('order_region_not_offered', { region: edgeRegion, ipHash: hashForLogs(clientIp) });
     return refuse(res, 400, 'NOT_AVAILABLE_HERE', NOT_HERE);
   }

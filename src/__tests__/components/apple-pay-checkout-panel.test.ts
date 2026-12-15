@@ -174,7 +174,7 @@ describe('the checkout frame', () => {
   });
 
   it('creates one order per Continue tap, never a retry of the same link', () => {
-    expect(SOURCE).toMatch(/if \(amount === null \|\| opening\) return;/);
+    expect(SOURCE).toMatch(/if \(amount === null \|\| openingRef\.current\) return;\s*openingRef\.current = true;/);
     expect(SOURCE).toMatch(/callOrderRoute\(\{ walletAddress, paymentAmount: amount\.toFixed\(2\) \}\)/);
   });
 });
