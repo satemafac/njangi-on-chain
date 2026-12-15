@@ -241,6 +241,41 @@ describe('createOrder', () => {
     expect(error.cause?.body).toContain('invalid_request');
   });
 
+  // Coinbase's sandbox never refuses by region, so the real status of these
+  // refusals is unknown until production access: a 403 must map the same way.
+  it.each([
+    ['network_not_tradable', 'NOT_AVAILABLE_HERE', 400],
+    ['guest_region_forbidden', 'NOT_AVAILABLE_HERE', 400],
+    ['guest_permission_denied', 'GUEST_NOT_PERMITTED', 403],
+    ['guest_transaction_limit', 'GUEST_WEEKLY_LIMIT', 429],
+    ['guest_transaction_count', 'GUEST_LIFETIME_LIMIT', 429],
+  ])('maps a 403 %s to %s too', async (errorType, code, statusCode) => {
+    answer(403, { errorType, errorMessage: 'from Coinbase' });
+    await expect(service().createOrder(INPUT)).rejects.toMatchObject({
+      code,
+      statusCode,
+      exposeMessage: true,
+    });
+  });
+
+  it.each([
+    ['no errorType', 'forbidden'],
+    ['an unknown errorType', JSON.stringify({ errorType: 'forbidden' })],
+  ])('keeps a 403 with %s an authentication failure', async (_name, body) => {
+    answer(403, body);
+    await expect(service().createOrder(INPUT)).rejects.toMatchObject({
+      code: 'COINBASE_AUTH_FAILED',
+      exposeMessage: false,
+    });
+  });
+
+  it('keeps a 401 an authentication failure even if it names a buyer refusal', async () => {
+    answer(401, { errorType: 'guest_region_forbidden' });
+    await expect(service().createOrder(INPUT)).rejects.toMatchObject({
+      code: 'COINBASE_AUTH_FAILED',
+    });
+  });
+
   it('turns an authentication failure into a config error, not a member message', async () => {
     answer(401, { errorType: 'unauthorized' });
     await expect(service().createOrder(INPUT)).rejects.toMatchObject({

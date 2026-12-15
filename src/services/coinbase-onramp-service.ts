@@ -486,6 +486,16 @@ export class CoinbaseOnrampService {
 
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
+            // A 403 naming one of Coinbase's buyer refusals (region, guest
+            // permission, limits) is about the buyer, not our key: give it
+            // to the caller that reads Coinbase's errorType.
+            if (
+              options?.returnClientErrors &&
+              response.status === 403 &&
+              isBuyerRefusal(rawBody)
+            ) {
+              return { status: response.status, body: rawBody };
+            }
             throw new CoinbaseOnrampError(
               'Coinbase authentication failed',
               'COINBASE_AUTH_FAILED',
@@ -818,14 +828,31 @@ const NOT_AVAILABLE_HERE_MESSAGE =
  * refusals a member can act on get their own code; anything else is a
  * generic upstream failure (its body goes to the logs as the error's cause).
  */
-function orderRefusal(status: number, body: string): CoinbaseOnrampError {
-  let errorType: string | undefined;
+function readErrorType(body: string): string | undefined {
   try {
     const parsed = JSON.parse(body) as { errorType?: unknown };
-    errorType = typeof parsed.errorType === 'string' ? parsed.errorType : undefined;
+    return typeof parsed.errorType === 'string' ? parsed.errorType : undefined;
   } catch {
-    errorType = undefined;
+    return undefined;
   }
+}
+
+/** Coinbase refusals that are about the buyer and get a member message. */
+const BUYER_REFUSAL_TYPES = new Set([
+  'network_not_tradable',
+  'guest_region_forbidden',
+  'guest_permission_denied',
+  'guest_transaction_limit',
+  'guest_transaction_count',
+]);
+
+function isBuyerRefusal(body: string): boolean {
+  const errorType = readErrorType(body);
+  return errorType !== undefined && BUYER_REFUSAL_TYPES.has(errorType);
+}
+
+function orderRefusal(status: number, body: string): CoinbaseOnrampError {
+  const errorType = readErrorType(body);
   const cause = { status, body };
   const memberFacing = (message: string, code: string, statusCode: number) =>
     new CoinbaseOnrampError(message, code, statusCode, {
