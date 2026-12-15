@@ -16,9 +16,11 @@
 //
 // The checks run in the order of the session route (session.ts): provider
 // flag, network, configuration, client IP, body, sanctioned location, US
-// location, sign-in, wallet screen, then the drift check. Two differences:
-// the drift check refuses when it cannot run (a failed read is not "no
-// drift"), and there is no CORS: only this app's own pages may call it.
+// location, sign-in, wallet screen, then the drift check. Three differences:
+// a US state where Coinbase sells no USDC on Sui (New York) is refused
+// before the sign-in, the drift check refuses when it cannot run (a failed
+// read is not "no drift"), and there is no CORS: only this app's own pages
+// may call it.
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { z } from 'zod';
 import {
@@ -155,6 +157,21 @@ function refuse(
 
 const TRY_AGAIN = 'Apple Pay checkout is temporarily unavailable. Please try again.';
 const NOT_US = 'Apple Pay checkout is available in the United States only.';
+const NOT_HERE =
+  "Apple Pay checkout isn't available where you are. You can still send USDC from an exchange.";
+
+/**
+ * US states (x-vercel-ip-country-region) where Coinbase's Buy Options list
+ * USDC without the Sui network.
+ */
+export const NO_SUI_USDC_REGIONS: ReadonlySet<string> = new Set(['NY']);
+
+/** Coinbase's sandbox replaces the real Apple Pay sheet only with this on the link. */
+function withSandboxPaySheet(url: string): string {
+  const link = new URL(url);
+  link.searchParams.set('useApplePaySandbox', 'true');
+  return link.toString();
+}
 
 export default async function handler(
   req: NextApiRequest,
@@ -248,6 +265,13 @@ export default async function handler(
       ipHash: hashForLogs(clientIp),
     });
     return refuse(res, 400, 'UNSUPPORTED_REGION', NOT_US);
+  }
+
+  // Coinbase sells no USDC on the Sui network in New York. Refuse there from
+  // the edge region, before the sign-in check and any call to Coinbase.
+  if (edgeRegion && NO_SUI_USDC_REGIONS.has(edgeRegion)) {
+    logger.info('order_region_not_offered', { region: edgeRegion, ipHash: hashForLogs(clientIp) });
+    return refuse(res, 400, 'NOT_AVAILABLE_HERE', NOT_HERE);
   }
 
   // The order is only ever for the signed-in member's own wallet.
@@ -365,7 +389,12 @@ export default async function handler(
       paymentTotal: order.paymentTotal,
       sandbox: isOnrampSandbox(),
     });
-    return res.status(200).json({ provider: 'coinbase', paymentLinkUrl: order.paymentLinkUrl });
+    // The sandbox's own reference prefix and this link flag go together:
+    // isOnrampSandbox() is false on production, so real links stay as sent.
+    const paymentLinkUrl = isOnrampSandbox()
+      ? withSandboxPaySheet(order.paymentLinkUrl)
+      : order.paymentLinkUrl;
+    return res.status(200).json({ provider: 'coinbase', paymentLinkUrl });
   } catch (error) {
     if (error instanceof CoinbaseOnrampError) {
       const cause = (error as Error & { cause?: { status?: unknown; body?: unknown } }).cause;

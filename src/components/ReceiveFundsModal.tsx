@@ -53,6 +53,24 @@ import {
   normalizeCountryCode,
 } from '@/lib/ramp-geo';
 import { getCurrentNetwork } from '@/services/network-config';
+import { applePayDeployed, applePayOffered } from '@/lib/apple-pay-checkout';
+import { ApplePayCheckout } from '@/components/ApplePayCheckout';
+
+/**
+ * Whether this opening offers the Apple Pay checkout (applePayOffered). With
+ * the Coinbase flag off or on testnet, nothing is fetched. A failed geo read
+ * offers nothing.
+ */
+export async function readApplePayOffer(
+  readGeo: typeof fetchRampGeo = fetchRampGeo,
+): Promise<boolean> {
+  if (!applePayDeployed()) return false;
+  try {
+    return applePayOffered(await readGeo());
+  } catch {
+    return false;
+  }
+}
 
 /** The coin a circle settles in; with it the guide names only that coin. */
 export type GuideCoin = 'USDC' | 'SUI';
@@ -385,6 +403,8 @@ export function ReceiveFundsModal({
   const [guide] = useState(() => createExchangeGuideSelection(setExchange, () => mountedRef.current));
   // Testnet: exchanges can't send test USDC, so the sheet shows no exchange guide.
   const onTestnet = getCurrentNetwork() === 'testnet';
+  // Apple Pay checkout, read fresh each opening (readApplePayOffer).
+  const [applePay, setApplePay] = useState(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -460,6 +480,20 @@ export function ReceiveFundsModal({
       copyLabelTimerRef.current = null;
     }
   }, [isOpen]);
+
+  // Whether this opening offers Apple Pay checkout. Hidden until read; a
+  // failed read never offers it.
+  useEffect(() => {
+    if (!isOpen || onTestnet) return;
+    let current = true;
+    setApplePay(false);
+    void readApplePayOffer().then((offered) => {
+      if (current && mountedRef.current) setApplePay(offered);
+    });
+    return () => {
+      current = false;
+    };
+  }, [isOpen, onTestnet]);
 
   // Each opening starts on the unknown-country guide (Coinbase) and moves to
   // the read country's default unless the member picked an exchange during
@@ -637,6 +671,13 @@ export function ReceiveFundsModal({
           </p>
         ) : (
           <>
+            {/* Apple Pay checkout (Coinbase), only where it is offered */}
+            {applePay && (
+              <div className="mt-4">
+                <ApplePayCheckout walletAddress={walletAddress} />
+              </div>
+            )}
+
             {/* Exchange picker */}
             <div className="mt-4">
               <p className="mb-2 text-sm font-semibold text-slate-700">{STRINGS.chooseExchange}</p>

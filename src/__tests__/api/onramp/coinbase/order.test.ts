@@ -276,6 +276,24 @@ describe('POST /api/onramp/coinbase/order', () => {
       await post();
       expect(mockCreateOrder.mock.calls[0][0].partnerUserRef).toMatch(/^[0-9a-f]{64}$/);
     });
+
+    it("adds Coinbase's sandbox pay-sheet flag to the link only in sandbox mode off production", async () => {
+      process.env.COINBASE_ONRAMP_SANDBOX = 'true';
+      const sandbox = await post();
+      const link = new URL(String(sandbox.body.paymentLinkUrl));
+      expect(link.origin).toBe('https://pay.coinbase.com');
+      expect(link.searchParams.get('sessionToken')).toBe('abc');
+      expect(link.searchParams.get('useApplePaySandbox')).toBe('true');
+
+      process.env.VERCEL_ENV = 'production';
+      const live = await post();
+      expect(live.body.paymentLinkUrl).toBe(LINK);
+    });
+
+    it('returns the link exactly as Coinbase sent it outside sandbox mode', async () => {
+      const res = await post();
+      expect(res.body.paymentLinkUrl).toBe(LINK);
+    });
   });
 
   describe('a quote', () => {
@@ -417,6 +435,28 @@ describe('POST /api/onramp/coinbase/order', () => {
       expect(res.statusCode).toBe(400);
       expect(res.body.error).toBe('UNSUPPORTED_REGION');
       expectNothingScreened();
+    });
+
+    it.each([[false], [true]])(
+      'refuses New York, where Coinbase sells no USDC on Sui (quote: %s)',
+      async (quote) => {
+        const res = await post({
+          headers: { 'x-vercel-ip-country-region': 'NY' },
+          body: { walletAddress: MEMBER_A, paymentAmount: '5.00', quote },
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.body.error).toBe('NOT_AVAILABLE_HERE');
+        expect(res.body.message).toBe(
+          "Apple Pay checkout isn't available where you are. You can still send USDC from an exchange.",
+        );
+        expectNothingScreened();
+      },
+    );
+
+    it('lets another state through', async () => {
+      const res = await post({ headers: { 'x-vercel-ip-country-region': 'NJ' } });
+      expect(res.statusCode).toBe(200);
+      expect(mockCreateOrder).toHaveBeenCalledTimes(1);
     });
   });
 
