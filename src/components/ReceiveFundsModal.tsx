@@ -576,7 +576,8 @@ export function ReceiveFundsModal({
 
         {/* QR + address */}
         <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <p className="mt-3 text-xs font-medium uppercase tracking-wider text-slate-500">
+          {/* First in the box since the QR moved into the fold below: the box's padding is its only top spacing. */}
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
             {STRINGS.yourAddress}
           </p>
           <p className="mt-1 break-all text-center font-mono text-sm text-slate-800">
