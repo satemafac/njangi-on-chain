@@ -70,6 +70,7 @@ const SESSION_ID = 'coinbase-sign-in-session';
 const ENV_KEYS = [
   'NEXT_PUBLIC_SUI_NETWORK',
   'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED',
+  'NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED',
   'COINBASE_ONRAMP_ALLOWED_ORIGINS',
 ] as const;
 
@@ -166,6 +167,7 @@ describe('POST /api/onramp/coinbase/session: sign-in', () => {
     }
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = 'true';
     getZkLoginSessionStore().clear();
     mockCreateSessionToken.mockReset().mockResolvedValue({
       token: 'session-token',

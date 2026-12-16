@@ -61,6 +61,7 @@ type MockResponse = NextApiResponse & { statusCode: number; body: unknown };
 const ENV_KEYS = [
   'NEXT_PUBLIC_SUI_NETWORK',
   'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED',
+  'NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED',
   'COINBASE_ONRAMP_ALLOWED_ORIGINS',
 ] as const;
 
@@ -171,6 +172,7 @@ describe('POST /api/onramp/coinbase/session on testnet (NJA-5392)', () => {
     // Ramp flag ON: the refusal under test must come from the network, not
     // from a flag.
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = 'true';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-12-01' });
     mockCreateSessionToken.mockResolvedValue({
       token: 'session-token',

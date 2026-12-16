@@ -27,6 +27,11 @@ const mockCreateOrder = jest.fn();
 const mockQuoteOrder = jest.fn();
 const mockScreenRampWallet = jest.fn();
 const mockGetDriftStatusForAddress = jest.fn();
+const mockHasAcceptedAllLegalDocs = jest.fn();
+
+jest.mock('@/lib/legal-acceptance-server', () => ({
+  hasAcceptedAllLegalDocs: (...args: unknown[]) => mockHasAcceptedAllLegalDocs(...args),
+}));
 
 jest.mock('@/lib/ramp-wallet-screen', () => ({
   screenRampWallet: (...args: unknown[]) => mockScreenRampWallet(...args),
@@ -218,6 +223,7 @@ describe('POST /api/onramp/coinbase/order', () => {
     mockCreateOrder.mockReset().mockResolvedValue({ ...QUOTE, orderId: 'order-1', paymentLinkUrl: LINK });
     mockQuoteOrder.mockReset().mockResolvedValue(QUOTE);
     mockScreenRampWallet.mockReset().mockResolvedValue({ refused: false });
+    mockHasAcceptedAllLegalDocs.mockReset().mockResolvedValue({ accepted: true, missing: [] });
     mockGetDriftStatusForAddress
       .mockReset()
       .mockResolvedValue({ status: 'known', drifted: false, previousAddresses: [] });
@@ -474,6 +480,41 @@ describe('POST /api/onramp/coinbase/order', () => {
       expect(res.statusCode).toBe(401);
       expect(res.body).toMatchObject({ error: 'AUTH_REQUIRED', requiresReauth: true });
       expectNothingScreened();
+    });
+  });
+
+  describe('the current terms must be accepted', () => {
+    it('checks the signed-in identity, never anything from the body', async () => {
+      await post();
+      expect(mockHasAcceptedAllLegalDocs).toHaveBeenCalledWith(SUB, 'aud');
+    });
+
+    it('refuses with 403 when the current documents are not accepted, and screens nothing', async () => {
+      mockHasAcceptedAllLegalDocs.mockResolvedValue({ accepted: false, missing: ['privacy'] });
+      const res = await post();
+      expect(res.statusCode).toBe(403);
+      expect(res.body.error).toBe('LEGAL_ACCEPTANCE_REQUIRED');
+      expect(res.body.missing).toEqual(['privacy']);
+      expect(res.body.message).toMatch(/accept our updated terms and privacy policy/);
+      expect(mockScreenRampWallet).not.toHaveBeenCalled();
+      expectNoCoinbaseCall();
+    });
+
+    it('refuses a quote the same way', async () => {
+      mockHasAcceptedAllLegalDocs.mockResolvedValue({ accepted: false, missing: ['terms', 'privacy'] });
+      const res = await post({ body: { walletAddress: MEMBER_A, paymentAmount: '5', quote: true } });
+      expect(res.statusCode).toBe(403);
+      expect(res.body.error).toBe('LEGAL_ACCEPTANCE_REQUIRED');
+      expectNoCoinbaseCall();
+    });
+
+    it('fails closed with a retryable 503 when acceptance cannot be read', async () => {
+      mockHasAcceptedAllLegalDocs.mockRejectedValue(new Error('db down'));
+      const res = await post();
+      expect(res.statusCode).toBe(503);
+      expect(res.body.error).toBe('LEGAL_CHECK_UNAVAILABLE');
+      expect(mockScreenRampWallet).not.toHaveBeenCalled();
+      expectNoCoinbaseCall();
     });
   });
 

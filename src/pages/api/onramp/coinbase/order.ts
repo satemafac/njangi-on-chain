@@ -39,6 +39,7 @@ import {
 } from '@/lib/zklogin-address-bindings';
 import { getTrustedClientIp } from '@/lib/trusted-client-ip';
 import { requireSignedInAddress, signedInFailureFields } from '@/lib/session-auth';
+import { hasAcceptedAllLegalDocs } from '@/lib/legal-acceptance-server';
 import { isRampEnabled, isRampRefusedForNetwork } from '@/config/feature-flags';
 import { getCanonicalBaseOrigin } from '@/lib/canonical-host';
 import { consumeRateLimit, peekRateLimit } from '@/lib/rate-limit';
@@ -55,6 +56,8 @@ type ErrorResponse = {
   message: string;
   requiresReauth?: true;
   previousAddresses?: string[];
+  /** LEGAL_ACCEPTANCE_REQUIRED: the documents still to accept. */
+  missing?: string[];
 };
 
 type QuoteResponse = { provider: 'coinbase'; quote: CoinbaseOrderQuote };
@@ -159,6 +162,8 @@ const TRY_AGAIN = 'Apple Pay checkout is temporarily unavailable. Please try aga
 const NOT_US = 'Apple Pay checkout is available in the United States only.';
 const NOT_HERE =
   "Apple Pay checkout isn't available where you are. You can still send USDC from an exchange.";
+const ACCEPT_TERMS_FIRST =
+  'Please accept our updated terms and privacy policy first. Reload this page to review them.';
 
 /**
  * US states (x-vercel-ip-country-region) where Coinbase's Buy Options list
@@ -289,6 +294,33 @@ export default async function handler(
     });
     return refuse(res, 401, 'AUTH_REQUIRED', 'Please sign in again to continue.', {
       requiresReauth: true,
+    });
+  }
+
+  // The member must have accepted the CURRENT terms, privacy policy and risk
+  // disclosure (src/lib/legal-acceptance.ts) before anything about them goes
+  // to Coinbase: the privacy policy is what describes this flow. The modal
+  // alone (LegalAcceptanceGate) is not enough, since a direct call never sees
+  // it; join-requests/create.ts enforces it the same way. Checked before the
+  // sanctions screen, so a member who has not accepted leaves no screen row.
+  // A read that fails is not an answer: refuse and ask for a retry.
+  let legal: Awaited<ReturnType<typeof hasAcceptedAllLegalDocs>>;
+  try {
+    legal = await hasAcceptedAllLegalDocs(sub, auth.account.aud);
+  } catch (error) {
+    logger.error('order_legal_check_unavailable', {
+      walletAddress: maskWalletAddress(destinationAddress),
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return refuse(res, 503, 'LEGAL_CHECK_UNAVAILABLE', TRY_AGAIN);
+  }
+  if (!legal.accepted) {
+    logger.info('order_legal_acceptance_required', {
+      walletAddress: maskWalletAddress(destinationAddress),
+      missing: legal.missing,
+    });
+    return refuse(res, 403, 'LEGAL_ACCEPTANCE_REQUIRED', ACCEPT_TERMS_FIRST, {
+      missing: legal.missing,
     });
   }
 

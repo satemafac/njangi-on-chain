@@ -6,9 +6,28 @@ Scope: Coinbase hosted onramp integration for SUI and USDC on Sui with MoonPay f
 
 ## 1. Integration Summary
 
-The app uses hosted Coinbase checkout and keeps all sensitive CDP credentials server-side.
+Two Coinbase checkouts exist, with separate switches:
 
-Entry flow:
+- **Apple Pay checkout** (Add funds; `/api/onramp/coinbase/order`): on with
+  `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED=true`, on a mainnet deployment.
+- **Hosted checkout** (the "Buy crypto" picker; `/api/onramp/coinbase/session`,
+  described below): needs `NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED=true`
+  as well. Default off, and keep it off: it sends Coinbase the wallet address,
+  the IP address and the asset, and the privacy policy describes only the
+  Apple Pay checkout. With it off, the session route answers 503
+  `COINBASE_HOSTED_DISABLED`, the picker offers no Coinbase entry, and every
+  buy button opens Add funds, where the Apple Pay checkout lives.
+
+The Apple Pay order route also refuses a member who has not accepted the
+current terms, privacy policy and risk disclosure (403
+`LEGAL_ACCEPTANCE_REQUIRED`; 503 `LEGAL_CHECK_UNAVAILABLE` when the
+acceptance record cannot be read). After a privacy policy version bump, every
+member accepts the new version before their next order or quote.
+
+All sensitive CDP credentials stay server-side.
+
+The hosted checkout's flow:
+
 1. `dashboard` buy click chooses provider (`auto`/`coinbase`/`moonpay`).
 2. Coinbase path calls `GET /api/onramp/coinbase/options`.
 3. If eligible, client calls `POST /api/onramp/coinbase/session`.
@@ -35,7 +54,8 @@ Entry flow:
 | Variable | Required | Purpose |
 |---|---|---|
 | `NEXT_PUBLIC_ONRAMP_PROVIDER` | Yes | `auto`, `coinbase`, or `moonpay`. |
-| `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED` | Yes | Coinbase kill-switch (`true`/`false`). |
+| `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED` | Yes | Coinbase kill-switch (`true`/`false`). Alone, it turns on only the Apple Pay checkout. |
+| `NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED` | No | The older hosted checkout, on top of the flag above. Default `false`; keep it off (see §1). |
 | `NEXT_PUBLIC_MOONPAY_API_KEY` | Yes | MoonPay fallback path. |
 
 ## 3. Coinbase Dashboard Setup

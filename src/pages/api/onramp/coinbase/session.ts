@@ -19,7 +19,11 @@ import {
 } from '@/lib/zklogin-address-bindings';
 import { getTrustedClientIp } from '@/lib/trusted-client-ip';
 import { requireSignedInAddress, signedInFailureFields } from '@/lib/session-auth';
-import { isRampEnabled, isRampRefusedForNetwork } from '@/config/feature-flags';
+import {
+  isCoinbaseHostedOnrampEnabled,
+  isRampEnabled,
+  isRampRefusedForNetwork,
+} from '@/config/feature-flags';
 
 type ErrorResponse = {
   provider: 'coinbase';
@@ -254,6 +258,19 @@ export default async function handler(
       provider: 'coinbase',
       error: 'COINBASE_DISABLED',
       message: 'Coinbase onramp is not enabled in this environment.',
+      fallbackProvider: null,
+    });
+  }
+
+  // This route is the older hosted checkout, which has its own switch on top
+  // of the Coinbase flag (the flag alone is the Apple Pay checkout). Default
+  // off: it sends Coinbase data the privacy policy does not describe.
+  if (!isCoinbaseHostedOnrampEnabled()) {
+    logger.warn('session_hosted_disabled');
+    return res.status(503).json({
+      provider: 'coinbase',
+      error: 'COINBASE_HOSTED_DISABLED',
+      message: 'This Coinbase checkout is not enabled in this environment.',
       fallbackProvider: null,
     });
   }

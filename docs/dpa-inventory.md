@@ -1,6 +1,6 @@
 # Data-Processor / DPA Inventory (internal)
 
-_Last updated: 2026-10-01. Owner: founder. Review annually (roadmap Phase B
+_Last updated: 2026-12-15. Owner: founder. Review annually (roadmap Phase B
 cadence) and whenever a processor is added. Companion:
 [records-of-processing.md](records-of-processing.md)._
 
@@ -14,7 +14,8 @@ cadence) and whenever a processor is added. Companion:
 | Mysten Labs, Inc. (Enoki) | zkLogin salt + zkProof at every sign-in; sponsored gas when `GAS_SPONSORSHIP_ENABLED` is on | OAuth ID token (`iss`/`sub`/`aud`, plus email/name/picture where the provider includes them), ephemeral public key, nonce randomness, max epoch; for sponsorship, the transaction bytes, sender address and user signature | [Enoki Portal Terms](https://www.mystenlabs.com/terms-of-service/enokiportal) (last updated 2023-04-09): the customer instructs Mysten to process the data in the OAuth2 credentials it submits, and Mysten uses them to generate each user's salt. No DPA referenced; no retention or transfer terms | None stated (US entity; Mysten's privacy policy names no SCCs/DPF) | ☐ no DPA located — request one, or get counsel's view on the Portal Terms |
 | Walrus network operators | Encrypted PII blob storage | Ciphertext only (AES-256-GCM, keys never leave us) | Decentralized network — no DPA available; treated as storage of anonymous data (encryption = supplementary measure) | n/a | Documented posture; confirm with counsel |
 | Sui RPC providers (fullnodes) | Chain reads/writes | Public chain data only | n/a | n/a | — |
-| Coinbase / MoonPay / Transak | Fiat ramps (OFF at launch) | Independent controllers for KYC when enabled | Each partner's own terms | Partner's mechanism | Dormant until ramps re-enabled |
+| Coinbase, Inc. (CDP Onramp) | Apple Pay checkout (embedded): prices and creates the member's USDC order; its own checkout page collects contact and payment details | From us, per quote and order: amount, wallet address + network, IP address, a keyed per-person reference, our domain, a request id. Back to us: signed order events | Coinbase Developer Platform Terms of Service (data processing terms built in), accepted in the CDP portal on 2026-12-10; Coinbase's Guest Checkout Terms and privacy policy govern its own buyer relationship | Coinbase's mechanism (US entity) | ☐ record the accepted CDP Terms version; built, switched off in production |
+| MoonPay / Transak | Fiat ramps | None while off | Each partner's own terms | Partner's mechanism | Never offered in the app since NJA-5393; switched off in production |
 
 **Checklist before mainnet (owner):**
 

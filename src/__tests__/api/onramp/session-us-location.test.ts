@@ -74,6 +74,7 @@ const SESSION_ID = 'us-location-session';
 const ENV_KEYS = [
   'NEXT_PUBLIC_SUI_NETWORK',
   'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED',
+  'NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED',
   'NEXT_PUBLIC_MOONPAY_ENABLED',
   'NEXT_PUBLIC_TRANSAK_ENABLED',
   'COINBASE_ONRAMP_ALLOWED_ORIGINS',
@@ -188,6 +189,7 @@ describe.each(ROUTES)('POST /api/onramp/$name/session: server-detected US locati
     }
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = 'true';
     process.env.NEXT_PUBLIC_MOONPAY_ENABLED = 'true';
     process.env.NEXT_PUBLIC_TRANSAK_ENABLED = 'true';
     getZkLoginSessionStore().clear();
@@ -287,6 +289,7 @@ describe('POST /api/onramp/coinbase/session: the body country has no default', (
     }
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = 'true';
     getZkLoginSessionStore().clear();
     signIn();
     mockCoinbaseMint.mockReset().mockResolvedValue({ token: 't', assetIntent: 'USDC_ON_SUI' });

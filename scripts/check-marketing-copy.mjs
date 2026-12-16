@@ -56,7 +56,15 @@ const SCAN_DIRS = [
 ];
 // your-turn-notification.ts holds the "your turn" WhatsApp nudge copy, in
 // seven languages, that members receive outside the app.
-const SCAN_FILES = ['src/lib/i18n.ts', 'src/lib/your-turn-notification.ts'];
+// apple-pay-checkout.ts holds the Apple Pay checkout panel's copy, and the
+// order route's refusal messages are shown in that panel as written (API
+// routes are otherwise skipped).
+const SCAN_FILES = [
+  'src/lib/i18n.ts',
+  'src/lib/your-turn-notification.ts',
+  'src/lib/apple-pay-checkout.ts',
+  'src/pages/api/onramp/coinbase/order.ts',
+];
 const EXTENSIONS = new Set(['.tsx', '.ts', '.md']);
 const IGNORE_DIRS = new Set(['api', '__tests__', 'node_modules']);
 

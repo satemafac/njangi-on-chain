@@ -428,6 +428,15 @@ if (read('NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED') === 'true') {
   }
 }
 
+// The older hosted Coinbase checkout sends Coinbase the wallet address, the
+// IP address and the asset; the privacy policy describes only the Apple Pay
+// checkout. Say so whenever its switch is on.
+if (read('NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED') === 'true') {
+  warnings.push(
+    'NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED is true: the older hosted Coinbase checkout is on. The privacy policy does not describe what it sends Coinbase; turn it off unless the policy has been updated.',
+  );
+}
+
 if (fs.existsSync(path.join(repoRoot, 'whatsapp-bot-backend', '.env.local'))) {
   warnings.push('whatsapp-bot-backend/.env.local still exists. The bot backend is deprecated (folded into the app); delete the file.');
 }

@@ -30,7 +30,15 @@ export const MAX_PAYMENT_USD = 500;
 export const CHECKOUT_COPY = {
   heading: 'Buy USDC with Apple Pay',
   usOnly: 'United States only.',
-  seller: 'Coinbase sells you the USDC and sends it straight to your wallet. Njangi adds no fee.',
+  seller: 'Coinbase handles the purchase and sends the USDC straight to your wallet. Njangi adds no fee.',
+  // Shown above the amount field: prices are asked for as the member types,
+  // so this has to be read before the first keystroke, not at Continue.
+  dataNotice:
+    'When you enter an amount, we send Coinbase your wallet address, your IP address, the amount and a coded reference for your account, so it can price and check your purchase.',
+  dataNoticeLink: 'How we handle your data',
+  // Coinbase requires the app to say this before the payment (Headless
+  // Onramp overview, "Legal agreements"), with the three documents linked.
+  agreementLead: "By continuing, you agree to Coinbase's",
   amountLabel: 'Amount in US dollars',
   amountHint: `Between $${MIN_PAYMENT_USD} and $${MAX_PAYMENT_USD}.`,
   pricing: 'Checking the price…',
@@ -47,6 +55,20 @@ export const CHECKOUT_COPY = {
   tryAgain: 'Try again',
   signInAgain: 'Please sign in again to continue.',
 } as const;
+
+/** Our privacy policy, where the checkout's data flow is described. */
+export const PRIVACY_POLICY_PATH = '/legal/privacy';
+
+/**
+ * The three Coinbase documents a buyer agrees to by continuing, as Coinbase's
+ * Headless Onramp overview lists them ("Legal agreements"). Each link opens
+ * in a new tab, outside the checkout frame.
+ */
+export const COINBASE_AGREEMENTS: ReadonlyArray<{ label: string; href: string }> = [
+  { label: 'Guest Checkout Terms', href: 'https://www.coinbase.com/legal/guest-checkout/us' },
+  { label: 'User Agreement', href: 'https://www.coinbase.com/legal/user_agreement' },
+  { label: 'Privacy Policy', href: 'https://www.coinbase.com/legal/privacy' },
+];
 
 /** One message from Coinbase's checkout, as it sends it. */
 export interface CheckoutEvent {
