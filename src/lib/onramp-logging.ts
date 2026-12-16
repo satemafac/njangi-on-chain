@@ -1,5 +1,6 @@
-import { createHash, randomUUID } from 'crypto';
+import { createHash, createHmac, randomUUID } from 'crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
+import { resolveRateLimitKeySalt } from '@/lib/rate-limit-key';
 
 type LogLevel = 'info' | 'warn' | 'error';
 
@@ -88,8 +89,41 @@ export function maskWalletAddressForLogs(walletAddress: string): string {
   return `${walletAddress.slice(0, 8)}...${walletAddress.slice(-4)}`;
 }
 
+// Domain separator for the log codes. Under the same key, one IP gives a
+// different code here than in the rate-limit buckets (rate-limit-key.ts), so
+// the two cannot be joined.
+const LOG_CODE_SCOPE = 'onramp-log';
+let warnedUnkeyedLogCodes = false;
+
+/**
+ * A short code for an IP address or a partner reference in the onramp logs.
+ * HMAC-SHA256 keyed with the server's rate-limit secret (RATE_LIMIT_KEY_SALT,
+ * else LEGAL_ACCEPT_IP_SALT), so only someone holding that secret can match
+ * a code back to an IP; a plain digest of an IP can be reversed by trying
+ * every address. With neither secret set it falls back to plain SHA-256 and
+ * warns once per process: the logs keep working, but the codes are then
+ * reversible (validate-env warns about the missing secret).
+ */
 export function hashForLogs(value: string): string {
-  return createHash('sha256').update(value).digest('hex').slice(0, 16);
+  const material = `${LOG_CODE_SCOPE}\u001f${value}`;
+  const salt = resolveRateLimitKeySalt();
+  if (salt) {
+    return createHmac('sha256', salt).update(material).digest('hex').slice(0, 16);
+  }
+  if (!warnedUnkeyedLogCodes) {
+    warnedUnkeyedLogCodes = true;
+    console.warn(
+      '[onramp-logging] RATE_LIMIT_KEY_SALT and LEGAL_ACCEPT_IP_SALT are both unset; ' +
+        'log codes for IP addresses fall back to unkeyed SHA-256, which can be ' +
+        'matched back to the IP. Run npm run generate:secrets.',
+    );
+  }
+  return createHash('sha256').update(material).digest('hex').slice(0, 16);
+}
+
+/** Test helper: re-arms the once-per-process unkeyed warning. */
+export function __resetLogCodeWarningForTests(): void {
+  warnedUnkeyedLogCodes = false;
 }
 
 /**
