@@ -403,7 +403,7 @@ for (const [key, reason] of [
 // SHA-256 + a runtime warning), so this is a warning, not an error.
 if (!read('RATE_LIMIT_KEY_SALT') && !read('LEGAL_ACCEPT_IP_SALT')) {
   warnings.push(
-    'RATE_LIMIT_KEY_SALT and LEGAL_ACCEPT_IP_SALT are both unset: rate-limit keys fall back to unsalted SHA-256 of the client IP. Run npm run generate:secrets.',
+    'RATE_LIMIT_KEY_SALT and LEGAL_ACCEPT_IP_SALT are both unset: rate-limit keys and the onramp log codes fall back to unsalted SHA-256 of the client IP. Run npm run generate:secrets.',
   );
 }
 
