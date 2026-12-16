@@ -495,7 +495,7 @@ describe('POST /api/onramp/coinbase/order', () => {
       expect(res.statusCode).toBe(403);
       expect(res.body.error).toBe('LEGAL_ACCEPTANCE_REQUIRED');
       expect(res.body.missing).toEqual(['privacy']);
-      expect(res.body.message).toMatch(/accept our updated terms and privacy policy/);
+      expect(res.body.message).toMatch(/accept our terms and privacy policy first/);
       expect(mockScreenRampWallet).not.toHaveBeenCalled();
       expectNoCoinbaseCall();
     });

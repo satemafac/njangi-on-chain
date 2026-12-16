@@ -94,6 +94,38 @@ describe('GET /api/onramp/coinbase/options', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     delete process.env.COINBASE_ONRAMP_ALLOWED_ORIGINS;
+    // The route is off unless the hosted checkout is on: both switches.
+    process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = 'true';
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED;
+    delete process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED;
+  });
+
+  it.each([
+    ['the hosted switch is off', 'NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED'],
+    ['the Coinbase flag is off', 'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED'],
+  ])('answers 503 and calls no Coinbase API when %s', async (_label, flag) => {
+    delete process.env[flag];
+    const req = createMockRequest({
+      query: {
+        walletAddress:
+          '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        country: 'US',
+      },
+    });
+    const res = createMockResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toEqual(
+      expect.objectContaining({ error: 'COINBASE_HOSTED_DISABLED', fallbackProvider: null }),
+    );
+    expect(mockGetBuyConfig).not.toHaveBeenCalled();
+    expect(mockGetBuyOptions).not.toHaveBeenCalled();
   });
 
   it('returns normalized SUI and USDC_ON_SUI support on happy path', async () => {

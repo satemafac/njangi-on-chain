@@ -17,6 +17,12 @@ const mockScreenAddress = jest.fn();
 
 // Wallet screening fails CLOSED when Postgres is not configured; stub it so
 // the mainnet case reaches the mint.
+// The route reads legal acceptance before anything goes to Coinbase; these
+// tests are about other refusals, so the member has accepted.
+jest.mock('@/lib/legal-acceptance-server', () => ({
+  hasAcceptedAllLegalDocs: async () => ({ accepted: true, missing: [] }),
+}));
+
 jest.mock('@/lib/sanctions', () => ({
   screenAddress: (...args: unknown[]) => mockScreenAddress(...args),
 }));

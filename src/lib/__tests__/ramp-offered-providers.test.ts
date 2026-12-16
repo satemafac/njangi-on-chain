@@ -10,15 +10,21 @@ const ALL_ON = { coinbase: true, moonpay: true, transak: true };
 
 describe('offeredRampProviders', () => {
   let savedNetwork: string | undefined;
+  let savedHosted: string | undefined;
 
   beforeEach(() => {
     savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
+    savedHosted = process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED;
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
+    // The default-argument tests read the hosted switch from the env.
+    delete process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED;
   });
 
   afterEach(() => {
     if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
     else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
+    if (savedHosted === undefined) delete process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED;
+    else process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = savedHosted;
   });
 
   it('offers a US member Coinbase only', () => {

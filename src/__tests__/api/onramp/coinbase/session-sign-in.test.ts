@@ -20,6 +20,12 @@ const mockCreateSessionToken = jest.fn();
 const mockScreenRampWallet = jest.fn();
 const mockGetDriftStatusForAddress = jest.fn();
 
+// The route reads legal acceptance before anything goes to Coinbase; these
+// tests are about other refusals, so the member has accepted.
+jest.mock('@/lib/legal-acceptance-server', () => ({
+  hasAcceptedAllLegalDocs: async () => ({ accepted: true, missing: [] }),
+}));
+
 jest.mock('@/lib/ramp-wallet-screen', () => ({
   screenRampWallet: (...args: unknown[]) => mockScreenRampWallet(...args),
 }));

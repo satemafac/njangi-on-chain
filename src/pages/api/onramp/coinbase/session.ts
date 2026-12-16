@@ -19,6 +19,7 @@ import {
 } from '@/lib/zklogin-address-bindings';
 import { getTrustedClientIp } from '@/lib/trusted-client-ip';
 import { requireSignedInAddress, signedInFailureFields } from '@/lib/session-auth';
+import { hasAcceptedAllLegalDocs } from '@/lib/legal-acceptance-server';
 import {
   isCoinbaseHostedOnrampEnabled,
   isRampEnabled,
@@ -448,6 +449,37 @@ export default async function handler(
       retryAfterSeconds: walletPerDayLimitResult.retryAfterSeconds,
     });
     return respondRateLimited(res, walletPerDayLimitResult.retryAfterSeconds);
+  }
+
+  // The member must have accepted the current legal documents before anything
+  // about them goes to Coinbase, as on the Apple Pay order route. A read that
+  // fails is not an answer: refuse and ask for a retry.
+  let legal: Awaited<ReturnType<typeof hasAcceptedAllLegalDocs>>;
+  try {
+    legal = await hasAcceptedAllLegalDocs(auth.account.sub, auth.account.aud);
+  } catch (error) {
+    logger.error('session_legal_check_unavailable', {
+      walletAddress: maskWalletAddress(walletAddress),
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return res.status(503).json({
+      provider: 'coinbase',
+      error: 'LEGAL_CHECK_UNAVAILABLE',
+      message: 'Coinbase checkout is temporarily unavailable. Please try again.',
+      fallbackProvider: null,
+    });
+  }
+  if (!legal.accepted) {
+    logger.info('session_legal_acceptance_required', {
+      walletAddress: maskWalletAddress(walletAddress),
+      missing: legal.missing,
+    });
+    return res.status(403).json({
+      provider: 'coinbase',
+      error: 'LEGAL_ACCEPTANCE_REQUIRED',
+      message: 'Please accept our terms and privacy policy first. Reload this page to review them.',
+      fallbackProvider: null,
+    });
   }
 
   // Screen the DESTINATION WALLET, not just the country. Geo-blocking alone

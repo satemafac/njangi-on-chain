@@ -163,7 +163,7 @@ const NOT_US = 'Apple Pay checkout is available in the United States only.';
 const NOT_HERE =
   "Apple Pay checkout isn't available where you are. You can still send USDC from an exchange.";
 const ACCEPT_TERMS_FIRST =
-  'Please accept our updated terms and privacy policy first. Reload this page to review them.';
+  'Please accept our terms and privacy policy first. Reload this page to review them.';
 
 /**
  * US states (x-vercel-ip-country-region) where Coinbase's Buy Options list

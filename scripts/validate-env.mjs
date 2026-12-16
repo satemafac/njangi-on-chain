@@ -431,7 +431,8 @@ if (read('NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED') === 'true') {
 // The older hosted Coinbase checkout sends Coinbase the wallet address, the
 // IP address and the asset; the privacy policy describes only the Apple Pay
 // checkout. Say so whenever its switch is on.
-if (read('NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED') === 'true') {
+// read() trims; lower-case as the app's flagEnabled does, so 'TRUE' warns too.
+if (read('NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED').toLowerCase() === 'true') {
   warnings.push(
     'NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED is true: the older hosted Coinbase checkout is on. The privacy policy does not describe what it sends Coinbase; turn it off unless the policy has been updated.',
   );
