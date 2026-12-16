@@ -25,7 +25,7 @@
 // bundle. It must stay the only source of the embargoed countries/regions.
 import { EMBARGOED_COUNTRIES, isEmbargoedLocation } from './embargo';
 // feature-flags.ts has no imports either, so it adds nothing to the bundle.
-import { isRampRefusedForNetwork } from '../config/feature-flags';
+import { isCoinbaseHostedOnrampEnabled, isRampRefusedForNetwork } from '../config/feature-flags';
 
 export type RampProviderId = 'coinbase' | 'moonpay' | 'transak';
 
@@ -205,10 +205,17 @@ export function readServerProviderAvailability(
  *
  * False on a testnet deployment whatever the flags (NJA-5392): no card ramp
  * runs there, so the Add funds path is the one to offer.
+ *
+ * Coinbase counts only with the hosted-checkout switch on as well
+ * (isCoinbaseHostedOnrampEnabled). The Coinbase flag alone is the Apple Pay
+ * checkout, which lives in Add funds, so "Add funds" is the way there.
  */
-export function anyRampProviderEnabled(flags: RampProviderFlags = readClientProviderFlags()): boolean {
+export function anyRampProviderEnabled(
+  flags: RampProviderFlags = readClientProviderFlags(),
+  coinbaseHosted: boolean = isCoinbaseHostedOnrampEnabled(),
+): boolean {
   if (isRampRefusedForNetwork()) return false;
-  return flags.coinbase || flags.moonpay || flags.transak;
+  return (flags.coinbase && coinbaseHosted) || flags.moonpay || flags.transak;
 }
 
 /**
@@ -225,8 +232,9 @@ export function orderedEnabledProviders(
 }
 
 /**
- * The providers the picker offers (NJA-5393): Coinbase alone, and only where
- * providerOrderForCountry puts it first (the US). MoonPay and Transak are
+ * The providers the picker offers (NJA-5393): Coinbase alone, only where
+ * providerOrderForCountry puts it first (the US), and only with the hosted
+ * Coinbase checkout switched on. MoonPay and Transak are
  * never offered, whatever their flags; every other country, and an unknown
  * one, gets the no-provider state with Add funds. Empty on testnet, as
  * orderedEnabledProviders is. The session routes enforce the same on the
@@ -235,7 +243,11 @@ export function orderedEnabledProviders(
 export function offeredRampProviders(
   country: string | null | undefined,
   flags: RampProviderFlags,
+  coinbaseHosted: boolean = isCoinbaseHostedOnrampEnabled(),
 ): RampProviderId[] {
+  // The picker's Coinbase entry is the older hosted checkout: off unless its
+  // own switch is on (isCoinbaseHostedOnrampEnabled).
+  if (!coinbaseHosted) return [];
   if (providerOrderForCountry(country)[0] !== 'coinbase') return [];
   return orderedEnabledProviders(country, flags).filter((provider) => provider === 'coinbase');
 }

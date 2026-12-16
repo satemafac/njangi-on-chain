@@ -6,8 +6,11 @@
  *   the Coinbase flag off or on testnet nothing is fetched; a failed or
  *   thrown geo read offers nothing; the stored country override never turns
  *   it on. The first paint never shows it.
- * - The amount screen names Coinbase as the seller, says Njangi adds no fee,
- *   and keeps Continue off until there is a price.
+ * - The amount screen says Coinbase handles the purchase and Njangi adds no
+ *   fee, says what we send Coinbase ABOVE the amount field (prices are asked
+ *   for as the member types), puts Coinbase's agreements line with its three
+ *   documents just before Continue, and keeps Continue off until there is a
+ *   price.
  * - The checkout frame: Coinbase's link only, allow="payment", no referrer,
  *   a sandbox without top navigation, and a listener that reads only that
  *   frame's events. The frame is gone once the payment went through.
@@ -20,7 +23,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ApplePayCheckout } from '../../components/ApplePayCheckout';
 import { ReceiveFundsModal, readApplePayOffer } from '../../components/ReceiveFundsModal';
-import { CHECKOUT_COPY } from '../../lib/apple-pay-checkout';
+import { CHECKOUT_COPY, COINBASE_AGREEMENTS, PRIVACY_POLICY_PATH } from '../../lib/apple-pay-checkout';
 import type { RampGeoResponse } from '../../lib/ramp-geo';
 
 jest.mock('react-hot-toast', () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
@@ -127,10 +130,44 @@ describe('Add funds', () => {
 describe('the amount screen', () => {
   const html = renderToStaticMarkup(createElement(ApplePayCheckout, { walletAddress: WALLET }));
 
-  it('names Coinbase as the seller and says Njangi adds no fee', () => {
+  // renderToStaticMarkup escapes apostrophes.
+  const text = (copy: string) => copy.replace(/'/g, '&#x27;');
+
+  it('says Coinbase handles the purchase and Njangi adds no fee', () => {
     expect(html).toContain(CHECKOUT_COPY.heading);
     expect(html).toContain(CHECKOUT_COPY.usOnly);
-    expect(html).toContain('Coinbase sells you the USDC and sends it straight to your wallet. Njangi adds no fee.');
+    expect(html).toContain(
+      'Coinbase handles the purchase and sends the USDC straight to your wallet. Njangi adds no fee.',
+    );
+    expect(html).not.toMatch(/Coinbase sells/);
+  });
+
+  it('says what goes to Coinbase above the amount field, with our privacy policy linked', () => {
+    const notice = html.indexOf(CHECKOUT_COPY.dataNotice);
+    expect(notice).toBeGreaterThan(-1);
+    expect(notice).toBeLessThan(html.indexOf('id="apple-pay-amount"'));
+    for (const item of ['your wallet address', 'your IP address', 'the amount', 'a coded reference']) {
+      expect(CHECKOUT_COPY.dataNotice).toContain(item);
+    }
+    expect(html).toContain(
+      `<a href="${PRIVACY_POLICY_PATH}" target="_blank" rel="noopener noreferrer" class="font-medium text-slate-900 underline">${CHECKOUT_COPY.dataNoticeLink}</a>`,
+    );
+  });
+
+  it("puts Coinbase's agreements line, with its three documents, just before Continue", () => {
+    const lead = html.indexOf(text(CHECKOUT_COPY.agreementLead));
+    expect(lead).toBeGreaterThan(html.indexOf('id="apple-pay-amount"'));
+    expect(lead).toBeLessThan(html.indexOf('>Continue to Apple Pay<'));
+    expect(COINBASE_AGREEMENTS.map((doc) => doc.label)).toEqual([
+      'Guest Checkout Terms',
+      'User Agreement',
+      'Privacy Policy',
+    ]);
+    for (const doc of COINBASE_AGREEMENTS) {
+      expect(doc.href.startsWith('https://www.coinbase.com/legal/')).toBe(true);
+      expect(html).toContain(`<a href="${doc.href}" target="_blank" rel="noopener noreferrer"`);
+    }
+    expect(html).toMatch(/Guest Checkout Terms<\/a>, <a [^>]*>User Agreement<\/a> and <a [^>]*>Privacy Policy<\/a>\./);
   });
 
   it('keeps Continue off until there is a price, and frames nothing yet', () => {

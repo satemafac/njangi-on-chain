@@ -215,6 +215,22 @@ export function isNetworkSwitchEnabled(): boolean {
   return flagEnabled(process.env.NEXT_PUBLIC_NETWORK_SWITCH_ENABLED);
 }
 
+/**
+ * The older hosted Coinbase checkout: "Buy crypto" → RampPicker →
+ * CoinbaseOnrampLauncher → /api/onramp/coinbase/session. It needs BOTH this
+ * switch and the Coinbase flag. The Coinbase flag alone now turns on only the
+ * Apple Pay checkout in Add funds (src/lib/apple-pay-checkout.ts).
+ *
+ * Default OFF. The hosted checkout sends Coinbase the wallet address, the IP
+ * address and the asset, and the privacy policy does not describe that flow.
+ * Leave it off until the policy covers it.
+ *
+ * A static member access, so Next.js inlines it for the browser too.
+ */
+export function isCoinbaseHostedOnrampEnabled(): boolean {
+  return flagEnabled(process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED);
+}
+
 export function isRampEnabled(provider: 'coinbase' | 'moonpay' | 'transak'): boolean {
   switch (provider) {
     case 'coinbase':

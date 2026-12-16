@@ -14,8 +14,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CHECKOUT_COPY,
+  COINBASE_AGREEMENTS,
   COINBASE_PAY_ORIGIN,
   ORDER_ROUTE,
+  PRIVACY_POLICY_PATH,
   checkoutEventFrom,
   checkoutStateAfter,
   parseDollarAmount,
@@ -139,6 +141,17 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
 
       {state.kind === 'amount' && (
         <div className="mt-3">
+          <p className="mb-3 text-xs text-slate-600" data-testid="apple-pay-data-notice">
+            {CHECKOUT_COPY.dataNotice}{' '}
+            <a
+              href={PRIVACY_POLICY_PATH}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-slate-900 underline"
+            >
+              {CHECKOUT_COPY.dataNoticeLink}
+            </a>
+          </p>
           <label className="block text-xs font-medium text-slate-700" htmlFor="apple-pay-amount">
             {CHECKOUT_COPY.amountLabel}
           </label>
@@ -161,11 +174,28 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
             </ul>
           )}
           {quoteError && <p className="mt-2 text-xs text-amber-800">{quoteError}</p>}
+          <p className="mt-3 text-xs text-slate-600" data-testid="apple-pay-agreements">
+            {CHECKOUT_COPY.agreementLead}{' '}
+            {COINBASE_AGREEMENTS.map((doc, index) => (
+              <React.Fragment key={doc.href}>
+                {index > 0 && (index === COINBASE_AGREEMENTS.length - 1 ? ' and ' : ', ')}
+                <a
+                  href={doc.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-slate-900 underline"
+                >
+                  {doc.label}
+                </a>
+              </React.Fragment>
+            ))}
+            .
+          </p>
           <button
             type="button"
             onClick={startCheckout}
             disabled={amount === null || quote === null || opening}
-            className="mt-3 w-full rounded-full bg-black px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-2 w-full rounded-full bg-black px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             {opening ? CHECKOUT_COPY.opening : CHECKOUT_COPY.continue}
           </button>

@@ -8,6 +8,13 @@ import {
 
 const mockCreateSessionToken = jest.fn();
 const mockScreenAddress = jest.fn();
+const mockHasAcceptedAllLegalDocs = jest.fn();
+
+// The route reads the member's legal acceptance before anything goes to
+// Coinbase; accepted by default, refused in its own describe below.
+jest.mock('@/lib/legal-acceptance-server', () => ({
+  hasAcceptedAllLegalDocs: (...args: unknown[]) => mockHasAcceptedAllLegalDocs(...args),
+}));
 
 // The endpoint screens the destination wallet and fails CLOSED, so without a
 // stub every test here would 503 on "Postgres not configured" rather than
@@ -140,11 +147,13 @@ describe('POST /api/onramp/coinbase/session', () => {
     savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     jest.clearAllMocks();
+    mockHasAcceptedAllLegalDocs.mockReset().mockResolvedValue({ accepted: true, missing: [] });
     delete process.env.COINBASE_ONRAMP_ALLOWED_ORIGINS;
     // The provider flag now gates this endpoint server-side. It defaults OFF,
     // so every test exercising real behaviour must opt in explicitly — the
     // disabled path is covered separately below.
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = 'true';
     mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-08-01' });
     getZkLoginSessionStore().clear();
     signInAs('0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd');
@@ -152,6 +161,7 @@ describe('POST /api/onramp/coinbase/session', () => {
 
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED;
+    delete process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED;
     if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
     else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
@@ -185,6 +195,35 @@ describe('POST /api/onramp/coinbase/session', () => {
     );
     // The point of a server-side gate: no session token is ever minted.
     expect(mockCreateSessionToken).not.toHaveBeenCalled();
+  });
+
+  it('refuses the hosted checkout when only the Coinbase flag is on', async () => {
+    // The Coinbase flag alone is the Apple Pay checkout. This older hosted
+    // route needs its own switch too, and it defaults off.
+    delete process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED;
+    mockCreateSessionToken.mockResolvedValue({
+      token: 'session-token',
+      channelId: 'channel-1',
+      assetIntent: 'USDC_ON_SUI',
+    });
+    const req = createMockRequest({
+      body: {
+        walletAddress:
+          '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcd',
+        preferredAssetIntent: 'USDC_ON_SUI',
+        country: 'US',
+      },
+    });
+    const res = createMockResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toEqual(
+      expect.objectContaining({ error: 'COINBASE_HOSTED_DISABLED', fallbackProvider: null }),
+    );
+    expect(mockCreateSessionToken).not.toHaveBeenCalled();
+    expect(mockScreenAddress).not.toHaveBeenCalled();
   });
 
   it('creates session on happy path', async () => {
@@ -360,8 +399,10 @@ describe('POST /api/onramp/coinbase/session — wallet sanctions screen', () => 
     savedNetwork = process.env.NEXT_PUBLIC_SUI_NETWORK;
     process.env.NEXT_PUBLIC_SUI_NETWORK = 'mainnet';
     jest.clearAllMocks();
+    mockHasAcceptedAllLegalDocs.mockReset().mockResolvedValue({ accepted: true, missing: [] });
     delete process.env.COINBASE_ONRAMP_ALLOWED_ORIGINS;
     process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED = 'true';
+    process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED = 'true';
     mockCreateSessionToken.mockResolvedValue({
       token: 'session-token',
       channelId: 'channel-1',
@@ -373,6 +414,7 @@ describe('POST /api/onramp/coinbase/session — wallet sanctions screen', () => 
 
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED;
+    delete process.env.NEXT_PUBLIC_COINBASE_HOSTED_ONRAMP_ENABLED;
     if (savedNetwork === undefined) delete process.env.NEXT_PUBLIC_SUI_NETWORK;
     else process.env.NEXT_PUBLIC_SUI_NETWORK = savedNetwork;
   });
@@ -428,5 +470,41 @@ describe('POST /api/onramp/coinbase/session — wallet sanctions screen', () => 
       'ramp_session',
       { failClosed: true },
     );
+  });
+
+  it('checks acceptance for the signed-in identity', async () => {
+    mockScreenAddress.mockResolvedValue({ blocked: false, listVersion: '2026-08-01' });
+    const req = createMockRequest({ body: validBody });
+    const res = createMockResponse();
+    await handler(req, res);
+
+    expect(mockHasAcceptedAllLegalDocs).toHaveBeenCalledWith('sub-1234', 'aud');
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('refuses a member who has not accepted the current documents, before screening', async () => {
+    mockHasAcceptedAllLegalDocs.mockResolvedValue({ accepted: false, missing: ['privacy'] });
+    const req = createMockRequest({ body: validBody });
+    const res = createMockResponse();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual(
+      expect.objectContaining({ error: 'LEGAL_ACCEPTANCE_REQUIRED', fallbackProvider: null }),
+    );
+    expect(mockScreenAddress).not.toHaveBeenCalled();
+    expect(mockCreateSessionToken).not.toHaveBeenCalled();
+  });
+
+  it('fails CLOSED with a retryable 503 when acceptance cannot be read', async () => {
+    mockHasAcceptedAllLegalDocs.mockRejectedValue(new Error('db down'));
+    const req = createMockRequest({ body: validBody });
+    const res = createMockResponse();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toEqual(expect.objectContaining({ error: 'LEGAL_CHECK_UNAVAILABLE' }));
+    expect(mockScreenAddress).not.toHaveBeenCalled();
+    expect(mockCreateSessionToken).not.toHaveBeenCalled();
   });
 });

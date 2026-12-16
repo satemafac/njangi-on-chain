@@ -14,6 +14,10 @@ import {
   hashForLogs,
 } from '@/lib/onramp-logging';
 import { getTrustedClientIp } from '@/lib/trusted-client-ip';
+import {
+  isCoinbaseHostedOnrampEnabled,
+  isRampEnabled,
+} from '@/config/feature-flags';
 
 type SupportedAsset = {
   intent: CoinbaseAssetIntent;
@@ -439,6 +443,18 @@ export default async function handler(
       error: 'METHOD_NOT_ALLOWED',
       message: 'Method not allowed.',
       fallbackProvider: 'moonpay',
+    });
+  }
+
+  // Only the hosted launcher calls this route, so it is off whenever that
+  // checkout is: no Coinbase call on our key while every switch is off.
+  if (!isRampEnabled('coinbase') || !isCoinbaseHostedOnrampEnabled()) {
+    logger.warn('options_hosted_disabled');
+    return res.status(503).json({
+      provider: 'coinbase',
+      error: 'COINBASE_HOSTED_DISABLED',
+      message: 'This Coinbase checkout is not enabled in this environment.',
+      fallbackProvider: null,
     });
   }
 
