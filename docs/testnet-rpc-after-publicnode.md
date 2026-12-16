@@ -5,6 +5,35 @@ Companions: [sui-rpc-outage-plan.md](sui-rpc-outage-plan.md) (call-site
 inventory, ranked plan), [incident-playbook.md](incident-playbook.md)
 (Scenario 6)._
 
+## Status (2026-12-15)
+
+Option C below shipped through stage 5. The app no longer needs testnet
+JSON-RPC to sign in, read, or sign:
+- **Signing** builds, simulates, submits and confirms through `@mysten/sui`
+  2.x, on Sui gRPC and then GraphQL (#133).
+- **Reads** go through the shared read layer (`src/lib/sui-read.ts`, gRPC then
+  GraphQL, with events and transaction history from GraphQL):
+  - the circle, pay, manage and join pages (#175, #176);
+  - owned objects (#181);
+  - the read methods of the pooled client itself (#185). That covers the
+    round panel, the round alerts, the crons, the WhatsApp webhook and the
+    sponsorship checks;
+  - the client `withSuiRpcFailover` hands to its callbacks (#189);
+  - transaction history (#195).
+- **Wallet balances** read GraphQL first (#144).
+- JSON-RPC is now only the last fallback behind each of these.
+
+Checked live on 2026-12-15, no keyless testnet JSON-RPC answered:
+- blockvision answered HTTP 502;
+- publicnode and Sui's own fullnodes answered "deprecated".
+
+Production still served real circle data, including the invite link's
+server-rendered share card.
+
+Left: stage 6 (remove 1.x). Option A is no longer needed. The sections below
+are the 2026-10-17 analysis, kept as written. Only the staged order and the
+owner actions were updated.
+
 ## What changed
 
 | when | what |
@@ -13,6 +42,7 @@ inventory, ranked plan), [incident-playbook.md](incident-playbook.md)
 | 2026-10-15 | Every testnet JSON-RPC provider fails for hours: publicnode 503 "no available nodes", blockvision `-32603` / 429. Sign-in moves to GraphQL (#128). |
 | 2026-10-16 03:51Z | publicnode testnet answers every call with HTTP 200 and `-32000 Sui JSON-RPC endpoint has been deprecated. Please use the gRPC endpoint instead: https://sui-testnet-grpc.publicnode.com:443`. It is a retirement, not an outage. |
 | 2026-10-17 03:58Z | Still retired. blockvision testnet: `-32603 Internal error`, or 429 on object reads. Mainnet publicnode and mainnet blockvision both still serve JSON-RPC. |
+| 2026-12-15 | blockvision testnet answers HTTP 502. No keyless testnet JSON-RPC is left. The app reads and signs without it (see Status). |
 
 publicnode was the app's testnet primary (the production
 `NEXT_PUBLIC_TESTNET_RPC_URL`) and the first shared fallback. Blockvision is now
@@ -110,7 +140,7 @@ needs, with identical shapes on both transports. A buys time. B is now
 strictly worse than C.
 
 Staged order for C, by user impact, each stage independently shippable:
-1. **Signing and execution. Done on `feat/sdk2-signing`.**
+1. **Signing and execution. Done (#133, merged 2026-11-24).**
    `getSigningSuiClient` (`src/lib/signing-sui-client.ts`) builds, simulates,
    submits and confirms through 2.x (gRPC, then GraphQL), with JSON-RPC last.
    The payment builders' coin reads and the v11 asset-policy read go the same
@@ -118,10 +148,10 @@ Staged order for C, by user impact, each stage independently shippable:
    and parsers are unchanged. Verified live on testnet with production's RPC
    config: builder reads, policy read, abort 234 classified, builds, a
    rejected bad signature, and the sponsor verifier accepting a 2.x kind.
-   **Not yet user-visible:** the pages that offer money actions still load
-   over JSON-RPC (stage 2), and the legacy pre-v11 security-deposit builder
-   reads the circle config through `getObject`, which stays on JSON-RPC.
-2. **The shared read layer and the pages members need. Done on `feat/sdk2-reads`.**
+   It reached users with stage 2. The legacy pre-v11 security-deposit
+   builder's `getObject` left JSON-RPC with the pooled client's read methods
+   (#185).
+2. **The shared read layer and the pages members need. Done (#175, #176, merged 2026-11-24).**
    `sui-read.ts` reads through a 2.x source the pooled client carries
    (`v2-read-source.ts`): objects and dynamic-field lists with
    `core.getObjects({ include: { json: true } })` / `core.listDynamicFields`,
@@ -134,30 +164,52 @@ Staged order for C, by user impact, each stage independently shippable:
    require a Move type. `getReadingSuiClient` (`reading-sui-client.ts`) gives
    read-only helpers the same reads behind the `SuiClient` interface. The pay
    (contribute), manage, join and circle pages and the WhatsApp status read
-   this way. Still JSON-RPC: the round panel and round alerts
-   (`cycle-escrow-discovery.ts`, `chain-clock.ts`: next, in their own PR under
-   legal matter LC-T-1741ffb6's conditions), `getTransactionBlock` /
-   `queryTransactionBlocks` (creation-transaction fallbacks, package discovery
-   from history) and `getOwnedObjects` (stage 3).
-3. Dashboard discovery (owned membership receipts, circles, balances).
-4. Join flow, WhatsApp crons and webhook, sponsorship eligibility.
-5. Event history to GraphQL `events(filter)` with cursors, or to object reads.
-6. Remove 1.x, `@mysten/sui.js`, `dapp-kit`; upgrade Enoki.
+   this way. The round panel and round alerts (`cycle-escrow-discovery.ts`,
+   `chain-clock.ts`) followed without code changes of their own: they read
+   through `getPooledSuiClient`, which carries the same read methods since
+   #185.
+3. **Dashboard discovery. Done.**
+   - Owned membership receipts: `getOwnedObjects` over gRPC, then GraphQL
+     (`v2ListOwnedObjects`, #181).
+   - The circle list, found from those receipts and from transaction history
+     over GraphQL (#195). A refused read waits and retries instead of
+     reading as empty (#208–#221).
+   - Wallet balances from GraphQL first (#144).
+4. **Join flow, WhatsApp crons and webhook, sponsorship eligibility. Done.**
+   - The join page moved with stage 2 (#175, #218).
+   - The crons, the webhook and the sponsorship check all read through
+     `getPooledSuiClient` (#185).
+   - So does the client `withSuiRpcFailover` hands to its callbacks (#189).
+5. **Event and transaction history. Done.**
+   - Events come from GraphQL `events(filter)`, read through every page
+     (`queryEventsCached`, #175).
+   - `getTransactionBlock` comes over 2.x, and `queryTransactionBlocks`
+     over GraphQL `transactions` (#195).
+6. **Open.** Remove 1.x, `@mysten/sui.js`, `@mysten/wallet-kit` and
+   `dapp-kit`, and upgrade Enoki.
+   - Builders still use the 1.x `Transaction`. Stage 1 converts it to 2.x
+     at build time.
+   - Two direct JSON-RPC calls remain, and nothing reaches either today:
+     - `SimplifiedSwapUI`'s deposit, behind `ENABLE_SWAP_AND_DEPOSIT_FORM`;
+     - `enokiZkLoginService.getTransactionStatus`, which has no callers.
+   - Kept as fallbacks only: the epoch read (`sui-epoch.ts`, GraphQL
+     first) and the dashboard's `getAllBalances` (after GraphQL).
 
 ## Owner actions
 
-1. **Decide on A.** If yes, create the provider account and set
-   `NEXT_PUBLIC_TESTNET_RPC_URL` in Vercel (Production, Preview, Development)
-   to its testnet URL. Prefer one with origin restrictions. Redeploy, and
-   confirm with a dashboard load.
-2. **Approve C stage 1**, so signing works without JSON-RPC.
-3. Optional, cosmetic: with the failover fix merged, the production
-   `NEXT_PUBLIC_TESTNET_RPC_URL=publicnode` costs one wasted request per
-   client every 10 minutes. Changing it to blockvision removes that hop, but
-   restores nothing while blockvision is failing.
+_Updated 2026-12-15. A is no longer needed, and C stage 1 shipped (#133)._
 
-Ops scripts under `scripts/` still default to publicnode testnet. Point
-their override at the chosen provider when running them:
+1. **A is not needed for the app.** Its pages and signing work without
+   testnet JSON-RPC. A keyed provider would now serve only the last-resort
+   fallbacks and the ops scripts below.
+2. Optional, cosmetic: `NEXT_PUBLIC_TESTNET_RPC_URL` now matters only to
+   those fallbacks. If production still points it at publicnode, each client
+   wastes one request every 10 minutes before skipping it.
+
+Ops scripts under `scripts/` still speak only JSON-RPC and default to
+publicnode testnet, which no longer serves it. No keyless testnet JSON-RPC is
+left, so on testnet these scripts need either a keyed provider in their
+override or a move to the 2.x reads:
 - `SUI_RPC_URL`: `cycle-finalized-notifier.mjs`, `assert-not-recipient.mjs`,
   `assert-recovery-guards.mjs`, `e2e-compliance-check.mjs`
 - `NJANGI_BOOTSTRAP_RPC_URL`: `bootstrap-package.mjs`, which otherwise reads
