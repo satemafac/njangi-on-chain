@@ -36,6 +36,8 @@ export const CHECKOUT_COPY = {
   dataNotice:
     'When you enter an amount, we send Coinbase your wallet address, your IP address, the amount and a coded reference for your account, so it can price and check your purchase.',
   dataNoticeLink: 'How we handle your data',
+  // Followed by the privacy address, shown only when NEXT_PUBLIC_PRIVACY_EMAIL is set.
+  privacyContact: 'Questions about your data:',
   // Coinbase requires the app to say this before the payment (Headless
   // Onramp overview, "Legal agreements"), with the three documents linked.
   agreementLead: "By continuing, you agree to Coinbase's",

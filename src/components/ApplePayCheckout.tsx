@@ -12,6 +12,7 @@
 // address from the session. walletAddress here only says which account the
 // page shows, and the server refuses it if that is not the signed-in one.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getPrivacyEmail } from '@/lib/constants';
 import {
   CHECKOUT_COPY,
   COINBASE_AGREEMENTS,
@@ -63,6 +64,7 @@ async function callOrderRoute(body: Record<string, unknown>): Promise<RouteAnswe
 
 export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
   const [state, setState] = useState<CheckoutState>({ kind: 'amount' });
+  const privacyEmail = getPrivacyEmail();
   const [amountInput, setAmountInput] = useState('');
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -151,6 +153,17 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
             >
               {CHECKOUT_COPY.dataNoticeLink}
             </a>
+            {privacyEmail ? (
+              <>
+                {' '}
+                <span data-testid="apple-pay-privacy-contact">
+                  {CHECKOUT_COPY.privacyContact}{' '}
+                  <a href={`mailto:${privacyEmail}`} className="font-medium text-slate-900 underline">
+                    {privacyEmail}
+                  </a>
+                </span>
+              </>
+            ) : null}
           </p>
           <label className="block text-xs font-medium text-slate-700" htmlFor="apple-pay-amount">
             {CHECKOUT_COPY.amountLabel}

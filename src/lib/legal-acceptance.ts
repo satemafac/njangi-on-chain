@@ -7,9 +7,14 @@
 // it through `parseLegalMarkdown` at build time, while client components
 // (footer, acceptance modal) import only the constants below.
 //
-// Versioning: bumping a version here, updating the markdown frontmatter and
-// adding a LEGAL_CHANGE_NOTES entry is the whole release procedure for a new
-// document version. The server always resolves versions from
+// Versioning: a new document version is released by
+//   1. copying the outgoing version's files into docs/legal-drafts/versions/
+//      and listing it in EARLIER_LEGAL_VERSIONS (src/lib/legal-versions.ts),
+//      so it stays available in the app (see the README there);
+//   2. bumping the version here, updating the markdown frontmatter and adding
+//      a LEGAL_CHANGE_NOTES entry.
+// Before a material change, announce it with UPCOMING_LEGAL_RELEASE (same
+// file) for the notice period. The server always resolves versions from
 // CURRENT_LEGAL_VERSIONS — never from client input.
 
 export const LEGAL_DOC_IDS = ['terms', 'privacy', 'risk'] as const;
@@ -60,6 +65,38 @@ export const LEGAL_CHANGE_NOTES: Partial<
     fr: "Enoki (Mysten Labs), qui intervient dans votre connexion, figure désormais parmi les services qui traitent vos données. Les codes de récupération, que l'application ne propose pas, ne sont plus mentionnés. La suppression de vos données n'affecte pas votre portefeuille.",
   },
 };
+
+/**
+ * From these versions on, a document is acknowledged rather than accepted:
+ * its checkbox says "I have read", not "I have read and accept". The Privacy
+ * Policy is a notice, not part of the contract (Terms 1.1.0 §18; founder
+ * decision 2026-12-16). Keyed by version, so it changes nothing until the
+ * privacy policy is bumped to 1.3.0. The record /api/legal/accept writes is
+ * the same either way: the version, the time and the language.
+ */
+export const LEGAL_ACKNOWLEDGE_ONLY_FROM: Partial<Record<LegalDocId, string>> = {
+  privacy: '1.3.0',
+};
+
+function versionAtLeast(version: string, floor: string): boolean {
+  const a = version.split('.').map(Number);
+  const b = floor.split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (Number.isNaN(diff)) return false;
+    if (diff !== 0) return diff > 0;
+  }
+  return true;
+}
+
+/** True when the member confirms they have read this version rather than accepting it. */
+export function isAcknowledgeOnly(
+  doc: LegalDocId,
+  version: string = CURRENT_LEGAL_VERSIONS[doc],
+): boolean {
+  const floor = LEGAL_ACKNOWLEDGE_ONLY_FROM[doc];
+  return floor !== undefined && versionAtLeast(version, floor);
+}
 
 /** The doc's "what changed" line for its current version, or null if none. */
 export function getLegalChangeNote(
@@ -209,10 +246,20 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+// Links: `[text](https://…)` and `[text](mailto:…)` only. The text and URL
+// are already escaped by escapeHtml (quotes become &quot;), so neither can
+// break out of the attribute; any other scheme stays as plain text.
+const LINK_PATTERN = /\[([^\]]+)\]\(((?:https:\/\/|mailto:)[^\s()]+)\)/g;
+
 function renderInline(text: string): string {
   let out = escapeHtml(text);
   out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
   out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(LINK_PATTERN, (_match, label: string, href: string) =>
+    href.startsWith('mailto:')
+      ? `<a href="${href}">${label}</a>`
+      : `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`,
+  );
   return out;
 }
 
