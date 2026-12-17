@@ -17,3 +17,15 @@ export const SUPPORT_EMAIL =
 
 // Convenience mailto: link for the support address.
 export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}`;
+
+// Privacy contact (privacy policy 1.3.0 "Who we are and how to reach us").
+// Shown in the legal footer and in the Apple Pay checkout ONLY when
+// NEXT_PUBLIC_PRIVACY_EMAIL is set: there is deliberately no fallback, so the
+// app never advertises a mailbox nobody reads. Read at call time so tests can
+// set it; Next inlines NEXT_PUBLIC_ values into the client bundle either way.
+const EMAIL_SHAPE = /^[^\s@<>()"]+@[^\s@<>()"]+\.[^\s@<>()"]+$/;
+
+export function getPrivacyEmail(): string | null {
+  const value = process.env.NEXT_PUBLIC_PRIVACY_EMAIL?.trim();
+  return value && EMAIL_SHAPE.test(value) ? value : null;
+}

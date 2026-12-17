@@ -11,6 +11,7 @@ import { IdleWarningModal } from '@/components/IdleWarningModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { Navbar } from '@/components/ui/Navbar';
 import { SignedInElsewhereBanner } from '@/components/SignedInElsewhereBanner';
+import { LegalUpdateNotice } from '@/components/LegalUpdateNotice';
 import LocaleDirSync from '@/components/LocaleDirSync';
 import { Toaster } from 'react-hot-toast';
 import { Analytics } from '@vercel/analytics/next';
@@ -45,6 +46,9 @@ function AppContent({ Component, pageProps }: AppProps) {
           {/* Once for the whole app: this tab's signer is another account than
               the one shown (src/lib/signer-account.ts). */}
           <SignedInElsewhereBanner />
+          {/* Advance notice of new legal versions; renders nothing while no
+              release is announced (src/lib/legal-versions.ts). */}
+          <LegalUpdateNotice />
           <IdleWarningModal />
         </>
       )}

@@ -1,8 +1,10 @@
 // LegalFooter — compact legal link row (Terms · Privacy · Risk Disclosure ·
-// Data Deletion) shared by the landing footer and the /legal pages.
+// Data Deletion, and the privacy contact once NEXT_PUBLIC_PRIVACY_EMAIL is
+// set) shared by the landing footer and the /legal pages.
 
 import React from 'react';
 import Link from 'next/link';
+import { getPrivacyEmail } from '../lib/constants';
 
 const LEGAL_FOOTER_LINKS: Array<{ href: string; label: string }> = [
   { href: '/legal/terms', label: 'Terms' },
@@ -21,6 +23,7 @@ export function LegalFooter({
   tone?: 'light' | 'dark';
 }) {
   const dark = tone === 'dark';
+  const privacyEmail = getPrivacyEmail();
   return (
     <nav
       aria-label="Legal"
@@ -45,6 +48,22 @@ export function LegalFooter({
           </Link>
         </React.Fragment>
       ))}
+      {privacyEmail ? (
+        <>
+          <span aria-hidden="true" className={dark ? 'text-mist-4' : 'text-[#9ca3af]'}>
+            ·
+          </span>
+          <a
+            href={`mailto:${privacyEmail}`}
+            data-testid="legal-footer-privacy-email"
+            className={`underline-offset-4 transition-colors hover:underline ${
+              dark ? 'hover:text-mist' : 'hover:text-[#111827]'
+            }`}
+          >
+            Privacy contact: {privacyEmail}
+          </a>
+        </>
+      ) : null}
     </nav>
   );
 }

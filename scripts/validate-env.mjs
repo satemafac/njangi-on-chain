@@ -426,6 +426,22 @@ if (read('NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED') === 'true') {
       'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED is true but COINBASE_ONRAMP_EVENTS_SECRET is unset: /api/onramp/coinbase/order-events answers 503 and records no Apple Pay order.',
     );
   }
+  if (!read('NEXT_PUBLIC_PRIVACY_EMAIL')) {
+    warnings.push(
+      'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED is true but NEXT_PUBLIC_PRIVACY_EMAIL is unset: the Apple Pay checkout and the legal footer show no privacy contact, which privacy policy 1.3.0 promises.',
+    );
+  }
+}
+
+// The privacy contact (src/lib/constants.ts getPrivacyEmail) is shown only
+// when it looks like an email address; a malformed value hides it silently.
+{
+  const privacyEmail = read('NEXT_PUBLIC_PRIVACY_EMAIL');
+  if (privacyEmail && !/^[^\s@<>()"]+@[^\s@<>()"]+\.[^\s@<>()"]+$/.test(privacyEmail)) {
+    warnings.push(
+      'NEXT_PUBLIC_PRIVACY_EMAIL is set but is not an email address, so the app shows no privacy contact.',
+    );
+  }
 }
 
 // The older hosted Coinbase checkout sends Coinbase the wallet address, the

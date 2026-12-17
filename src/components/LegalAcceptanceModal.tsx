@@ -28,6 +28,7 @@ import {
   LEGAL_DOC_ROUTES,
   LEGAL_DRAFT_NOTICE,
   getLegalChangeNote,
+  isAcknowledgeOnly,
   isLegalDocId,
   isLegalGateExemptPath,
   isLegalLocale,
@@ -43,7 +44,7 @@ import { trackFunnel } from '../lib/funnel-events';
 // Localised UI strings (the legal documents themselves ship EN+FR only)
 // ---------------------------------------------------------------------------
 
-const UI_STRINGS: Record<
+export const LEGAL_MODAL_UI_STRINGS: Record<
   LegalLocale,
   {
     title: string;
@@ -71,7 +72,9 @@ const UI_STRINGS: Record<
     riskScrollHint: 'Scroll to the end of the risk disclosure to enable its checkbox.',
     riskLoadError: 'Could not load the risk disclosure. Check your connection and retry.',
     checkboxLabel: (doc, version) =>
-      `I have read and accept the ${LEGAL_DOC_LABELS.en[doc]} (v${version}).`,
+      isAcknowledgeOnly(doc, version)
+        ? `I have read the ${LEGAL_DOC_LABELS.en[doc]} (v${version}).`
+        : `I have read and accept the ${LEGAL_DOC_LABELS.en[doc]} (v${version}).`,
     summaries: {
       terms:
         'The rules for using the service: non-custodial software, no guarantees on payouts, your responsibilities as a member.',
@@ -97,7 +100,7 @@ const UI_STRINGS: Record<
     riskLoadError:
       "Impossible de charger l'information sur les risques. Vérifiez votre connexion et réessayez.",
     checkboxLabel: (doc, version) =>
-      `J'ai lu et j'accepte ${
+      `J'ai lu${isAcknowledgeOnly(doc, version) ? '' : " et j'accepte"} ${
         doc === 'terms'
           ? 'les '
           : doc === 'privacy'
@@ -297,7 +300,7 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
     };
   }, []);
 
-  const ui = UI_STRINGS[lang];
+  const ui = LEGAL_MODAL_UI_STRINGS[lang];
   const draft = LEGAL_DRAFT_NOTICE[lang];
   const allChecked = docs.every((doc) => checked[doc]);
 

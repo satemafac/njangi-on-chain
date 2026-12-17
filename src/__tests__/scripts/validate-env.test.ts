@@ -246,3 +246,30 @@ describe('validate-env ComplianceConfig id', () => {
     }
   });
 });
+
+describe('validate-env privacy contact', () => {
+  const privacyLines = (stderr: string) =>
+    stderr.split('\n').filter((line) => line.includes('NEXT_PUBLIC_PRIVACY_EMAIL'));
+
+  it('says nothing while the Coinbase checkout is off and no address is set', () => {
+    expect(privacyLines(validate(template))).toEqual([]);
+  });
+
+  it('warns when the Coinbase checkout is on without a privacy address', () => {
+    const lines = privacyLines(validate(setVar(template, 'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED', 'true')));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('NEXT_PUBLIC_PRIVACY_EMAIL is unset');
+  });
+
+  it('is quiet once a real address is set', () => {
+    let env = setVar(template, 'NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED', 'true');
+    env = setVar(env, 'NEXT_PUBLIC_PRIVACY_EMAIL', 'privacy@njangionchain.com');
+    expect(privacyLines(validate(env))).toEqual([]);
+  });
+
+  it('warns about a value that is not an email address, checkout on or off', () => {
+    const lines = privacyLines(validate(setVar(template, 'NEXT_PUBLIC_PRIVACY_EMAIL', 'privacy')));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('is not an email address');
+  });
+});
