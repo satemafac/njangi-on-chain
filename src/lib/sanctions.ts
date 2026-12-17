@@ -418,6 +418,71 @@ async function crossCheckMirror(ourCount: number): Promise<void> {
 }
 
 /**
+ * How long a no-match screening row (`pass` or `error_fail_open`) is kept.
+ * Longer than the retro-sweep's 30-day look-back, with room for missed
+ * weekly runs. Founder decision 2026-12-16; docs/sanctions-program.md,
+ * "Record retention".
+ */
+export const SCREEN_LOG_RETENTION_DAYS = 90;
+
+/**
+ * The purge is OFF unless SANCTIONS_LOG_RETENTION_ENABLED is exactly "true"
+ * (case and surrounding spaces ignored). It deletes production rows, so it
+ * is switched on deliberately, at the release the retention was decided for.
+ */
+export function isScreenLogRetentionEnabled(): boolean {
+  return (process.env.SANCTIONS_LOG_RETENTION_ENABLED ?? '').trim().toLowerCase() === 'true';
+}
+
+/**
+ * Retention for sanctions_screen_log:
+ * - `pass` and `error_fail_open` rows older than `days` are deleted and
+ *   folded into sanctions_screen_daily_counts (UTC day, context, result,
+ *   count; no address), so the evidence that screening ran outlives them.
+ * - `blocked` rows are never deleted here: they are kept at least 10 years
+ *   (31 CFR 501.601).
+ * - Hold: no row is deleted for an address that has ANY `blocked` row, in
+ *   any context. Its earlier rows are evidence for the incident playbook.
+ *
+ * One statement, so the delete and the count land together or not at all.
+ * Run it after the retro-sweep, so an address listed this week already has
+ * its `blocked` row (and therefore its hold) before anything is purged.
+ */
+export async function purgeExpiredScreenRows(
+  days: number = SCREEN_LOG_RETENTION_DAYS,
+): Promise<{ purged: number }> {
+  if (!Number.isInteger(days) || days < SCREEN_LOG_RETENTION_DAYS) {
+    // A shorter window would cut under the 30-day retro-sweep and the
+    // retention the policy states; refuse rather than delete early.
+    throw new Error(`screen-log retention must be at least ${SCREEN_LOG_RETENTION_DAYS} days`);
+  }
+  const result = await getSharedPgPool().query<{ purged: string }>(
+    `WITH purged AS (
+       DELETE FROM sanctions_screen_log l
+        WHERE l.created_at < NOW() - ($1 || ' days')::interval
+          AND l.result IN ('pass', 'error_fail_open')
+          AND NOT EXISTS (
+            SELECT 1 FROM sanctions_screen_log b
+             WHERE b.address = l.address
+               AND b.result = 'blocked'
+          )
+       RETURNING (l.created_at AT TIME ZONE 'UTC')::date AS day, l.context, l.result
+     ), counted AS (
+       INSERT INTO sanctions_screen_daily_counts (day, context, result, n)
+       SELECT day, context, result, COUNT(*)
+         FROM purged
+        GROUP BY day, context, result
+       ON CONFLICT (day, context, result)
+       DO UPDATE SET n = sanctions_screen_daily_counts.n + EXCLUDED.n
+       RETURNING n
+     )
+     SELECT (SELECT COUNT(*) FROM purged)::text AS purged`,
+    [String(days)],
+  );
+  return { purged: Number(result.rows[0]?.purged ?? 0) };
+}
+
+/**
  * Detect-and-respond compensation for fail-open screening: joins recent
  * pass/fail-open screen-log rows against the (fresh) sanctioned set. Any
  * hit means an address slipped through an outage window or was listed

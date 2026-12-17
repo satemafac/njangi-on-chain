@@ -1,6 +1,8 @@
 import {
+  isScreenLogRetentionEnabled,
   normalizeScreeningAddress,
   parseDigitalCurrencyAddresses,
+  purgeExpiredScreenRows,
   refreshSanctionsList,
   screenAddress,
   sanctionsErrorBody,
@@ -331,5 +333,54 @@ describe('screenAddress fail mode', () => {
       // Callers distinguish these: a hit is final, an outage says "retry".
       expect(result.reason).toBe('hit');
     }
+  });
+});
+
+describe('screen-log retention', () => {
+  it('is off unless SANCTIONS_LOG_RETENTION_ENABLED is "true"', () => {
+    delete process.env.SANCTIONS_LOG_RETENTION_ENABLED;
+    expect(isScreenLogRetentionEnabled()).toBe(false);
+    for (const off of ['', 'false', '1', 'yes', 'on']) {
+      process.env.SANCTIONS_LOG_RETENTION_ENABLED = off;
+      expect(isScreenLogRetentionEnabled()).toBe(false);
+    }
+    for (const on of ['true', 'TRUE', ' true ']) {
+      process.env.SANCTIONS_LOG_RETENTION_ENABLED = on;
+      expect(isScreenLogRetentionEnabled()).toBe(true);
+    }
+  });
+
+  it('purges only no-match rows past 90 days, holds matched addresses, and counts what it deletes', async () => {
+    const { calls } = installPool(() => ({ rows: [{ purged: '42' }], rowCount: 1 }));
+
+    const result = await purgeExpiredScreenRows();
+
+    expect(result).toEqual({ purged: 42 });
+    expect(calls).toHaveLength(1);
+    const { sql, params } = calls[0];
+    expect(params).toEqual(['90']);
+    // Only no-match results are ever deleted.
+    expect(sql).toMatch(/DELETE FROM sanctions_screen_log l[\s\S]*l\.result IN \('pass', 'error_fail_open'\)/);
+    // The hold: any blocked row for the address, in any context, keeps them all.
+    expect(sql).toMatch(/NOT EXISTS \([\s\S]*b\.address = l\.address[\s\S]*b\.result = 'blocked'/);
+    expect(sql).not.toMatch(/b\.context/);
+    // The delete and the daily count are one statement, with no address kept.
+    expect(sql).toMatch(/INSERT INTO sanctions_screen_daily_counts \(day, context, result, n\)/);
+    expect(sql).not.toMatch(/sanctions_screen_daily_counts \([^)]*address/);
+  });
+
+  it('refuses a window shorter than 90 days without touching the database', async () => {
+    const { calls } = installPool(() => ({ rows: [], rowCount: 0 }));
+
+    await expect(purgeExpiredScreenRows(30)).rejects.toThrow('at least 90 days');
+    await expect(purgeExpiredScreenRows(89.5)).rejects.toThrow('at least 90 days');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('accepts a longer window', async () => {
+    const { calls } = installPool(() => ({ rows: [{ purged: '0' }], rowCount: 1 }));
+
+    await expect(purgeExpiredScreenRows(120)).resolves.toEqual({ purged: 0 });
+    expect(calls[0].params).toEqual(['120']);
   });
 });

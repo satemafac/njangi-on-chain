@@ -134,6 +134,24 @@ are **default-ON**; setting either to `false` triggers a `validate:env`
 warning. Turning them off in production is an operator decision to be
 documented at the time.
 
+## Record retention
+
+Decided 2026-12-16. Enforced by the weekly cron after the retro-sweep
+(`purgeExpiredScreenRows` in `src/lib/sanctions.ts`), only while
+`SANCTIONS_LOG_RETENTION_ENABLED=true`. The switch is off by default and is
+turned on at the mainnet release; until then every row is kept.
+
+| Rows | Kept |
+|------|------|
+| `pass` and `error_fail_open` | 90 days, then deleted and added to `sanctions_screen_daily_counts` (UTC day, context, result, count; no address) |
+| `blocked` (live or `retro_sweep`) | At least 10 years (31 CFR 501.601). Never deleted by the cron. |
+| Any row for an address that has a `blocked` row | Held with it: never deleted by the cron |
+
+90 days covers the 30-day retro-sweep window with room for missed weekly
+runs. The purge refuses a window shorter than 90 days. Before switching it
+on, run `npm run migrate:postgres` (it creates the counts table); a run
+without the table answers 500 and deletes nothing.
+
 ## On a hit (summary — full steps in incident-playbook.md)
 
 We cannot freeze or move funds (non-custodial, by design). What we do:
