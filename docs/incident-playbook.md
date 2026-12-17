@@ -1,6 +1,6 @@
 # Incident Playbook (internal)
 
-_Last updated: 2026-07-05. Owner: founder. Companions:
+_Last updated: 2026-12-16. Owner: founder. Companions:
 [sanctions-program.md](sanctions-program.md),
 [compliance-roadmap-cex-dex-non-kyc.md](compliance-roadmap-cex-dex-non-kyc.md)._
 
@@ -24,18 +24,42 @@ fact to state early and accurately in any of these:
 
 ## Scenario 1 — Sanctions screen hit (blocked or retro-sweep row)
 
+There are two kinds of hit, and they lead to different duties:
+
+- **Live block**: a `blocked` row in any context except `retro_sweep`
+  (sign-in, circle create or join, ramp session, gas sponsorship, WhatsApp
+  link, client preflight). We refused a request from a listed address. That
+  refusal is a rejected transaction, and OFAC must get a report within
+  **10 business days** (31 CFR 501.604).
+- **Retro-sweep hit**: a `retro_sweep`/`blocked` row. The address passed
+  earlier and is listed now. Nothing was refused at the time, so there is no
+  rejected-transaction report for the sweep row itself. The next request the
+  address makes is refused, and that refusal is a live block.
+
+Steps:
+
 1. Confirm it's real: check `sanctions_screen_log` for the row; verify the
    address against the current `sanctioned_addresses` row (`list_version`).
 2. Do NOT contact the user beyond the automatic neutral refusal. Do not
    say "sanctions". Do not tweet.
 3. Preserve evidence: note the log row ids, list version, timestamps in a
-   dated internal memo (append to this file's log section below).
-4. **Retro-sweep hit** (address passed earlier, listed now): additionally
-   check what the address did in the window (join requests, circle
-   membership on-chain) and record it.
-5. Call counsel the same week. Counsel decides whether a voluntary
-   self-disclosure to OFAC is warranted — that is not our call to make
-   alone.
+   dated internal memo (append to this file's log section below). Never
+   delete any `sanctions_screen_log` row for this address: keep them at
+   least 10 years (31 CFR 501.601).
+4. **Live block: file the report.** Start the clock at the first refusal's
+   `created_at`. File a rejected-transaction report through OFAC's online
+   reporting system within 10 business days, using the memo from step 3
+   (what was refused, when, the address, and the list entry it matched).
+   Record the filing date and confirmation in the memo. The founder owns
+   this deadline. Ask counsel if one is engaged for it, but the clock does
+   not wait for an answer.
+5. **Retro-sweep hit: check the window.** Find when the address was
+   listed. Check what it did between that date and the sweep (sign-ins,
+   join requests, circle membership and contributions on chain, sponsored
+   gas) and record it. Anything we provided before the listing date was
+   lawful. If we provided anything after it, the founder decides whether to
+   make a voluntary self-disclosure to OFAC (31 CFR Part 501, Appendix A)
+   and records the decision and the reason in the memo.
 6. Keep refusing service (the screen already does).
 
 ## Scenario 2 — Regulator / law-enforcement contact

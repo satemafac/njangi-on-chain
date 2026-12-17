@@ -138,12 +138,18 @@ documented at the time.
 
 We cannot freeze or move funds (non-custodial, by design). What we do:
 refuse the action (automatic), keep refusing service, preserve the log
-rows, and call counsel before any external communication. Do not tell the
-counterparty they are "sanctioned" — the neutral copy exists on purpose.
+rows, and report every **live block** (a `blocked` row outside
+`retro_sweep`) to OFAC within 10 business days. A retro-sweep hit is not
+reported as a rejection; it starts a check of what the address did after
+it was listed, and the founder decides on a voluntary self-disclosure. Do
+not tell the counterparty they are "sanctioned": the neutral copy exists on
+purpose.
 
 ## Monthly review (Phase B cadence)
 
 - `SELECT result, count(*) FROM sanctions_screen_log WHERE created_at > now() - interval '30 days' GROUP BY 1;`
 - Investigate any `blocked` or `retro_sweep` rows (incident playbook).
+- Confirm every live block in the window has an OFAC report filed within
+  10 business days of the refusal, recorded in the playbook's incident log.
 - Confirm the cron ran (meta row `refreshed_at` within 8 days) and the
   `error_fail_open` count is near zero (spikes = infra problem to fix).
