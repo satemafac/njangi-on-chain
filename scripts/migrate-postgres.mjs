@@ -524,6 +524,19 @@ const STATEMENTS = [
             ON sanctions_screen_log (address);`,
   },
   {
+    // Daily screening counts with no address (src/lib/sanctions.ts
+    // purgeExpiredScreenRows). No-match rows past their 90-day retention are
+    // folded in here, so the evidence that screening ran outlives them.
+    name: 'sanctions_screen_daily_counts',
+    sql: `CREATE TABLE IF NOT EXISTS sanctions_screen_daily_counts (
+            day     DATE NOT NULL,
+            context TEXT NOT NULL,
+            result  TEXT NOT NULL,
+            n       BIGINT NOT NULL,
+            PRIMARY KEY (day, context, result)
+          );`,
+  },
+  {
     // zkLogin identity -> address history (src/lib/zklogin-address-bindings.ts).
     //
     // A zkLogin address derives from (iss, aud, sub, salt), so the same

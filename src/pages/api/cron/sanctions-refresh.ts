@@ -7,6 +7,10 @@
  * the fresh list (detect-and-respond compensation for the fail-open
  * screen — see src/lib/sanctions.ts and docs/sanctions-program.md).
  *
+ * Then, when SANCTIONS_LOG_RETENTION_ENABLED is "true", it purges no-match
+ * screening rows older than 90 days into daily counts (purgeExpiredScreenRows;
+ * matched addresses are never purged). Off by default.
+ *
  * Bootstrap: the first population after a deploy is this same endpoint
  * invoked manually —
  *   curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/sanctions-refresh
@@ -25,7 +29,12 @@ import {
   acquireCycleFinalizedLease,
   releaseCycleFinalizedLease,
 } from '../../../lib/cycle-finalized-cron';
-import { refreshSanctionsList, retroSweepRecentScreens } from '../../../lib/sanctions';
+import {
+  isScreenLogRetentionEnabled,
+  purgeExpiredScreenRows,
+  refreshSanctionsList,
+  retroSweepRecentScreens,
+} from '../../../lib/sanctions';
 import { appLogger } from '../../../utils/logger';
 
 const LEASE_KEY = 'sanctions-refresh';
@@ -67,13 +76,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       );
     }
 
-    return res.status(200).json({
-      ok: true,
+    const summary = {
       listVersion: refresh.listVersion,
       addressCount: refresh.count,
       skippedRefresh: refresh.skipped,
       retroSweepHits: sweep.hits,
-    });
+    };
+
+    // Retention runs only after a successful refresh and sweep, so a newly
+    // listed address already holds its rows. Its failure is reported on its
+    // own: the list refresh above is already committed.
+    if (!isScreenLogRetentionEnabled()) {
+      return res.status(200).json({ ok: true, ...summary, retention: 'off' });
+    }
+    try {
+      const retention = await purgeExpiredScreenRows();
+      return res.status(200).json({ ok: true, ...summary, retentionPurged: retention.purged });
+    } catch (retentionErr) {
+      appLogger.error('[cron/sanctions-refresh] screen-log retention failed', retentionErr);
+      return res.status(500).json({
+        ok: false,
+        ...summary,
+        error: 'screen-log retention failed',
+      });
+    }
   } catch (err) {
     appLogger.error('[cron/sanctions-refresh] refresh failed (last-good list retained)', err);
     return res.status(500).json({
