@@ -273,3 +273,41 @@ describe('validate-env privacy contact', () => {
     expect(lines[0]).toContain('is not an email address');
   });
 });
+
+describe('validate-env approved contract', () => {
+  // The newest and the first testnet versions on src/config/approved-contracts.json.
+  const versions = (
+    JSON.parse(readFileSync(path.join(repoRoot, 'src/config/approved-contracts.json'), 'utf8')) as {
+      networks: { testnet: { versions: Array<{ version: number; packageId: string }> } };
+    }
+  ).networks.testnet.versions;
+  const newest = versions[versions.length - 1];
+  const LATEST = newest.packageId;
+  const FIRST = versions[0].packageId;
+  const listLines = (stderr: string) =>
+    stderr.split('\n').filter((line) => line.includes('approved contract'));
+  const withPackage = (id: string) => setVar(template, 'NEXT_PUBLIC_TESTNET_PACKAGE_ID', id);
+
+  it('says nothing about the list while the id is still a placeholder', () => {
+    expect(listLines(validate(template))).toEqual([]);
+  });
+
+  it('is quiet on the newest approved version', () => {
+    expect(listLines(validate(withPackage(LATEST)))).toEqual([]);
+  });
+
+  it('warns that a Vercel build will refuse an id that is not on the list', () => {
+    const lines = listLines(validate(withPackage(REAL_ID)));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('NEXT_PUBLIC_TESTNET_PACKAGE_ID is not on the approved contract list for testnet');
+    expect(lines[0]).toContain('A Vercel build refuses an unlisted id');
+  });
+
+  it('warns when the id is an older approved version', () => {
+    const lines = listLines(validate(withPackage(FIRST)));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(
+      `is version 1 of the approved contract; version ${newest.version} is the newest approved one`,
+    );
+  });
+});

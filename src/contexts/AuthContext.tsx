@@ -3,6 +3,7 @@ import { AccountData, OAuthProvider } from '@/services/zkLoginService';
 import { ZkLoginClient } from '@/services/zkLoginClient';
 import { LegalAcceptanceGate } from '@/components/LegalAcceptanceModal';
 import { AddressDriftGate } from '@/components/AddressDriftModal';
+import { ContractChangeGate } from '@/components/ContractChangeGate';
 import {
   publishShownAccount,
   SEND_OTHER_ACCOUNT_MESSAGE,
@@ -601,6 +602,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           restore, not just /auth/callback — and it exempts the same
           fund-access routes. */}
       <AddressDriftGate active={isAuthenticated && !isLoading} />
+      {/* Contract-change gate (docs/contract-monitor.md): asks the member to
+          confirm when this site has moved to another approved version of the
+          contract, and stops them when the site is set to one that is not
+          approved. Mounted here for the same reason as the two gates above. */}
+      <ContractChangeGate
+        active={isAuthenticated && !isLoading}
+        address={userAddress || null}
+      />
     </AuthContext.Provider>
   );
 }

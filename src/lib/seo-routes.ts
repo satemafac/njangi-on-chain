@@ -145,6 +145,7 @@ export const SITE_ROUTES: SiteRoute[] = [
     changefreq: 'yearly',
     priority: 0.3,
   },
+  { path: '/contract', page: 'contract', lastmod: '2026-12-19', changefreq: 'monthly', priority: 0.4 },
 ];
 
 export function routeFor(path: string): SiteRoute | undefined {

@@ -698,6 +698,27 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'drift.languageLabel': 'Language',
     'drift.dismiss': 'I understand',
 
+    // Contract-change confirmation (ContractChangeGate). Shown once per
+    // device after this site moves to another approved version of the
+    // contract; the "stop" variant only when the site is set to a contract
+    // that is not on the approved list.
+    'contractGate.title': 'Njangi’s contract has a new version',
+    'contractGate.intro':
+      'Since you last used Njangi on this device, this site moved to version {version} of the Njangi contract, published on {date}.',
+    'contractGate.whatChanged': 'What changed',
+    'contractGate.addressLabel': 'Contract address',
+    'contractGate.reassure':
+      'Publishing a new version does not, by itself, move your money. Your circles stay where they are.',
+    'contractGate.fromNow': 'From now on, what you sign on this site goes to this version.',
+    'contractGate.check': 'Check the contract yourself',
+    'contractGate.confirm': 'Continue with version {version}',
+    'contractGate.languageLabel': 'Language',
+    'contractGate.stopTitle': 'Stop: this site failed its contract check',
+    'contractGate.stopBody':
+      'This site is set to use a contract that Njangi has not approved. Do not contribute, deposit or sign anything here.',
+    'contractGate.stopSupport': 'Please tell us right away at {email}.',
+    'contractGate.stopDismissDev': 'Dismiss (test builds only)',
+
     // Circle Record (src/components/CircleRecordView.tsx, /record pages).
     // Compliance boundary: facts only — no score/rating/grade vocabulary,
     // and never a negative claim about a person.
@@ -1427,6 +1448,24 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'drift.support': 'Veuillez contacter le support en mentionnant les deux comptes indiqués ci-dessus.',
     'drift.languageLabel': 'Langue',
     'drift.dismiss': 'J’ai compris',
+
+    // Confirmation de changement de contrat (ContractChangeGate).
+    'contractGate.title': 'Le contrat de Njangi a une nouvelle version',
+    'contractGate.intro':
+      'Depuis votre dernière utilisation de Njangi sur cet appareil, ce site est passé à la version {version} du contrat Njangi, publiée le {date}.',
+    'contractGate.whatChanged': 'Ce qui a changé',
+    'contractGate.addressLabel': 'Adresse du contrat',
+    'contractGate.reassure':
+      'La publication d’une nouvelle version ne déplace pas, à elle seule, votre argent. Vos cercles restent où ils sont.',
+    'contractGate.fromNow': 'Désormais, ce que vous signez sur ce site est envoyé à cette version.',
+    'contractGate.check': 'Vérifier le contrat vous-même',
+    'contractGate.confirm': 'Continuer avec la version {version}',
+    'contractGate.languageLabel': 'Langue',
+    'contractGate.stopTitle': 'Arrêtez : ce site a échoué au contrôle du contrat',
+    'contractGate.stopBody':
+      'Ce site est configuré pour utiliser un contrat que Njangi n’a pas approuvé. Ne contribuez pas, ne déposez rien et ne signez rien ici.',
+    'contractGate.stopSupport': 'Prévenez-nous immédiatement à {email}.',
+    'contractGate.stopDismissDev': 'Fermer (versions de test uniquement)',
 
     // Relevé de participation (Circle Record).
     'record.eyebrow': 'Relevé de tontine',

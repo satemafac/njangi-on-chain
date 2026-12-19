@@ -1,5 +1,11 @@
 const { withSentryConfig } = require('@sentry/nextjs');
 const packageJson = require('./package.json');
+const { assertApprovedContractForBuild } = require('./scripts/approved-contract-gate.cjs');
+const approvedContracts = require('./src/config/approved-contracts.json');
+
+// Refuse a Vercel build whose package id is not on the approved list; warn
+// everywhere else. See scripts/approved-contract-gate.cjs.
+assertApprovedContractForBuild({ env: process.env, manifest: approvedContracts });
 
 // ---------------------------------------------------------------------------
 // CORS allowlist (June 2026 ops-readiness audit fix)

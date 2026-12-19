@@ -1,6 +1,7 @@
 // LegalFooter — compact legal link row (Terms · Privacy · Risk Disclosure ·
-// Data Deletion, and the privacy contact once NEXT_PUBLIC_PRIVACY_EMAIL is
-// set) shared by the landing footer and the /legal pages.
+// Data Deletion · Contract check, and the privacy contact once
+// NEXT_PUBLIC_PRIVACY_EMAIL is set) shared by the landing footer and the
+// /legal and /contract pages.
 
 import React from 'react';
 import Link from 'next/link';
@@ -11,6 +12,7 @@ const LEGAL_FOOTER_LINKS: Array<{ href: string; label: string }> = [
   { href: '/legal/privacy', label: 'Privacy' },
   { href: '/legal/risk', label: 'Risk Disclosure' },
   { href: '/legal/data-deletion', label: 'Data Deletion' },
+  { href: '/contract', label: 'Contract check' },
 ];
 
 export function LegalFooter({
