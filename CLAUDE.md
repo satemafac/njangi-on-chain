@@ -122,16 +122,20 @@ Frontend → zkLogin API (/api/zkLogin) → Move Contract → Event Parsing → 
   version (`NEXT_PUBLIC_TESTNET_PACKAGE_ID`). The authoritative "what is live"
   is the UpgradeCap `0xc590f7b3…` (`package` / `version` fields), not
   `move/Published.toml` — a publish does not update that file by itself.
-- **After ANY Move upgrade, five things must move together or chain and
+- **After ANY Move upgrade, six things must move together or chain and
   source drift**: merge the branch you published from, bump
   `move/Published.toml` (`published-at`, `version`), bump the in-code
   lineage table in `src/lib/package-lineage.ts`, re-exported by
   `src/lib/circle-chain.ts` (`publishedAt`; keep every
   version that DEFINED types/events reachable — `getPackageLookupIds` feeds
-  event filters keyed by defining package), set the new id in `.env.local`
+  event filters keyed by defining package), add the version to the approved
+  list `src/config/approved-contracts.json` (tests fail if the three
+  disagree), set the new id in `.env.local`
   AND the Vercel Production env (a Move publish never redeploys the web app —
   verify with a bundle fingerprint), then run any repair entrypoints the
-  release introduced. On 2026-09-06 v7 (`0x9250490b…`, PR #19)
+  release introduced. Merge BEFORE setting the Vercel id: a Vercel build
+  refuses a package id that is not on the approved list (see "Contract
+  monitor and approved list" below). On 2026-09-06 v7 (`0x9250490b…`, PR #19)
   was published ~1h before the merge and the env flip; the gap is recorded in
   the `testnet-package-v7-drift` memory.
 - Publish one PR per upgrade and merge it before the next one: building v8
@@ -374,6 +378,32 @@ Practical consequences:
 4. What users still lack is a provider badge next to the signed-in address —
    without it, one human with two provider logins reads their own second
    wallet as a stranger's.
+
+**Contract monitor and approved list** (`docs/contract-monitor.md`):
+- `src/config/approved-contracts.json` is what "approved contract" means.
+  Three things read it through `scripts/lib/contract-guard.ts`: the build
+  gate (`scripts/approved-contract-gate.cjs`, called from `next.config.js`:
+  a Vercel build THROWS on an unlisted package id for the active network, and
+  on any id while that network's entry is `null`, as mainnet's is until the
+  fresh lineage is listed), the scheduled monitor
+  (`scripts/contract-monitor.mjs`, `.github/workflows/contract-monitor.yml`,
+  every 10 minutes from GitHub, no secrets) and the site (`/contract`,
+  `/api/contract-status`, `ContractChangeGate`).
+- The monitor reads the lineage's UpgradeCap (newest package, version,
+  holder) and the watched admin objects over Sui GraphQL, plus the package
+  the live site reports. Exit 1 = act now, exit 2 = could not read the chain
+  (never treated as all clear). A critical finding opens a "Contract
+  monitor alert: <CODE>" issue (one per code while open);
+  `CONTRACT_ALERT_WEBHOOK` adds Slack/Discord on every red run. Right after
+  a legitimate publish it reports `UPGRADE_NOT_APPROVED` until the upgrade
+  PR merges: close that issue once it has.
+- A push to main that edits the list opens an "Approved contract list
+  changed" issue: close it when the change was yours.
+- None of this stops whoever holds the UpgradeCap from publishing code that
+  acts on existing circles; it detects it. Prevention is the custody of the
+  cap (mainnet: the multisig in `docs/mainnet-publish-scope.md`). When the
+  cap or a registry admin is handed over, update `upgradeAuthority` /
+  `watched` in the list in the same change, or the monitor alerts.
 
 **Vercel deploy (web app)**:
 The app is hosted on **Vercel**; production Postgres is **Neon**. The Move

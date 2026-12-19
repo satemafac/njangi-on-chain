@@ -5,6 +5,8 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 
+import { classifyPackageId } from './lib/contract-guard.ts';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
@@ -168,6 +170,29 @@ for (const [key, value] of [
     errors.push(
       `${key} is "${value}", not an object id. Replace the .env.example placeholder: move/build_and_test.sh ` +
         'writes the package ids, scripts/bootstrap-package.mjs the registry, AttestorCap and ComplianceConfig ids.',
+    );
+  }
+}
+
+// The active network's package id must be on the approved list
+// (src/config/approved-contracts.json). A Vercel build refuses an unlisted id
+// (scripts/approved-contract-gate.cjs), so say it here first. A warning, not
+// an error: right after a publish the new id is in .env.local before the
+// upgrade pull request has listed it.
+if (/^0x[0-9a-fA-F]{1,64}$/.test(currentPackageId)) {
+  const approvedContracts = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'src/config/approved-contracts.json'), 'utf8'),
+  );
+  const packageKey = `NEXT_PUBLIC_${networkUpper}_PACKAGE_ID`;
+  const standing = classifyPackageId(approvedContracts, currentNetwork, currentPackageId);
+  if (standing.status === 'unapproved' || standing.status === 'no-approved-contract') {
+    warnings.push(
+      `${packageKey} is not on the approved contract list for ${currentNetwork} ` +
+        '(src/config/approved-contracts.json). A Vercel build refuses an unlisted id: add the version to the list in the upgrade pull request. See docs/contract-monitor.md.',
+    );
+  } else if (standing.status === 'behind') {
+    warnings.push(
+      `${packageKey} is version ${standing.approved.version} of the approved contract; version ${standing.latest.version} is the newest approved one.`,
     );
   }
 }

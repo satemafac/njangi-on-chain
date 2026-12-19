@@ -1,0 +1,187 @@
+name: contract-monitor
+
+# Watches the Sui contracts from outside Vercel and goes red the moment the
+# chain, or the live site, stops matching the approved list in
+# src/config/approved-contracts.json. Details and the response steps are in
+# docs/contract-monitor.md.
+#
+# What trips it (exit 1, "critical"):
+#   - a contract version on chain that the approved list does not name
+#     (someone used the upgrade key);
+#   - the upgrade key, the asset-registry admin, the compliance admin or the
+#     attestor cap held by an address other than the approved one;
+#   - the live site sending members to a package that is not on the list.
+# It also goes red when it cannot read the chain at all (exit 2): silence
+# must never look like "all clear".
+#
+# Alerts, in the `alert` job:
+#   - a critical finding opens an issue titled "Contract monitor alert: <CODE>"
+#     (one per code while it stays open), which notifies everyone watching
+#     the repository;
+#   - any red run posts to Slack/Discord when CONTRACT_ALERT_WEBHOOK or
+#     UPTIME_ALERT_WEBHOOK is set;
+#   - GitHub also emails a failed scheduled run to the account that last
+#     edited this file's schedule, if that account has Actions notifications
+#     on. Do not rely on that alone.
+#
+# The check itself needs no secret and installs nothing: Node runs the script
+# as is, with a read-only token. It reads only public chain data and one
+# public page, so it is safe on the scheduler of a public repository.
+#
+# A push that edits the approved list also runs it, and opens an issue so the
+# change never lands unseen: the list is what "approved" means, so editing it
+# is how an attacker with repository access would silence this monitor.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/config/approved-contracts.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    name: Check contracts against the approved list
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      outcome: ${{ steps.check.outputs.outcome }}
+      headline: ${{ steps.check.outputs.headline }}
+      code: ${{ steps.check.outputs.code }}
+    env:
+      # Override with an Actions *variable* named CONTRACT_MONITOR_SITE_URL.
+      SITE_URL: ${{ vars.CONTRACT_MONITOR_SITE_URL || 'https://njangionchain.com' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+
+      - name: Check chain and site
+        id: check
+        run: |
+          set +e
+          node scripts/contract-monitor.mjs --site "$SITE_URL"
+          code=$?
+          if [ "$code" -eq 2 ]; then
+            # A public endpoint had a bad minute. One more try before going
+            # red, so a blip does not teach anyone to ignore this workflow.
+            echo "Could not read the chain. Trying once more in 60 seconds."
+            sleep 60
+            node scripts/contract-monitor.mjs --site "$SITE_URL"
+            code=$?
+          fi
+          exit "$code"
+
+  alert:
+    name: Raise the alarm
+    needs: monitor
+    if: ${{ always() && needs.monitor.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      OUTCOME: ${{ needs.monitor.outputs.outcome }}
+      HEADLINE: ${{ needs.monitor.outputs.headline }}
+      CODE: ${{ needs.monitor.outputs.code }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open an issue for a critical finding
+        if: ${{ needs.monitor.outputs.outcome == 'critical' || needs.monitor.outputs.outcome == 'invalid-list' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Contract monitor alert: ${CODE:-CHECK_FAILED}"
+          # One issue per code while it stays open: the monitor runs every
+          # ten minutes and must not open a new one each time.
+          open_titles=$(gh issue list --repo "$REPO" --state open --limit 200 --json title --jq '.[].title')
+          if grep -Fxq -- "$title" <<<"$open_titles"; then
+            echo "An open issue already has this title: $title"
+            exit 0
+          fi
+          body=$(printf '%s\n\n```\n%s\n```\n\n%s\n\n%s\n' \
+            "The contract monitor found something that does not match the approved contract list." \
+            "${HEADLINE:-See the run.}" \
+            "Run: ${RUN_URL}" \
+            "What it means and what to do: docs/contract-monitor.md. Close this issue once it is resolved; the monitor opens a new one if the finding comes back.")
+          gh issue create --repo "$REPO" --title "$title" --body "$body"
+
+      - name: Alert webhook (optional)
+        env:
+          WEBHOOK: ${{ secrets.CONTRACT_ALERT_WEBHOOK || secrets.UPTIME_ALERT_WEBHOOK }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WEBHOOK:-}" ]; then
+            echo "No alert webhook set."
+            exit 0
+          fi
+          # Slack- and Discord-compatible {"text"|"content"} payload, built by
+          # node so the headline cannot break the JSON.
+          payload=$(node -e '
+            const outcome = process.env.OUTCOME || "failed";
+            const label = outcome === "critical" ? "CONTRACT ALERT" : outcome === "invalid-list" ? "Approved contract list is malformed" : "Contract monitor could not check";
+            const msg = `🔴 njangi-on-chain ${label}: ${process.env.HEADLINE || "see the run"} (${process.env.RUN_URL})`;
+            process.stdout.write(JSON.stringify({ text: msg, content: msg.slice(0, 1900) }));
+          ')
+          curl -sS -X POST -H 'Content-Type: application/json' --data "$payload" "$WEBHOOK" \
+            || echo "webhook post failed (non-fatal)"
+
+  approved-list-changed:
+    name: Announce a change to the approved list
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open an issue for the record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+        run: |
+          set -euo pipefail
+          short="${SHA:0:7}"
+          body="The approved contract list (\`src/config/approved-contracts.json\`) changed on main in ${COMMIT_URL}.
+
+          If you made this change as part of a contract upgrade, close this issue.
+          If you did not, treat it as an incident: see docs/contract-monitor.md."
+          gh issue create --repo "$REPO" \
+            --title "Approved contract list changed (${short})" \
+            --body "$body"
+
+      - name: Alert webhook (optional)
+        env:
+          WEBHOOK: ${{ secrets.CONTRACT_ALERT_WEBHOOK || secrets.UPTIME_ALERT_WEBHOOK }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WEBHOOK:-}" ]; then
+            echo "No alert webhook set: the issue is the record."
+            exit 0
+          fi
+          payload=$(node -e '
+            const msg = `🟡 njangi-on-chain: the approved contract list changed on main (${process.env.COMMIT_URL}, pushed by ${process.env.ACTOR}). Confirm it was you.`;
+            process.stdout.write(JSON.stringify({ text: msg, content: msg }));
+          ')
+          curl -sS -X POST -H 'Content-Type: application/json' --data "$payload" "$WEBHOOK" \
+            || echo "webhook post failed (non-fatal)"
