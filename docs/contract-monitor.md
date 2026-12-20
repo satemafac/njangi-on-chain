@@ -149,7 +149,7 @@ stop notice with no way past it in a production build.
 |---|---|---|
 | `UPGRADE_NOT_APPROVED` | The chain has a newer version than the list names | If you just published: merge the upgrade pull request that lists it. If you did not: **incident**, below |
 | `PACKAGE_MISMATCH` | Same version number, different package id | Incident, or the list has a typo. Compare with the explorer |
-| `UPGRADE_KEY_MOVED` | The `UpgradeCap` is held by another address | If you moved it (for example to the multisig): update `upgradeAuthority` in the list. If not: incident |
+| `UPGRADE_KEY_MOVED` | The `UpgradeCap` is held by another address | If you moved it (for example to the multisig, `docs/upgrade-key-multisig.md`): update `upgradeAuthority` in the list. If not: incident |
 | `UPGRADE_KEY_GONE` | The `UpgradeCap` no longer exists | The package was made immutable, or the list names the wrong object |
 | `WATCHED_CHANGED` / `WATCHED_GONE` | A registry or compliance admin, or the attestor cap holder, changed | If you handed it over: update the list. If not: incident |
 | `SITE_UNAPPROVED_CONTRACT` / `SITE_NO_APPROVED_CONTRACT` | The live site calls a package that is not approved | Incident. Roll back to the last good deployment in Vercel first |
@@ -202,6 +202,11 @@ Fill `networks.mainnet` in the list in the pull request that points the app
 at the fresh mainnet lineage: original id, `UpgradeCap`, the address that
 holds it (the multisig, once the cap is handed over), version 1, and the
 watched objects. Until then every mainnet build on Vercel is refused.
+
+The hand-over itself (the order, how two of three signers sign, what each of
+them checks, and a testnet rehearsal) is in `docs/upgrade-key-multisig.md`.
+`node scripts/upgrade-key-check.mjs holders --multisig <address>` prints who
+holds each of these objects right now, next to what the list expects.
 
 ## What this does not stop
 

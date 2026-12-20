@@ -1,0 +1,8 @@
+# A do-nothing package for rehearsing a multisig-signed publish and upgrade.
+# It is NOT part of Njangi's contracts: it holds no objects and no funds.
+# See docs/upgrade-key-multisig.md. Copy this folder somewhere outside the
+# repository before publishing it, so the files the CLI writes next to it
+# (Published.toml, Move.lock, build/) never land in a commit.
+[package]
+name = "multisig_rehearsal"
+edition = "2024"

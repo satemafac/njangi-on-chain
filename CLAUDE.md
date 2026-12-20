@@ -404,6 +404,15 @@ Practical consequences:
   cap (mainnet: the multisig in `docs/mainnet-publish-scope.md`). When the
   cap or a registry admin is handed over, update `upgradeAuthority` /
   `watched` in the list in the same change, or the monitor alerts.
+- Handing the cap and the admin roles to a 2-of-3 multisig (not done on any
+  network yet) follows `docs/upgrade-key-multisig.md`: other roles first,
+  the UpgradeCap last, because its holder can repair every other role.
+  `node scripts/upgrade-key-check.mjs holders --multisig <address>` prints
+  who holds each role; `… upgrade-tx` is what a signer runs before signing
+  an upgrade. A multisig-signed publish or upgrade does NOT rewrite
+  `move/Published.toml` (checked on a local network, CLI 1.86.0): edit
+  `published-at` and `version` by hand, or the next upgrade fails its dry
+  run with `PackageIDDoesNotMatch`.
 
 **Vercel deploy (web app)**:
 The app is hosted on **Vercel**; production Postgres is **Neon**. The Move
