@@ -55,6 +55,15 @@ const EMAIL_VALUE_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const MAX_UNMASKED_STRING_LENGTH = 80;
 
+// The one metadata key whose text may run longer: what a provider said when
+// it refused a request. It is scrubbed (scrubFreeTextForLogs) instead of
+// being cut to its first and last characters, because the sentence is the
+// reason and a cut one says nothing.
+const FREE_TEXT_KEYS: ReadonlySet<string> = new Set(['upstreamErrorMessage']);
+const MAX_FREE_TEXT_LENGTH = 240;
+/** Scrubbing cost is bounded: nothing past this is even looked at. */
+const MAX_FREE_TEXT_INPUT = 2000;
+
 function getHeaderValue(
   req: NextApiRequest,
   header: string,
@@ -138,6 +147,79 @@ export function maskEmailForLogs(email: string): string {
   return `${email[0]}***@${email.slice(atIndex + 1)}`;
 }
 
+/**
+ * A provider's free-text message, made safe to keep in the logs: anything
+ * that could be a member's address, reference, IP, email or phone number, or
+ * a credential, is cut out first, then the text is capped. Words survive;
+ * identifiers do not.
+ */
+export function scrubFreeTextForLogs(text: string): string {
+  let input = text;
+  if (input.length > MAX_FREE_TEXT_INPUT) {
+    // Cut at the last gap, so no half identifier is left to slip past the
+    // patterns below; one unbroken run keeps only its first characters.
+    input = input.slice(0, MAX_FREE_TEXT_INPUT);
+    const lastGap = input.search(/\s\S*$/);
+    input = lastGap > 0 ? input.slice(0, lastGap) : `${input.slice(0, 8)}...`;
+  }
+  const scrubbed = input
+    .replace(/[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]{2,}/g, '[email]')
+    .replace(/\b(?:sk|pk)_[A-Za-z0-9_]+/g, '***')
+    .replace(/0x[a-fA-F0-9]{16,}/g, (match) => maskWalletAddressForLogs(match))
+    // Tokens, hashes, references, ids: any long unbroken run.
+    .replace(/[A-Za-z0-9_+/=-]{32,}/g, (match) => `${match.slice(0, 8)}...`)
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, '[ip]')
+    .replace(/\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{0,4}){3,7}\b/g, '[ip]')
+    .replace(/\+\d[\d\s().-]{5,}\d/g, '[phone]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return scrubbed.length > MAX_FREE_TEXT_LENGTH
+    ? `${scrubbed.slice(0, MAX_FREE_TEXT_LENGTH)}...`
+    : scrubbed;
+}
+
+function firstString(source: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return undefined;
+}
+
+export interface UpstreamErrorLogFields {
+  upstreamErrorType?: string;
+  upstreamErrorMessage?: string;
+  upstreamCorrelationId?: string;
+}
+
+/**
+ * What a provider answered when it refused a request, as log fields: its
+ * error type, the correlation id its support asks for, and its message
+ * (scrubbed by the logger). A body that is not JSON is kept as the message.
+ * Fields it cannot read are left out. For the logs only, never a response.
+ */
+export function upstreamErrorLogFields(body: unknown): UpstreamErrorLogFields {
+  if (typeof body !== 'string' || !body.trim()) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return { upstreamErrorMessage: body };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { upstreamErrorMessage: body };
+  }
+  const source = parsed as Record<string, unknown>;
+  const fields: UpstreamErrorLogFields = {};
+  const errorType = firstString(source, ['errorType', 'error_type', 'code', 'error']);
+  const errorMessage = firstString(source, ['errorMessage', 'error_message', 'message']);
+  const correlationId = firstString(source, ['correlationId', 'correlation_id']);
+  if (errorType) fields.upstreamErrorType = errorType;
+  if (errorMessage) fields.upstreamErrorMessage = errorMessage;
+  if (correlationId) fields.upstreamCorrelationId = correlationId;
+  return fields;
+}
+
 export function redactSensitiveData(value: unknown, keyHint?: string): unknown {
   if (value === null || value === undefined) {
     return value;
@@ -156,6 +238,9 @@ export function redactSensitiveData(value: unknown, keyHint?: string): unknown {
   }
 
   if (typeof value === 'string') {
+    if (keyHint && FREE_TEXT_KEYS.has(keyHint)) {
+      return scrubFreeTextForLogs(value);
+    }
     if (EMAIL_VALUE_PATTERN.test(value)) {
       return maskEmailForLogs(value);
     }

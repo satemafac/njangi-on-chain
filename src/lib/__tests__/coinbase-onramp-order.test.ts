@@ -269,6 +269,40 @@ describe('createOrder', () => {
     });
   });
 
+  // What Coinbase answers a project it has not opened the order API to
+  // (seen in live mode, 2026-12; the app id here is made up). It is not a
+  // bad key, and only the body says so: it must reach the logs.
+  it.each([
+    [
+      403,
+      JSON.stringify({
+        correlationId: 'abc123-IAD',
+        errorLink: 'https://docs.cdp.coinbase.com/api-reference/v2/errors#forbidden',
+        errorMessage:
+          'UnauthorizedError: app id 00000000-0000-4000-8000-000000000000 is not authorized to create onramp orders',
+        errorType: 'forbidden',
+      }),
+    ],
+    [401, JSON.stringify({ errorType: 'unauthorized', errorMessage: 'invalid key' })],
+  ])("keeps Coinbase's answer on a %i authentication failure, for the logs", async (status, body) => {
+    for (const call of ['createOrder', 'quoteOrder'] as const) {
+      answer(status, body);
+      const error = (await service()
+        [call](INPUT)
+        .catch((caught: unknown) => caught)) as CoinbaseOnrampError & {
+        cause?: { status?: number; body?: string };
+      };
+      expect(error).toMatchObject({
+        code: 'COINBASE_AUTH_FAILED',
+        statusCode: 502,
+        exposeMessage: false,
+      });
+      expect(error.cause).toEqual({ status, body });
+      // The member-facing text never carries Coinbase's wording.
+      expect(error.message).toBe('Coinbase authentication failed');
+    }
+  });
+
   it('keeps a 401 an authentication failure even if it names a buyer refusal', async () => {
     answer(401, { errorType: 'guest_region_forbidden' });
     await expect(service().createOrder(INPUT)).rejects.toMatchObject({

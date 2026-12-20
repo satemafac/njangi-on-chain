@@ -9,6 +9,7 @@ import {
 import {
   createOnrampRequestLogger,
   hashForLogs,
+  upstreamErrorLogFields,
 } from '@/lib/onramp-logging';
 import { isSanctionedCountry } from '@/lib/ramp-geo';
 import { screenRampWallet } from '@/lib/ramp-wallet-screen';
@@ -565,6 +566,7 @@ export default async function handler(
         statusCode: error.statusCode,
         upstreamStatus,
         upstreamBodyPreview,
+        ...upstreamErrorLogFields(upstreamCause?.body),
         ipHash: hashForLogs(clientIp),
         walletAddress: maskWalletAddress(walletAddress),
         assetIntent: parsedBody.data.preferredAssetIntent,

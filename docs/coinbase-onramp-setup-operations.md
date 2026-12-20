@@ -188,7 +188,19 @@ Headers:
 Redaction policy:
 - Masks wallet addresses
 - Redacts keys matching secret/token/signature/api-key patterns
-- Truncates long string payloads
+- Truncates long string payloads (over 80 characters: first 8 and last 4 kept)
+
+When Coinbase refuses a request, `order_failed` and `session_failed` also
+carry what Coinbase said, in fields the truncation does not destroy:
+- `upstreamStatus`: Coinbase's HTTP status
+- `upstreamErrorType`: its `errorType` (for example `forbidden`)
+- `upstreamCorrelationId`: the id Coinbase support asks for
+- `upstreamErrorMessage`: its message, up to 240 characters, with anything
+  that could be an address, a reference, an id, an IP, an email, a phone
+  number or a key cut out first (`scrubFreeTextForLogs`)
+
+None of this is ever sent to the member: the response keeps its generic
+message.
 
 ## 7. Troubleshooting Playbook
 
@@ -210,6 +222,18 @@ Redaction policy:
 - Confirm no client-side retry storms.
 - Check abuse logs using `correlationId`.
 
+### `COINBASE_AUTH_FAILED`
+Coinbase answered 401 or 403. Read `upstreamStatus` and
+`upstreamErrorType` / `upstreamErrorMessage` on the log line:
+- `401`: the key was rejected. Check `CDP_API_KEY_ID` and
+  `CDP_API_KEY_SECRET` (a new key needs a redeploy).
+- `403` `forbidden`, "not authorized to create onramp orders": the key is
+  fine, but Coinbase has not opened the Apple Pay order API to the project.
+  That happens when Coinbase approves the access application; until then
+  every live quote and order is refused, while the sandbox keeps answering.
+  Turn `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED` off and run the live check
+  (section 8).
+
 ### `COINBASE_TIMEOUT` or `COINBASE_NETWORK_ERROR`
 - Confirm outbound network from server is healthy.
 - Consider raising `COINBASE_ONRAMP_REQUEST_TIMEOUT_MS` moderately.
@@ -222,7 +246,19 @@ Redaction policy:
 ## 8. Operational Guardrails
 
 Before enabling Coinbase in production:
-1. Keep `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED=false` until signoff.
+1. Keep `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED=false` until signoff, **and
+   until the live check says OPEN**:
+
+   ```bash
+   npm run check:coinbase-live -- --key-file <key file> --destination <a Sui address you control> --domain <the site's host>
+   ```
+
+   It asks Coinbase for one price quote in the sandbox and one in live mode,
+   through the app's own service class. A quote creates no order and moves no
+   money. Exit 0 and "Live orders are OPEN" is the only pass. "CLOSED" means
+   Coinbase has not opened live orders to the project yet (the portal's
+   "test transactions while you wait" do not cover this API): with the switch
+   on, every member who tapped Continue would only see "try again".
 2. Validate API route responses from staging with real environment values.
 3. Confirm logs include correlation IDs and no secrets.
 4. Keep MoonPay fallback active.

@@ -285,6 +285,13 @@ zkProofs.)
 - Check signed-URL secret keys are set server-side (`MOONPAY_SECRET_KEY`,
   `TRANSAK_API_SECRET`)
 - Inspect webhook payload signatures via `pages/api/onramp/<provider>/webhook.ts`
+- `COINBASE_AUTH_FAILED` is not always a bad key. Coinbase answers 403
+  `forbidden` ("not authorized to create onramp orders") to every LIVE quote
+  and order until it approves the project's access application, while the
+  sandbox keeps working (seen 2026-12-20). The log line's `upstreamStatus`,
+  `upstreamErrorType` and `upstreamErrorMessage` say which it is. Before
+  `NEXT_PUBLIC_COINBASE_ONRAMP_ENABLED` goes on, `npm run check:coinbase-live`
+  must say OPEN (`docs/coinbase-onramp-setup-operations.md`, section 8).
 
 **Testnet SUI for new accounts (no in-app faucet)**:
 - The dashboard's testnet banner links to `https://faucet.sui.io/?address=<addr>`.
