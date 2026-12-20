@@ -319,9 +319,13 @@ zkProofs.)
   results and abort errors back to the JSON-RPC text the app parses
   (`src/lib/v2-tx-mapping.ts`). 2.x is ESM-only: import it ONLY from
   `src/lib/v2-sui-client.ts`, lazily, never in code Jest loads.
-- Every testnet JSON-RPC endpoint can be down at once (2026-10-15). Sui's
-  GraphQL (`graphql.testnet.sui.io`) and gRPC kept answering; what still
-  breaks and the ranked fix list are in `docs/sui-rpc-outage-plan.md`.
+- Testnet has no keyless JSON-RPC left: none answered on 2026-12-15. Reads
+  go through `src/lib/sui-read.ts`, which uses 2.x on Sui gRPC and then
+  GraphQL. That layer is installed on `getPooledSuiClient` and is served by
+  `getReadingSuiClient`. JSON-RPC is only the last fallback.
+  - New read code takes one of those clients, never `new SuiClient({ url })`.
+  - What is left (stage 6: remove 1.x) is in
+    `docs/testnet-rpc-after-publicnode.md`, under "Status".
 - Check Sui testnet status: https://status.sui.io
 - Verify RPC endpoints in configuration
 - Implement retry logic for transient failures

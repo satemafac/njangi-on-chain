@@ -4,6 +4,19 @@ _Written 2026-10-15, during one. Owner: founder. Companions:
 [incident-playbook.md](incident-playbook.md) ("Reads that lie"),
 [environment.md](environment.md)._
 
+> **Status 2026-12-15.**
+> - Items 0–2 and 6 have shipped, except the last step of item 6:
+>   removing the 1.x SDK.
+> - Items 4 and 5 shipped in a different shape: the 2.x read layer
+>   (`src/lib/sui-read.ts`) instead of a JSON-RPC transport adapter.
+> - Item 3, a keyed provider, is no longer needed.
+>
+> The app signs in, reads and signs without testnet JSON-RPC. On that date
+> no keyless testnet JSON-RPC endpoint answered at all. Per-stage PRs are in
+> [testnet-rpc-after-publicnode.md](testnet-rpc-after-publicnode.md)
+> ("Status", "Staged order for C"). The rest of this doc is the 2026-10-15
+> analysis. Only the plan's status lines were updated.
+
 ## What happened
 
 On 2026-10-15 (sign-in failing in production logs at 12:20Z, still down when this was written)
@@ -168,7 +181,7 @@ behaviour against the live outage.
   default package id when every read fails. That is right for CALLS, which
   target the latest version anyway, and wrong for anything keyed on the
   defining package.
-- **Open.** Dashboard **wallet snapshot / holdings** read `$0` and "0 funded
+- **Fixed (#131).** Dashboard **wallet snapshot / holdings** read `$0` and "0 funded
   tokens" when the balance read fails (`fetchBalance` keeps the initial
   zeros). Seen live for an address holding 4.33 SUI.
 - **Open, not outage-related.** Dashboard load-more (`loadMoreCircles`)
@@ -179,9 +192,9 @@ behaviour against the live outage.
 
 ## Plan, ranked by user impact
 
-**0. Sign-in. Done** on `fix/login-epoch-graphql-fallback`.
+**0. Sign-in. Done (#128).**
 
-**1. Signing fails over across JSON-RPC endpoints. Done on this branch.**
+**1. Signing fails over across JSON-RPC endpoints. Done (#127).**
 `getSigningSuiClient(network)` (now `src/lib/signing-sui-client.ts`)
 replaces the five `new SuiClient({ url: rpcUrl })` signing clients
 (`zkLoginClient.ts` ×3, `useZkLoginSigner.ts`, `AuthContext.tsx`
@@ -194,13 +207,14 @@ price and a (garbage) submission all moved to the healthy node. **It does
 not help when every JSON-RPC endpoint is down, as on 2026-10-15.** It closes
 the more common case, where only the primary fails.
 
-**2. Stop the falsehoods above. Done on `fix/outage-read-falsehoods`**
+**2. Stop the falsehoods above. Done (#130, #131)**
 (one commit per site), except the open items listed there. Each turns
 "error → absent" into "error → unknown", with the UI saying it couldn't
 check. No new endpoints were needed. The wallet-balance zeros are the next
 most visible one.
 
-**3. Stop-gap option (owner decision): a keyed JSON-RPC provider.** The
+**3. Stop-gap option (owner decision): a keyed JSON-RPC provider.** _No
+longer needed (2026-12-15): items 4–6 removed the dependency._ The
 fastest way to make *everything* survive is a third JSON-RPC endpoint that
 is not publicnode or blockvision, ideally archival (events). QuickNode,
 Shinami, Ankr and BlockPI all require keys and accounts; the brief rules out
@@ -209,6 +223,11 @@ with no code change. The app's existing "buy archival RPC before launch"
 risk is the same item.
 
 **4. GraphQL fallback for the hot reads, behind the existing transport.**
+_Shipped differently (#175, #176): `sui-read.ts` reads through 2.x (gRPC,
+then GraphQL) and rebuilds the JSON-RPC shapes from each type's GraphQL
+layout (`move-json-rpc.ts`). It is installed on the pooled client (#185)
+and on the `withSuiRpcFailover` callback client (#189), not inside the
+transport._
 Teach `SuiFailoverTransport` a last-resort candidate that answers a fixed
 set of JSON-RPC methods from GraphQL and rebuilds the JSON-RPC response
 shape: `sui_getObject`, `sui_multiGetObjects`, `suix_getDynamicFieldObject`,
@@ -226,14 +245,19 @@ is worse than an outage. This makes every *page* survive a total JSON-RPC
 outage. It does not make transactions survive: the SDK 1.30 resolver still
 calls `dryRunTransactionBlock` and `getNormalizedMoveFunction`.
 
-**5. Events over GraphQL.** Move the 37 `queryEvents` sites, or the
+**5. Events over GraphQL.** _Done (#175): `queryEventsCached` reads GraphQL
+`events(filter)` through every page. Transaction history followed (#195)._
+Move the 37 `queryEvents` sites, or the
 `queryEventsCached` helper they mostly share, onto GraphQL `events(filter:
 { type })` with cursor pagination. This removes the blockvision single point
 on every day, not just outage days. Same "object reads first" rule: most of
 these should become object reads instead (see the RPC scalability memo).
 
 **6. The durable fix: `@mysten/sui` 2.x on gRPC + GraphQL, JSON-RPC
-retired.** Sui deprecated JSON-RPC; the 2.x `core` API is transport-neutral
+retired.** _Signing (#133) and reads (#175–#195) are done. Still open: removing
+1.x, `@mysten/sui.js` and the wallet packages, and upgrading Enoki. The
+builders still use the 1.x `Transaction`, which the signing path converts
+to 2.x._ Sui deprecated JSON-RPC; the 2.x `core` API is transport-neutral
 and, per the probes above, builds, simulates and executes over gRPC
 (current state, fast) with GraphQL for history. It is a major-version
 upgrade touching every read site (BCS / `core` shapes instead of
