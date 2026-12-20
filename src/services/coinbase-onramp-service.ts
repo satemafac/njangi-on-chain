@@ -496,10 +496,14 @@ export class CoinbaseOnrampService {
             ) {
               return { status: response.status, body: rawBody };
             }
+            // Coinbase's own answer goes with the error, for the logs only:
+            // a 403 here is not always a bad key. It is also what a project
+            // gets before Coinbase has opened an API to it.
             throw new CoinbaseOnrampError(
               'Coinbase authentication failed',
               'COINBASE_AUTH_FAILED',
               502,
+              { cause: { status: response.status, body: rawBody } },
             );
           }
 

@@ -659,6 +659,44 @@ describe('POST /api/onramp/coinbase/order', () => {
       expect(res.body.message).not.toMatch(/credential/i);
     });
 
+    it("logs what Coinbase said when it refuses the project, and tells the member nothing of it", async () => {
+      const upstreamBody = JSON.stringify({
+        correlationId: 'abc123-IAD',
+        errorLink: 'https://docs.cdp.coinbase.com/api-reference/v2/errors#forbidden',
+        errorMessage:
+          'UnauthorizedError: app id 00000000-0000-4000-8000-000000000000 is not authorized to create onramp orders',
+        errorType: 'forbidden',
+      });
+      mockCreateOrder.mockRejectedValue(
+        Object.assign(new MockError('Coinbase authentication failed', 'COINBASE_AUTH_FAILED', 502), {
+          cause: { status: 403, body: upstreamBody },
+        }),
+      );
+
+      const res = await post();
+      expect(res.statusCode).toBe(502);
+      expect(res.body.error).toBe('COINBASE_AUTH_FAILED');
+      expect(JSON.stringify(res.body)).not.toMatch(/authorized|forbidden|app id|abc123/i);
+
+      const line = (console.error as jest.Mock).mock.calls
+        .map(([entry]) => {
+          try {
+            return JSON.parse(String(entry)) as { event?: string; metadata?: Record<string, unknown> };
+          } catch {
+            return {};
+          }
+        })
+        .find((entry) => entry.event === 'order_failed');
+      expect(line?.metadata).toMatchObject({
+        code: 'COINBASE_AUTH_FAILED',
+        upstreamStatus: 403,
+        upstreamErrorType: 'forbidden',
+        upstreamCorrelationId: 'abc123-IAD',
+        // The sentence survives the logger; the long id inside it does not.
+        upstreamErrorMessage: 'UnauthorizedError: app id 00000000... is not authorized to create onramp orders',
+      });
+    });
+
     it('answers 500 on an unexpected error', async () => {
       mockCreateOrder.mockRejectedValue(new Error('boom'));
       const res = await post();

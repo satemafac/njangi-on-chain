@@ -19,6 +19,7 @@
     "smoke:testnet": "node scripts/smoke-testnet.mjs",
     "notifier:cycle-finalized": "node scripts/cycle-finalized-notifier.mjs",
     "check:copy": "node scripts/check-marketing-copy.mjs",
+    "check:coinbase-live": "node scripts/coinbase-live-check.mjs",
     "preflight": "npm run validate:move-network && cd move && sui move build && cd .. && npx tsc --noEmit -p . && npx next lint --dir src && npm run check:copy && npm run test:seo",
     "preflight:full": "npm run preflight && cd move && sui move test",
     "lint": "next lint",

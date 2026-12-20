@@ -29,7 +29,11 @@ import {
   type CoinbaseOrderQuote,
   maskWalletAddress,
 } from '@/services/coinbase-onramp-service';
-import { createOnrampRequestLogger, hashForLogs } from '@/lib/onramp-logging';
+import {
+  createOnrampRequestLogger,
+  hashForLogs,
+  upstreamErrorLogFields,
+} from '@/lib/onramp-logging';
 import { isSanctionedCountry } from '@/lib/ramp-geo';
 import { screenRampWallet } from '@/lib/ramp-wallet-screen';
 import { cardRampLocation } from '@/lib/ramp-location';
@@ -436,6 +440,9 @@ export default async function handler(
         upstreamStatus: typeof cause?.status === 'number' ? cause.status : undefined,
         upstreamBodyPreview:
           typeof cause?.body === 'string' ? cause.body.slice(0, 300) : undefined,
+        // The preview above is cut short by the logger; these are what
+        // Coinbase said, in fields that survive it.
+        ...upstreamErrorLogFields(cause?.body),
         quote: isQuote,
         walletAddress: maskWalletAddress(destinationAddress),
       });
