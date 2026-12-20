@@ -8,11 +8,16 @@
 // (src/lib/apple-pay-checkout.ts), and removes the frame as soon as the
 // payment went through, so a second tap cannot buy twice.
 //
+// Each of those events also counts as activity for the idle sign-out: taps
+// and typing inside Coinbase's frame never reach our window, so without
+// them a member in the middle of a purchase would look idle.
+//
 // The USDC goes to the signed-in member's own wallet: the server takes the
 // address from the session. walletAddress here only says which account the
 // page shows, and the server refuses it if that is not the signed-in one.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getPrivacyEmail } from '@/lib/constants';
+import { reportActivity } from '@/lib/idle-activity';
 import {
   CHECKOUT_COPY,
   COINBASE_AGREEMENTS,
@@ -107,6 +112,8 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
     const onMessage = (message: MessageEvent) => {
       const event = checkoutEventFrom(message, frameRef.current?.contentWindow);
       if (!event) return;
+      // A step inside Coinbase's frame, where the idle sign-out sees nothing.
+      reportActivity();
       const next = checkoutStateAfter(stateRef.current, event);
       if (next) setState(next);
     };

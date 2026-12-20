@@ -14,6 +14,9 @@
  * - The checkout frame: Coinbase's link only, allow="payment", no referrer,
  *   a sandbox without top navigation, and a listener that reads only that
  *   frame's events. The frame is gone once the payment went through.
+ * - Each event from that frame, and nothing else, is reported as activity:
+ *   the idle sign-out cannot see taps inside Coinbase's frame
+ *   (src/__tests__/hooks/use-idle-timer.test.ts has the timer's side).
  *
  * The panel's event rules are tested in src/lib/__tests__/apple-pay-checkout.test.ts.
  */
@@ -200,6 +203,16 @@ describe('the checkout frame', () => {
     expect(SOURCE).toMatch(/checkoutEventFrom\(message, frameRef\.current\?\.contentWindow\)/);
     expect(SOURCE).toMatch(/if \(state\.kind !== 'paying'\) return;\s*const onMessage/);
     expect(SOURCE).toMatch(/return \(\) => window\.removeEventListener\('message', onMessage\);/);
+  });
+
+  it("reports each of that frame's events as activity, and nothing else", () => {
+    // After the origin and frame check, before the panel's own state rule:
+    // a late event that changes nothing still shows the member is there.
+    expect(SOURCE).toMatch(
+      /if \(!event\) return;\n(\s*\/\/[^\n]*\n)*\s*reportActivity\(\);\n\s*const next = checkoutStateAfter/,
+    );
+    expect(SOURCE.match(/reportActivity\(/g)).toHaveLength(1);
+    expect(SOURCE).toContain("import { reportActivity } from '@/lib/idle-activity';");
   });
 
   it('is rendered only while paying, so it is gone once the payment went through', () => {

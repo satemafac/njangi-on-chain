@@ -1,7 +1,23 @@
 import { useEffect, useRef } from 'react';
+import { IDLE_ACTIVITY_EVENT } from '@/lib/idle-activity';
 
 // Default timeout of 15 minutes (in milliseconds)
 const DEFAULT_IDLE_TIMEOUT = 15 * 60 * 1000;
+
+/**
+ * What counts as activity: the browser's own input events on this window,
+ * and IDLE_ACTIVITY_EVENT for activity this window cannot see, such as a
+ * member working inside another site's frame (src/lib/idle-activity.ts).
+ */
+export const DEFAULT_IDLE_EVENTS = [
+  'mousedown',
+  'mousemove',
+  'keypress',
+  'scroll',
+  'touchstart',
+  'click',
+  IDLE_ACTIVITY_EVENT,
+];
 
 interface IdleTimerOptions {
   onIdle: () => void;
@@ -12,7 +28,7 @@ interface IdleTimerOptions {
 export function useIdleTimer({
   onIdle,
   idleTime = DEFAULT_IDLE_TIMEOUT,
-  events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click']
+  events = DEFAULT_IDLE_EVENTS
 }: IdleTimerOptions) {
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   
