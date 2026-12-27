@@ -1,6 +1,7 @@
 # Mainnet publish and key handover: the rehearsal
 
-**Status: waiting for the owner's approval. Nothing here has been run.** No package has been
+**Status: the owner approved Parts A and B (testnet) on 2026-12-27, to run once PRs 298 and 299 are
+merged. Part C is not approved. Nothing here has been run.** No package has been
 published, no key moved and no transaction sent, on any network, to write it.
 
 **Who runs it:** the owner and the multisig signers, at their own terminals. No script holds a key,
@@ -21,7 +22,7 @@ contracts. The live testnet contracts and their keys are never touched. It joins
 
 Tick these before each part. A tick for one part is not a tick for the next.
 
-- [ ] Owner approves Part A and Part B (testnet only).
+- [x] Owner approves Part A and Part B (testnet only). Approved 2026-12-27.
 - [ ] Owner approves Part C, in writing, **after** Part B passed. Part C sends real-value transactions.
 
 ## Decisions needed before Part C
