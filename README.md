@@ -179,7 +179,6 @@ flowchart LR
 | `njangi_circles.move` | Circle lifecycle, members and the rotation |
 | `njangi_cycle_escrow.move` | Per-round escrow: open, contribute, settle, collect, refund, advance |
 | `njangi_custody.move` | Wallets for security deposits; only package code can move funds |
-| `njangi_payments.move` | Permissionless payout trigger and recipient-pull claims |
 | `njangi_members.move`, `njangi_circle_config.move` | Membership records and circle configuration |
 | `njangi_milestones.move`, `njangi_goal_pool.move` | Savings goals and goal pools |
 | `njangi_price_validator.move` | Exact-type registry of accepted assets |

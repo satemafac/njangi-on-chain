@@ -1,4 +1,5 @@
 module njangi::njangi_core {
+    use sui::package::{Self, UpgradeCap};
     // ----------------------------------------------------------
     // Constants and Error codes
     // ----------------------------------------------------------
@@ -7,7 +8,6 @@ module njangi::njangi_core {
     
     // SUI specific constants
     const DECIMAL_SCALING: u64 = 1_000_000_000; // 10^9 for SUI decimals
-    public fun decimal_scaling(): u64 { DECIMAL_SCALING }
     
     // Error constants (common to multiple modules)
     const ENotAdmin: u64 = 7;
@@ -29,7 +29,6 @@ module njangi::njangi_core {
     // Day constants (as u64 for consistent % operations)
     const DAYS_IN_WEEK: u64 = 7;
     const DAYS_IN_MONTH: u64 = 28;
-    public fun days_in_week(): u64 { DAYS_IN_WEEK }
     public fun days_in_month(): u64 { DAYS_IN_MONTH }
     
     // Member status constants
@@ -51,11 +50,9 @@ module njangi::njangi_core {
     // Custody operation types
     const CUSTODY_OP_DEPOSIT: u8 = 0;
     const CUSTODY_OP_WITHDRAWAL: u8 = 1;
-    const CUSTODY_OP_PAYOUT: u8 = 2;
     const CUSTODY_OP_STABLECOIN_DEPOSIT: u8 = 3;
     public fun custody_op_deposit(): u8 { CUSTODY_OP_DEPOSIT }
     public fun custody_op_withdrawal(): u8 { CUSTODY_OP_WITHDRAWAL }
-    public fun custody_op_payout(): u8 { CUSTODY_OP_PAYOUT }
     public fun custody_op_stablecoin_deposit(): u8 { CUSTODY_OP_STABLECOIN_DEPOSIT }
 
     // ----------------------------------------------------------
@@ -217,21 +214,6 @@ module njangi::njangi_core {
         days_since_quarter_start
     }
 
-    public fun is_valid_cycle_day(cycle_length: u64, cycle_day: u64): bool {
-        if (cycle_length == 0) {
-            // weekly
-            cycle_day < DAYS_IN_WEEK
-        } else if (cycle_length == 3) { // NEW: Treat bi-weekly like weekly
-            // bi-weekly
-            cycle_day < DAYS_IN_WEEK
-        } else if (cycle_length == 1) {
-            // monthly
-            cycle_day > 0 && cycle_day <= DAYS_IN_MONTH
-        } else {
-            // quarterly
-            cycle_day > 0 && cycle_day <= DAYS_IN_MONTH
-        }
-    }
     
     // ----------------------------------------------------------
     // Calculate next payout time based on cycle
@@ -341,13 +323,10 @@ module njangi::njangi_core {
     }
 
     // ----------------------------------------------------------
-    // Defines USD amounts in cents (e.g., $10.50 = 1050)
+    // Package marker
     // ----------------------------------------------------------
-    public struct UsdAmounts has store, drop {
-        contribution_amount: u64, 
-        security_deposit: u64,
-        target_amount: Option<u64>
-    }
+    /// Exists only so `runtime_package_id` can read this package's id from it.
+    public struct PackageMarker has drop {}
     
     // ----------------------------------------------------------
     // Helper functions for module visibility
@@ -378,32 +357,6 @@ module njangi::njangi_core {
         vector::push_back(&mut addrs, @0x1);
         
         addrs
-    }
-
-    // Create UsdAmounts constructor
-    public fun create_usd_amounts(
-        contribution_amount: u64,
-        security_deposit: u64,
-        target_amount: Option<u64>
-    ): UsdAmounts {
-        UsdAmounts {
-            contribution_amount,
-            security_deposit,
-            target_amount
-        }
-    }
-
-    // Getters for UsdAmounts fields
-    public fun get_usd_contribution_amount(usd_amounts: &UsdAmounts): u64 {
-        usd_amounts.contribution_amount
-    }
-
-    public fun get_usd_security_deposit(usd_amounts: &UsdAmounts): u64 {
-        usd_amounts.security_deposit
-    }
-
-    public fun get_usd_target_amount(usd_amounts: &UsdAmounts): Option<u64> {
-        usd_amounts.target_amount
     }
 
     // ----------------------------------------------------------
@@ -448,9 +401,38 @@ module njangi::njangi_core {
         }
     }
 
-    // Standard stablecoin decimals
-    public fun usdc_decimals(): u8 { 6 }
-    public fun sui_decimals(): u8 { 9 }
+    // ----------------------------------------------------------
+    // Which package is this?
+    // ----------------------------------------------------------
+    /// The id this package was first published under (its runtime id), read
+    /// from one of its own types.
+    ///
+    /// Do not use `@njangi` for this. A publish fills in the package's own
+    /// address in its types and calls, not in address constants, so on chain
+    /// `@njangi` is still the 0x0 it was compiled with.
+    public(package) fun runtime_package_id(): ID {
+        let name = std::type_name::with_original_ids<PackageMarker>();
+        object::id_from_address(sui::address::from_ascii_bytes(
+            std::ascii::as_bytes(&std::type_name::address_string(&name))
+        ))
+    }
+
+    /// Whether `cap` governs THIS package's lineage. A cap of ANY package
+    /// satisfies `&UpgradeCap`, so callers must check. Accepts exactly:
+    ///
+    ///   1. a cap pointing at this package's runtime id: a lineage that was
+    ///      never upgraded. Caps are born pointing at their own package, and
+    ///      an upgrade only re-points them at a package of the same lineage;
+    ///   2. the pinned UpgradeCap object (`njangi_upgrade_cap` in
+    ///      move/config/{testnet,mainnet}.toml), whose id never changes. From
+    ///      the first upgrade on, this is the arm that matches.
+    ///
+    /// A cap in the middle of an upgrade points at 0x0, so 0x0 must never
+    /// count as this package.
+    public(package) fun is_lineage_upgrade_cap(cap: &UpgradeCap): bool {
+        package::upgrade_package(cap) == runtime_package_id()
+            || object::id(cap) == object::id_from_address(@njangi_upgrade_cap)
+    }
 
     // ----------------------------------------------------------
     // Canonical coin-type bytes (v11)
@@ -516,7 +498,7 @@ module njangi::njangi_core {
             9210
         );
         assert!(is_sui<sui::sui::SUI>(), 9211);
-        assert!(!is_sui<UsdAmounts>(), 9212);
+        assert!(!is_sui<PackageMarker>(), 9212);
         // $0.30 in a 6-decimal USD coin = 300_000 base units.
         assert!(usd_cents_to_pegged_units(30, 6) == 300_000, 9213);
         assert!(usd_cents_to_pegged_units(1_234, 2) == 1_234, 9214);

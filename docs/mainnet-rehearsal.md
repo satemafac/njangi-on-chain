@@ -132,7 +132,7 @@ Keep the printed output. Then, from `move/`:
 export CAP=$(grep upgrade-capability Published.toml | cut -d'"' -f2) PKG=$(grep published-at Published.toml | cut -d'"' -f2); echo "$CAP $PKG"; cd ..
 ```
 
-**Pass:** the script printed `[lineage] src/lib/package-lineage.ts: testnet publishedAt …` with the new
+**Pass:** the script printed `[move-size]` with bytes to spare, then `[lineage] src/lib/package-lineage.ts: testnet publishedAt …` with the new
 id, and `git diff src/lib/package-lineage.ts` shows all five testnet fields naming it.
 
 ### B4. Load the new ids
@@ -356,7 +356,7 @@ themselves").
 
 Checked on 2026-12-27, with Sui CLI 1.85.2 and read-only chain queries:
 
-- With the new mainnet config, the contracts build and all 354 Move tests pass (PRs 298, 300 and 301 in).
+- With the new mainnet config, the contracts build and all 337 Move tests pass.
 - The pin problem is real: in a scratch test, an upgrade key from an unrelated package was refused,
   and was accepted once its id was the pin.
 - The publish script, against a stand-in for the Sui CLI: it updates the right file, refuses the March

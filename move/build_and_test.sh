@@ -246,6 +246,11 @@ fi
 
 echo -e "${GREEN}Build successful!${NC}"
 
+# Sui refuses a package over its size limit, and the build does not check it.
+if ! node ../scripts/move-package-size.mjs; then
+    exit 1
+fi
+
 # Check if we should skip publishing
 if [ "$BUILD_ONLY" = true ]; then
     echo -e "${YELLOW}Skipping publish and test steps (--build-only flag used).${NC}"

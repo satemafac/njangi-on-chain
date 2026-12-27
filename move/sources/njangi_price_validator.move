@@ -3,7 +3,7 @@ module njangi::njangi_price_validator {
     use sui::table::{Self, Table};
     use sui::event;
     use sui::dynamic_field as df;
-    use sui::package::{Self, UpgradeCap};
+    use sui::package::UpgradeCap;
     use sui::coin::{Self, CoinMetadata};
     use sui::coin_registry::{Self, Currency};
 
@@ -15,8 +15,6 @@ module njangi::njangi_price_validator {
     use pyth::pyth;
     use pyth::price_info::PriceInfoObject;
     use pyth::i64::{Self, I64};
-
-    use std::ascii::{Self, String};
 
     // ----------------------------------------------------------
     // Compliance redesign — Phase 1
@@ -61,8 +59,7 @@ module njangi::njangi_price_validator {
     // Mirrors njangi_compliance::E_FOREIGN_UPGRADE_CAP (306): the presented
     // UpgradeCap does not govern this package lineage.
     const E_FOREIGN_UPGRADE_CAP: u64 = 306;
-    // Mirrors njangi_circles::E_DEPRECATED_ENTRYPOINT.
-    const E_DEPRECATED: u64 = 89;
+    // 89 belonged to the entry points v11 retired; do not reuse it.
     const MAX_U64: u64 = 0xFFFF_FFFF_FFFF_FFFF;
 
     // ----------------------------------------------------------
@@ -625,16 +622,9 @@ module njangi::njangi_price_validator {
         };
     }
 
-    // Same lineage binding as njangi_compliance::assert_canonical_upgrade_cap
-    // (a cap of ANY package satisfies `&UpgradeCap`): accept the cap only if
-    // it points at this package's runtime id (never-upgraded lineage) or IS
-    // the pinned UpgradeCap object of this lineage.
+    // The lineage binding shared with njangi_compliance.
     fun assert_canonical_upgrade_cap(cap: &UpgradeCap) {
-        let fresh_publish_cap =
-            package::upgrade_package(cap) == object::id_from_address(@njangi);
-        let pinned_lineage_cap =
-            object::id(cap) == object::id_from_address(@njangi_upgrade_cap);
-        assert!(fresh_publish_cap || pinned_lineage_cap, E_FOREIGN_UPGRADE_CAP);
+        assert!(core::is_lineage_upgrade_cap(cap), E_FOREIGN_UPGRADE_CAP);
     }
 
     #[test_only]
@@ -676,33 +666,6 @@ module njangi::njangi_price_validator {
     // ----------------------------------------------------------
     // Validation entrypoints
     // ----------------------------------------------------------
-
-    /// RETIRED in v11: no circle prices a deposit with an oracle. Deposits
-    /// are exact amounts of the circle's pinned asset (njangi_circles::
-    /// post_security_deposit), gated by `assert_usable`.
-    public fun validate_stablecoin_deposit_with_registry(
-        _registry: &AssetRegistry,
-        _price_info_object: &PriceInfoObject,
-        _amount: u64,
-        _required_amount: u64,
-        _coin_type_str: String,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ): u64 {
-        abort E_DEPRECATED
-    }
-
-    /// RETIRED in v11 (see `validate_stablecoin_deposit_with_registry`).
-    public fun validate_stablecoin_deposit(
-        _price_info_object: &PriceInfoObject,
-        _amount: u64,
-        _required_amount: u64,
-        _coin_type_str: String,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ): u64 {
-        abort E_DEPRECATED
-    }
 
     /// Reads a SUI/USD oracle snapshot and returns
     /// (price_usd_cents_per_sui, oracle_timestamp_seconds).
@@ -759,5 +722,4 @@ module njangi::njangi_price_validator {
         };
         out
     }
-
 }

@@ -5,14 +5,6 @@ module njangi::njangi_members {
     use njangi::njangi_core as core;
     
     // ----------------------------------------------------------
-    // Error codes specific to members
-    // ----------------------------------------------------------
-    // v11: mutators no package code calls are retired. A `&mut Member` is
-    // only obtainable inside this package, so they were unreachable; the
-    // signatures stay (an upgrade cannot change or remove a public
-    // function). Mirrors njangi_circles::E_DEPRECATED_ENTRYPOINT.
-    const EDeprecated: u64 = 89;
-    // ----------------------------------------------------------
     // Member struct
     // ----------------------------------------------------------
     public struct Member has store, drop {
@@ -53,12 +45,6 @@ module njangi::njangi_members {
         position: Option<u64>,
     }
     
-    #[allow(unused_field)]
-    public struct MemberApproved has copy, drop {
-        circle_id: ID,
-        member: address,
-        approved_by: address,
-    }
     
     public struct MemberActivated has copy, drop {
         circle_id: ID,
@@ -66,22 +52,7 @@ module njangi::njangi_members {
         deposit_amount: u64,
     }
     
-    #[allow(unused_field)]
-    public struct WarningIssued has copy, drop {
-        circle_id: ID,
-        member: address,
-        warning_count: u8,
-        penalty_amount: u64,
-        reason: String,
-    }
     
-    #[allow(unused_field)]
-    public struct PenaltyPaid has copy, drop {
-        circle_id: ID,
-        member: address,
-        amount: u64,
-        warnings_cleared: u8,
-    }
     
     // ----------------------------------------------------------
     // Create a new member
@@ -123,106 +94,8 @@ module njangi::njangi_members {
     }
     
     // ----------------------------------------------------------
-    // Get members by status
-    // ----------------------------------------------------------
-    public fun get_members_by_status_from_list(
-        members_list: vector<address>,
-        status: u8,
-        members_table: &sui::table::Table<address, Member>
-    ): vector<address> {
-        let mut filtered_members = vector::empty<address>();
-        
-        let mut i = 0;
-        let len = vector::length(&members_list);
-        
-        while (i < len) {
-            let addr = *vector::borrow(&members_list, i);
-            if (sui::table::contains(members_table, addr)) {
-                let member = sui::table::borrow(members_table, addr);
-                if (member.status == status) {
-                    vector::push_back(&mut filtered_members, addr);
-                };
-            };
-            i = i + 1;
-        };
-        
-        filtered_members
-    }
-    
-    // ----------------------------------------------------------
-    // Reputation / Payment tracking
-    // ----------------------------------------------------------
-    public fun update_member_reputation(
-        _member: &mut Member,
-        _attended_meeting: bool,
-        _on_time_payment: bool,
-    ) {        
-        abort EDeprecated
-    }
-    
-    // ----------------------------------------------------------
-    // Member warnings and penalties
-    // ----------------------------------------------------------
-    public fun issue_warning(
-        _member: &mut Member,
-        _clock: &Clock
-    ) {
-        abort EDeprecated
-    }
-    
-    public fun issue_warning_with_penalty(
-        _member: &mut Member,
-        _warning_penalty_amount: u64,
-        _allow_penalty_payments: bool,
-        _clock: &Clock
-    ) {
-        abort EDeprecated
-    }
-    
-    // ----------------------------------------------------------
-    // Suspend/reactivate member
-    // ----------------------------------------------------------
-    public fun suspend_member(
-        _member: &mut Member,
-        _clock: &Clock
-    ) {
-        abort EDeprecated
-    }
-    
-    public fun reactivate_member(
-        _member: &mut Member,
-        _clock: &Clock
-    ): bool {
-        abort EDeprecated
-    }
-    
-    // ----------------------------------------------------------
-    // Member exit
-    // ----------------------------------------------------------
-    public fun request_exit(
-        _member: &mut Member,
-        _clock: &Clock
-    ): bool {
-        abort EDeprecated
-    }
-    
-    public fun process_member_exit(
-        _member: &mut Member,
-        _circle_contribution_amount: u64
-    ): bool {
-        abort EDeprecated
-    }
-    
-    // ----------------------------------------------------------
     // Contribution management
     // ----------------------------------------------------------
-    public fun record_contribution(
-        _member: &mut Member,
-        _amount: u64,
-        _timestamp: u64
-    ) {
-        abort EDeprecated
-    }
     
     // Reset a member's contribution status for a new position/cycle
     // This doesn't affect their total contributions, just resets their status
@@ -232,48 +105,12 @@ module njangi::njangi_members {
         member.last_contribution = 0;
     }
 
-    public fun get_recovery_sui_contributions(member: &Member): u64 {
-        member.recovery_sui_contributions
-    }
-
-    public fun add_recovery_sui_contributions(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
-    }
-
-    public fun subtract_recovery_sui_contributions(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
-    }
-
-    public fun clear_recovery_sui_contributions(_member: &mut Member) {
-        abort EDeprecated
-    }
-
-    public fun get_recovery_stablecoin_contributions(member: &Member): u64 {
-        member.recovery_stablecoin_contributions
-    }
-
-    public fun add_recovery_stablecoin_contributions(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
-    }
-
-    public fun subtract_recovery_stablecoin_contributions(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
-    }
-
-    public fun clear_recovery_stablecoin_contributions(_member: &mut Member) {
-        abort EDeprecated
-    }
-
     public fun get_recovery_sui_deposit(member: &Member): u64 {
         member.recovery_sui_deposit
     }
 
     public fun set_recovery_sui_deposit(member: &mut Member, amount: u64) {
         member.recovery_sui_deposit = amount;
-    }
-
-    public fun subtract_recovery_sui_deposit(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
     }
 
     public fun clear_recovery_sui_deposit(member: &mut Member) {
@@ -288,10 +125,6 @@ module njangi::njangi_members {
         member.recovery_stablecoin_deposit = amount;
     }
 
-    public fun subtract_recovery_stablecoin_deposit(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
-    }
-
     public fun clear_recovery_stablecoin_deposit(member: &mut Member) {
         member.recovery_stablecoin_deposit = 0;
     }
@@ -301,24 +134,6 @@ module njangi::njangi_members {
         member.recovery_stablecoin_contributions = 0;
         member.recovery_sui_deposit = 0;
         member.recovery_stablecoin_deposit = 0;
-    }
-    
-    // ----------------------------------------------------------
-    // Member payment verification
-    // ----------------------------------------------------------
-    public fun has_missed_payment(
-        member: &Member, 
-        cycle_start: u64, 
-        _cycle_end: u64
-    ): bool {
-        // If last contribution is 0, check if the member has just joined
-        if (member.last_contribution == 0) {
-            // If member joined before cycle start, they've missed a payment
-            member.joined_at < cycle_start
-        } else {
-            // Member has missed a payment if their last contribution was before the current cycle
-            member.last_contribution < cycle_start
-        }
     }
     
     // ----------------------------------------------------------
@@ -335,25 +150,13 @@ module njangi::njangi_members {
         member.deposit_balance = amount;
     }
     
-    // Add to deposit balance
-    public fun add_to_deposit_balance(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
-    }
     
-    // Subtract from deposit balance
-    public fun subtract_from_deposit_balance(_member: &mut Member, _amount: u64) {
-        abort EDeprecated
-    }
     
     // Get member status
     public fun get_status(member: &Member): u8 {
         member.status
     }
     
-    // Set member status
-    public fun set_status(_member: &mut Member, _status: u8) {
-        abort EDeprecated
-    }
     
     // Get received payout
     public fun has_received_payout(member: &Member): bool {
@@ -365,20 +168,8 @@ module njangi::njangi_members {
         member.received_payout = received;
     }
     
-    // Get warning count
-    public fun get_warning_count(member: &Member): u8 {
-        member.warning_count
-    }
     
-    // Get reputation score
-    public fun get_reputation_score(member: &Member): u8 {
-        member.reputation_score
-    }
     
-    // Get total contributed
-    public fun get_total_contributed(member: &Member): u64 {
-        member.total_contributed
-    }
     
     // Get payout position
     public fun get_payout_position(member: &Member): Option<u64> {
@@ -390,44 +181,14 @@ module njangi::njangi_members {
         member.payout_position = position;
     }
     
-    // Get member contribution history
-    public fun get_contribution_history(member: &Member): (u64, u64, u64, u64) {
-        (
-            core::from_decimals(member.total_contributed),
-            member.consecutive_on_time_payments,
-            member.missed_payments,
-            member.total_meetings_required
-        )
-    }
     
-    // Check if member is eligible for payout
-    public fun is_eligible_for_payout(
-        member: &Member,
-        min_contribution: u64,
-        payout_time: u64,
-        current_time: u64
-    ): bool {
-        member.status == core::member_status_active()
-        && !member.received_payout
-        && member.total_contributed >= min_contribution
-        && option::is_none(&member.suspension_end_time)
-        && current_time >= payout_time
-    }
     
-    // Get unpaid penalties amount
-    public fun get_unpaid_penalties(member: &Member): u64 {
-        core::from_decimals(member.unpaid_penalties)
-    }
     
     // Add getter for suspension_end_time
     public fun get_suspension_end_time(member: &Member): Option<u64> {
         member.suspension_end_time
     }
     
-    // Add getter for total_meetings_required
-    public fun get_total_meetings_required(member: &Member): u64 {
-        member.total_meetings_required
-    }
     
     // ----------------------------------------------------------
     // Member status constants for public use
@@ -435,18 +196,11 @@ module njangi::njangi_members {
     public fun member_status_pending(): u8 { core::member_status_pending() }
     public fun member_status_active(): u8 { core::member_status_active() }
     public fun member_status_suspended(): u8 { core::member_status_suspended() }
-    public fun member_status_inactive(): u8 { core::member_status_exited() }
     
     // ----------------------------------------------------------
     // Accessor functions for Member fields
     // ----------------------------------------------------------
-    public fun get_activated_at(member: &Member): Option<u64> {
-        member.activated_at
-    }
     
-    public fun set_activated_at(_member: &mut Member, _timestamp: u64) {
-        abort EDeprecated
-    }
     
     public fun set_deposit_paid(member: &mut Member, paid: bool) {
         member.deposit_paid = paid;

@@ -19,7 +19,6 @@ module njangi::njangi_v11_tests {
     use njangi::njangi_custody::{Self as custody, CustodyWallet};
     use njangi::njangi_cycle_escrow::{Self as escrow, CycleEscrow};
     use njangi::njangi_price_validator::{Self as pv, AssetRegistry};
-    use njangi::njangi_payments as payments;
     use njangi::njangi_core as core;
     use njangi::njangi_members as members;
 
@@ -488,19 +487,6 @@ module njangi::njangi_v11_tests {
         abort 0
     }
 
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_unpinned_create_circle_is_retired() {
-        let (mut scenario, clock) = start();
-        ts::next_tx(&mut scenario, ADMIN);
-        circles::create_circle(
-            b"x", SUI_CONTRIB, b"USD", 1, USD_CONTRIB_CENTS, SUI_DEPOSIT, 1, USD_DEPOSIT_CENTS,
-            0, 0, 0, 5, 0, vector[false, false], option::none(), option::none(), option::none(),
-            option::none(), false, false, 0, option::none(), &clock, ts::ctx(&mut scenario)
-        );
-        abort 0
-    }
-
     // ==========================================================
     // Security deposits
     // ==========================================================
@@ -640,81 +626,6 @@ module njangi::njangi_v11_tests {
     }
 
     // Retired entrypoints abort with the one deprecation code (89).
-
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_legacy_security_deposit_entrypoint_is_retired() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, BOB);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        let mut wallet = ts::take_shared<CustodyWallet>(&scenario);
-        let deposit = coin::mint_for_testing<TESTUSDC>(USDC_DEPOSIT, ts::ctx(&mut scenario));
-        circles::member_deposit_security_deposit<TESTUSDC>(&mut circle, &mut wallet, deposit, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_legacy_stablecoin_contribution_is_retired() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, BOB);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        let mut wallet = ts::take_shared<CustodyWallet>(&scenario);
-        let payment = coin::mint_for_testing<TESTUSDC>(USDC_CONTRIB, ts::ctx(&mut scenario));
-        circles::contribute_stablecoin<TESTUSDC>(&mut circle, &mut wallet, payment, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_payments)]
-    fun test_legacy_sui_contribution_is_retired() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, BOB);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        let mut wallet = ts::take_shared<CustodyWallet>(&scenario);
-        let payment = coin::mint_for_testing<SUI>(SUI_CONTRIB, ts::ctx(&mut scenario));
-        payments::contribute(&mut circle, &mut wallet, payment, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_payments)]
-    fun test_legacy_trigger_payout_is_retired() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, STRANGER);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        let mut wallet = ts::take_shared<CustodyWallet>(&scenario);
-        payments::trigger_payout<TESTUSDC>(&mut circle, &mut wallet, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_payments)]
-    fun test_legacy_claim_payout_is_retired() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, ADMIN);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        let mut wallet = ts::take_shared<CustodyWallet>(&scenario);
-        payments::claim_payout<TESTUSDC>(&mut circle, &mut wallet, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_payments)]
-    fun test_auction_bids_are_retired() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, BOB);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        let bid = coin::mint_for_testing<SUI>(SUI_CONTRIB, ts::ctx(&mut scenario));
-        payments::place_bid(&mut circle, bid, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
 
     // ==========================================================
     // Rounds on pinned terms
@@ -1509,28 +1420,6 @@ module njangi::njangi_v11_tests {
     }
 
     #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_native_amounts_are_never_repriced() {
-        let (mut scenario, clock) = start();
-        active_usdc_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, ADMIN);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        circles::sync_native_display_amounts(&mut circle, 350, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_unpinned_circle_is_not_repriced_either() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, ADMIN);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        circles::sync_native_display_amounts(&mut circle, 350, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
     #[expected_failure(abort_code = circles::E_POLICY_LOCKED, location = njangi::njangi_circles)]
     fun test_pinned_amounts_are_not_edited() {
         let (mut scenario, clock) = start();
@@ -1651,72 +1540,6 @@ module njangi::njangi_v11_tests {
         assert_received_nothing<TESTUSDC>(&mut scenario, OPERATOR, 11);
         assert_received_nothing<TESTUSDC>(&mut scenario, STRANGER, 12);
         finish(scenario, clock);
-    }
-
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_admin_cannot_rewrite_deposit_bookkeeping() {
-        let (mut scenario, clock) = start();
-        inactive_circle_with_deposits(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, ADMIN);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        circles::process_member_deposit(&mut circle, 1, BOB, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_manual_lap_bump_is_retired() {
-        let (mut scenario, clock) = start();
-        active_usdc_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, ADMIN);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        circles::update_cycle(&mut circle, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_auction_state_writers_are_retired() {
-        let (mut scenario, clock) = start();
-        active_usdc_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, STRANGER);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        circles::start_auction(&mut circle, 0, 1, 1, 0, START_MS);
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_payments)]
-    fun test_auction_admin_entrypoints_are_retired() {
-        let (mut scenario, clock) = start();
-        active_usdc_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, ADMIN);
-        let mut circle = ts::take_shared<Circle>(&scenario);
-        payments::start_position_auction(&mut circle, 0, 1, 1, 0, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = circles::E_DEPRECATED_ENTRYPOINT, location = njangi::njangi_circles)]
-    fun test_caller_supplied_circle_events_are_retired() {
-        let (mut scenario, clock) = start();
-        active_usdc_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, STRANGER);
-        let circle = ts::take_shared<Circle>(&scenario);
-        circles::emit_payout_overdue(&circle, &clock);
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_custody)]
-    fun test_guessed_decimals_view_is_retired() {
-        let (mut scenario, clock) = start();
-        let (_c, _w) = legacy_circle(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, STRANGER);
-        let wallet = ts::take_shared<CustodyWallet>(&scenario);
-        custody::get_coin_decimals(&wallet, std::string::utf8(b"USDC"));
-        abort 0
     }
 
     #[test]

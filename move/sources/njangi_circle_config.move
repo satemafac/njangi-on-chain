@@ -1,7 +1,9 @@
 module njangi::njangi_circle_config {
     use sui::clock::{Self, Clock};
     use sui::dynamic_field;
-    use std::string::{Self, String};
+    use std::string::String;
+    #[test_only]
+    use std::string;
 
     use njangi::njangi_core as core;
 
@@ -270,11 +272,6 @@ module njangi::njangi_circle_config {
         dynamic_field::borrow(obj, FIELD_PENALTIES_CONFIG)
     }
 
-    // Get mutable penalty rules from an object
-    public fun get_penalty_rules_mut(obj: &mut UID): &mut PenaltyRules {
-        dynamic_field::borrow_mut(obj, FIELD_PENALTIES_CONFIG)
-    }
-
     // ===== Helper functions for specific values =====
 
     // Get contribution amount
@@ -493,13 +490,6 @@ module njangi::njangi_circle_config {
         dynamic_field::borrow(obj, FIELD_MIGRATION_LEDGER)
     }
 
-    public fun get_migration_ledger(obj: &UID): Option<MigrationLedger> {
-        if (!has_migration_ledger(obj)) {
-            return option::none()
-        };
-        option::some(*borrow_migration_ledger(obj))
-    }
-
     public fun get_migration_version(obj: &UID): u64 {
         if (!has_migration_ledger(obj)) {
             return 0
@@ -521,32 +511,11 @@ module njangi::njangi_circle_config {
         borrow_migration_ledger(obj).prior_rounds_completed
     }
 
-    public fun get_migration_declared_by(obj: &UID): Option<address> {
-        if (!has_migration_ledger(obj)) {
-            return option::none()
-        };
-        option::some(borrow_migration_ledger(obj).declared_by)
-    }
-
-    public fun get_migration_declared_at(obj: &UID): u64 {
-        if (!has_migration_ledger(obj)) {
-            return 0
-        };
-        borrow_migration_ledger(obj).declared_at
-    }
-
     public fun get_migration_rotation_snapshot(obj: &UID): vector<address> {
         if (!has_migration_ledger(obj)) {
             return vector::empty()
         };
         borrow_migration_ledger(obj).rotation_snapshot
-    }
-
-    public fun get_migration_acks(obj: &UID): vector<MigrationAck> {
-        if (!has_migration_ledger(obj)) {
-            return vector::empty()
-        };
-        borrow_migration_ledger(obj).acks
     }
 
     public fun get_migration_ack_count(obj: &UID): u64 {
@@ -575,18 +544,6 @@ module njangi::njangi_circle_config {
             i = i + 1;
         };
         false
-    }
-
-    public fun get_migration_ack_member(ack: &MigrationAck): address {
-        ack.member
-    }
-
-    public fun get_migration_ack_version(ack: &MigrationAck): u64 {
-        ack.version
-    }
-
-    public fun get_migration_ack_timestamp(ack: &MigrationAck): u64 {
-        ack.acked_at
     }
 
     public fun is_recovery_majority_reached(obj: &UID): bool {
@@ -825,17 +782,6 @@ module njangi::njangi_circle_config {
         can_execute_recovery_internal(config, clock::timestamp_ms(clock))
     }
 
-    // Refresh native display amounts while keeping USD amounts unchanged.
-    public fun set_native_display_amounts(
-        obj: &mut UID,
-        contribution_amount: u64,
-        security_deposit: u64
-    ) {
-        let config = get_circle_config_mut(obj);
-        config.contribution_amount = contribution_amount;
-        config.security_deposit = security_deposit;
-    }
-
     // Get target amount from milestone config
     public fun get_target_amount(obj: &UID): Option<u64> {
         let config = get_milestone_config(obj);
@@ -912,18 +858,6 @@ module njangi::njangi_circle_config {
 
     public fun recovery_state_refunded(): u8 {
         RECOVERY_STATE_REFUNDED
-    }
-
-    public fun get_recovery_vote_voter(vote: &RecoveryVote): address {
-        vote.voter
-    }
-
-    public fun is_recovery_vote_approved(vote: &RecoveryVote): bool {
-        vote.approved
-    }
-
-    public fun get_recovery_vote_timestamp(vote: &RecoveryVote): u64 {
-        vote.voted_at
     }
 
     public fun min_auto_release_delay_ms(cycle_length: u64): u64 {
