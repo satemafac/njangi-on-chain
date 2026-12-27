@@ -176,6 +176,18 @@ export function isCircleWindDownEnabled(): boolean {
 }
 
 /**
+ * Launch limits: the invite list and per-coin amount limits the AssetRegistry
+ * carries for a first launch (src/lib/launch-limits.ts). The CONTRACT enforces
+ * them whatever this says; the flag only makes the app read them first, so a
+ * member sees a plain sentence instead of a refused transaction. Turn it on
+ * once the package carrying them is published and `registry:setup` has set the
+ * limits: before that every account reads as not invited.
+ */
+export function isLaunchLimitsEnabled(): boolean {
+  return flagEnabled(process.env.NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED);
+}
+
+/**
  * Goal pools: the non-rotating `njangi_goal_pool::GoalPool<T>` minted by the
  * "saving toward one goal" door on /create-circle (`buildOpenGoalPoolTx`,
  * client-signed straight to RPC).

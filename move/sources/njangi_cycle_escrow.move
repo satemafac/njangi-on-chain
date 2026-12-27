@@ -102,6 +102,8 @@ module njangi::njangi_cycle_escrow {
     const E_ROUND_STILL_VALID: u64 = 242;
     // v11: caller-supplied decimals differ from the circle's pinned decimals.
     const E_DECIMALS_MISMATCH: u64 = 243;
+    // A member with a seat has no security deposit in the circle.
+    const E_SEAT_WITHOUT_DEPOSIT: u64 = 244;
     // Mirrors njangi_circles::E_POLICY_MISSING (83).
     const E_POLICY_MISSING: u64 = 83;
 
@@ -728,6 +730,21 @@ module njangi::njangi_cycle_escrow {
         // The recipient should be on the member list — otherwise the cycle
         // can never be finalized to a valid address.
         assert!(is_member(&members, recipient), E_RECIPIENT_NOT_MEMBER);
+
+        // Pinned terms: every seat holds its security deposit, as Start
+        // requires. A member admitted between laps joins without one, and the
+        // deposit is where the invite list is checked, so without this a
+        // round would take money from a member who never passed it.
+        if (option::is_some(&policy_opt)) {
+            let mut s = 0;
+            while (s < member_count) {
+                assert!(
+                    circles::deposit_held(circle, *vector::borrow(&members, s)) > 0,
+                    E_SEAT_WITHOUT_DEPOSIT
+                );
+                s = s + 1;
+            };
+        };
 
         assert!(contribution_amount > 0, E_INVALID_CONTRIBUTION_AMOUNT);
 

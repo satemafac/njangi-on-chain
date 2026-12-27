@@ -47,6 +47,17 @@ module njangi::njangi_price_validator {
     const E_ASSET_LACKS_ROLE: u64 = 110;
     const E_INVALID_FLAGS: u64 = 111;
     const E_INVALID_ADMIN: u64 = 112;
+    // Launch limits: the account is not on the invite list while the
+    // registry is invite-only.
+    const E_NOT_INVITED: u64 = 113;
+    // Launch limits: the registry admin has set no amount limits for the
+    // asset, so no circle may be created in it.
+    const E_LIMITS_NOT_SET: u64 = 114;
+    // Launch limits: one contribution is above the asset's limit.
+    const E_CONTRIBUTION_OVER_LIMIT: u64 = 115;
+    // Launch limits: the circle could hold more than the asset's limit.
+    const E_CIRCLE_FUNDS_OVER_LIMIT: u64 = 116;
+    const E_INVALID_LIMITS: u64 = 117;
     // Mirrors njangi_compliance::E_FOREIGN_UPGRADE_CAP (306): the presented
     // UpgradeCap does not govern this package lineage.
     const E_FOREIGN_UPGRADE_CAP: u64 = 306;
@@ -408,6 +419,195 @@ module njangi::njangi_price_validator {
         asset_flags(registry, core::coin_type_bytes<T>()) & FLAG_USD_PEGGED == FLAG_USD_PEGGED
     }
 
+    // ----------------------------------------------------------
+    // Launch limits — invite list and amount limits
+    //
+    // Two settings on the canonical registry bound a first launch:
+    //   - who may commit funds: only invited accounts, unless the registry
+    //     admin opened access to everyone;
+    //   - how much: per asset, the largest contribution and the most one
+    //     circle can hold at once.
+    // Both fail closed. A registry nobody configured is invite-only with an
+    // empty list, and an asset without limits cannot settle a new circle.
+    //
+    // They are read where funds are first committed: creating a circle
+    // (njangi_circles::create_circle_with_asset) and posting a security
+    // deposit (post_security_deposit). A round only opens when every seat
+    // holds a deposit, so nobody pays into a round without passing here.
+    // Payouts, refunds, recovery and contributions to a running circle never
+    // read them: taking an account off the list, or lowering a limit, stops
+    // new commitments and cannot trap or redirect anyone's money.
+    // ----------------------------------------------------------
+
+    /// Present on a registry whose admin opened access to every account.
+    public struct OpenAccessKey has copy, drop, store {}
+
+    /// The invite list: `Table<address, bool>`, created with the first
+    /// invitation. A table, not one field per account, so the registry's own
+    /// field list stays short enough to read in one page.
+    public struct InviteListKey has copy, drop, store {}
+
+    /// Amount limits of one asset, in its base units.
+    public struct AssetLimitsKey has copy, drop, store { coin_type: vector<u8> }
+
+    public struct AssetLimits has copy, drop, store {
+        max_contribution: u64,
+        max_circle_funds: u64,
+    }
+
+    public struct AccessModeSet has copy, drop {
+        registry_id: ID,
+        open_to_all: bool,
+        set_by: address,
+    }
+
+    public struct InviteListChanged has copy, drop {
+        registry_id: ID,
+        accounts: vector<address>,
+        invited: bool,
+        changed_by: address,
+    }
+
+    public struct AssetLimitsSet has copy, drop {
+        registry_id: ID,
+        coin_type: vector<u8>,
+        max_contribution: u64,
+        max_circle_funds: u64,
+        set_by: address,
+    }
+
+    /// Opens access to every account (`true`) or returns to the invite list
+    /// (`false`). Registry admin only. The list itself is kept either way.
+    public fun set_open_access(registry: &mut AssetRegistry, open_to_all: bool, ctx: &TxContext) {
+        let sender = tx_context::sender(ctx);
+        assert!(sender == registry.admin, E_NOT_ADMIN);
+        let is_open = is_open_access(registry);
+        if (open_to_all && !is_open) {
+            df::add(&mut registry.id, OpenAccessKey {}, true);
+        } else if (!open_to_all && is_open) {
+            let _: bool = df::remove(&mut registry.id, OpenAccessKey {});
+        };
+        event::emit(AccessModeSet { registry_id: object::id(registry), open_to_all, set_by: sender });
+    }
+
+    /// Adds accounts to the invite list. Registry admin only; accounts
+    /// already on it are left as they are.
+    public fun invite_accounts(registry: &mut AssetRegistry, accounts: vector<address>, ctx: &mut TxContext) {
+        let sender = tx_context::sender(ctx);
+        assert!(sender == registry.admin, E_NOT_ADMIN);
+        if (!df::exists_(&registry.id, InviteListKey {})) {
+            df::add(&mut registry.id, InviteListKey {}, table::new<address, bool>(ctx));
+        };
+        let list = df::borrow_mut<InviteListKey, Table<address, bool>>(&mut registry.id, InviteListKey {});
+        let mut i = 0;
+        while (i < vector::length(&accounts)) {
+            let account = *vector::borrow(&accounts, i);
+            if (!table::contains(list, account)) {
+                table::add(list, account, true);
+            };
+            i = i + 1;
+        };
+        event::emit(InviteListChanged {
+            registry_id: object::id(registry), accounts, invited: true, changed_by: sender,
+        });
+    }
+
+    /// Takes accounts off the invite list. Registry admin only. Stops new
+    /// circles and new deposits by them; everything they already hold in a
+    /// circle, and every payout and refund due to them, is unaffected.
+    public fun uninvite_accounts(registry: &mut AssetRegistry, accounts: vector<address>, ctx: &TxContext) {
+        let sender = tx_context::sender(ctx);
+        assert!(sender == registry.admin, E_NOT_ADMIN);
+        if (df::exists_(&registry.id, InviteListKey {})) {
+            let list = df::borrow_mut<InviteListKey, Table<address, bool>>(&mut registry.id, InviteListKey {});
+            let mut i = 0;
+            while (i < vector::length(&accounts)) {
+                let account = *vector::borrow(&accounts, i);
+                if (table::contains(list, account)) {
+                    table::remove(list, account);
+                };
+                i = i + 1;
+            };
+        };
+        event::emit(InviteListChanged {
+            registry_id: object::id(registry), accounts, invited: false, changed_by: sender,
+        });
+    }
+
+    /// Sets the amount limits of a registered asset, in its base units.
+    /// Registry admin only. Applies to circles created from now on: a
+    /// circle's own terms are pinned for life.
+    public fun set_asset_limits(
+        registry: &mut AssetRegistry,
+        coin_type: vector<u8>,
+        max_contribution: u64,
+        max_circle_funds: u64,
+        ctx: &TxContext
+    ) {
+        let sender = tx_context::sender(ctx);
+        assert!(sender == registry.admin, E_NOT_ADMIN);
+        assert!(table::contains(&registry.assets, coin_type), E_UNSUPPORTED_ASSET);
+        assert!(max_contribution > 0 && max_circle_funds >= max_contribution, E_INVALID_LIMITS);
+        write_limits(registry, coin_type, AssetLimits { max_contribution, max_circle_funds });
+        event::emit(AssetLimitsSet {
+            registry_id: object::id(registry), coin_type, max_contribution, max_circle_funds, set_by: sender,
+        });
+    }
+
+    public fun is_open_access(registry: &AssetRegistry): bool {
+        df::exists_(&registry.id, OpenAccessKey {})
+    }
+
+    /// Whether `account` is on the invite list, whatever the access mode.
+    public fun is_invited(registry: &AssetRegistry, account: address): bool {
+        df::exists_(&registry.id, InviteListKey {})
+            && table::contains(
+                df::borrow<InviteListKey, Table<address, bool>>(&registry.id, InviteListKey {}),
+                account
+            )
+    }
+
+    public fun asset_limits(registry: &AssetRegistry, coin_type: vector<u8>): Option<AssetLimits> {
+        let key = AssetLimitsKey { coin_type };
+        if (df::exists_(&registry.id, key)) {
+            option::some(*df::borrow<AssetLimitsKey, AssetLimits>(&registry.id, key))
+        } else {
+            option::none()
+        }
+    }
+
+    public fun limits_max_contribution(limits: &AssetLimits): u64 { limits.max_contribution }
+    public fun limits_max_circle_funds(limits: &AssetLimits): u64 { limits.max_circle_funds }
+
+    /// Aborts unless `account` may commit new funds.
+    public(package) fun assert_may_commit(registry: &AssetRegistry, account: address) {
+        assert!(is_open_access(registry) || is_invited(registry, account), E_NOT_INVITED);
+    }
+
+    /// Aborts unless a circle with these amounts of `T` is within the
+    /// asset's limits. Returns the circle-funds limit for the caller to pin.
+    public(package) fun assert_within_limits<T>(
+        registry: &AssetRegistry,
+        contribution: u64,
+        circle_funds: u128
+    ): u64 {
+        let limits_opt = asset_limits(registry, core::coin_type_bytes<T>());
+        assert!(option::is_some(&limits_opt), E_LIMITS_NOT_SET);
+        let limits = option::destroy_some(limits_opt);
+        assert!(contribution <= limits.max_contribution, E_CONTRIBUTION_OVER_LIMIT);
+        assert!(circle_funds <= (limits.max_circle_funds as u128), E_CIRCLE_FUNDS_OVER_LIMIT);
+        limits.max_circle_funds
+    }
+
+    fun write_limits(registry: &mut AssetRegistry, coin_type: vector<u8>, limits: AssetLimits) {
+        let key = AssetLimitsKey { coin_type };
+        if (df::exists_(&registry.id, key)) {
+            *df::borrow_mut<AssetLimitsKey, AssetLimits>(&mut registry.id, key) = limits;
+        } else {
+            df::add(&mut registry.id, key, limits);
+        };
+    }
+
     fun assert_valid_flags(flags: u64, decimals: u8) {
         assert!(flags & ALL_FLAGS == flags, E_INVALID_FLAGS);
         // The USD-peg formula needs at least cent precision.
@@ -440,6 +640,9 @@ module njangi::njangi_price_validator {
     #[test_only]
     /// Shares a registry seeded with SUI (like `init_registry`) and returns
     /// its id; tests bless it with a lineage cap from `package::test_publish`.
+    /// Open to every account with no amount limits, so tests of other rules
+    /// need no launch-limit setup; the launch-limit tests start from the
+    /// production `init_registry` instead.
     public fun init_registry_for_testing(ctx: &mut TxContext): ID {
         let admin = tx_context::sender(ctx);
         let mut assets = table::new<vector<u8>, AssetEntry>(ctx);
@@ -449,7 +652,9 @@ module njangi::njangi_price_validator {
             max_age_secs: 60,
             enabled: true,
         });
-        let registry = AssetRegistry { id: object::new(ctx), admin, assets };
+        let mut registry = AssetRegistry { id: object::new(ctx), admin, assets };
+        set_open_access(&mut registry, true, ctx);
+        set_asset_limits(&mut registry, SUI_TYPE, MAX_U64, MAX_U64, ctx);
         let id = object::id(&registry);
         transfer::share_object(registry);
         id
@@ -465,6 +670,7 @@ module njangi::njangi_price_validator {
         ctx: &TxContext
     ) {
         register_typed_asset<T>(registry, decimals, SUI_USD_PRICE_ID, 60, flags, ctx);
+        set_asset_limits(registry, core::coin_type_bytes<T>(), MAX_U64, MAX_U64, ctx);
     }
 
     // ----------------------------------------------------------
