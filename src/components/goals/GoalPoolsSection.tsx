@@ -6,9 +6,10 @@ import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { getNetworkConfig } from '@/services/network-config';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import {
-  findGoalPoolsByAdmin,
+  findGoalPoolsForMember,
   readGoalPoolState,
-  type GoalPoolSummary,
+  type GoalRole,
+  type MemberGoalPool,
   type GoalPoolState,
 } from '@/lib/goal-pool-discovery';
 import { resolveSupportedCoin, UNSUPPORTED_COIN_LABEL, type SupportedCoin } from '@/lib/supported-coins';
@@ -22,13 +23,13 @@ interface Props {
 // dashboard mount. Sui stays the source of truth — this is a localStorage
 // memo of read results (no Postgres mirror of chain state), revalidated in
 // the background on every mount.
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2'; // v2: goals carry the member's roles
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 interface CachedPools {
   version: string;
   timestamp: number;
-  summaries: GoalPoolSummary[];
+  summaries: MemberGoalPool[];
   states: Record<string, GoalPoolState | null>;
 }
 
@@ -53,7 +54,7 @@ function readCache(network: NetworkType, address: string): CachedPools | null {
 function writeCache(
   network: NetworkType,
   address: string,
-  summaries: GoalPoolSummary[],
+  summaries: MemberGoalPool[],
   states: Record<string, GoalPoolState | null>,
 ): void {
   if (typeof window === 'undefined') return;
@@ -96,10 +97,11 @@ interface PoolView {
   primaryLabel: string;
   secondaryLabel: string;
   status: 'released' | 'cancelled' | 'verify' | 'active';
+  roles: string;
 }
 
 function buildView(
-  summary: GoalPoolSummary,
+  summary: MemberGoalPool,
   state: GoalPoolState | null,
   network: NetworkType,
 ): PoolView {
@@ -159,8 +161,15 @@ function buildView(
     primaryLabel,
     secondaryLabel,
     status,
+    roles: summary.roles.map((role) => ROLE_LABEL[role]).join(' · '),
   };
 }
+
+const ROLE_LABEL: Record<GoalRole, string> = {
+  organizer: 'You opened it',
+  receiver: 'You receive the pot',
+  contributor: 'You chipped in',
+};
 
 const STATUS_BADGE: Record<Exclude<PoolView['status'], 'active'>, { label: string; className: string }> = {
   released: { label: 'Released', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
@@ -183,13 +192,13 @@ function matchesFilter(view: PoolView, filter: PoolFilter): boolean {
 }
 
 /**
- * "Your goal pools" — a dashboard band that lists the signed-in user's
- * non-rotating goal pools, each shown as a friendly savings-pot jar that links
- * to its full pool page. Additive to the circles list; renders nothing when the
+ * "Your goal pools" — a dashboard band that lists the non-rotating goal pools
+ * the signed-in user opened, chipped in to or receives, each shown as a
+ * friendly savings-pot jar that links to its full pool page. Additive to the circles list; renders nothing when the
  * user has no pools so it never clutters the dashboard for the common case.
  */
 export default function GoalPoolsSection({ userAddress, network }: Props) {
-  const [summaries, setSummaries] = useState<GoalPoolSummary[]>([]);
+  const [summaries, setSummaries] = useState<MemberGoalPool[]>([]);
   const [states, setStates] = useState<Record<string, GoalPoolState | null>>({});
   // `known` flips true once we've resolved at least one source (cache or chain),
   // so we can keep the section hidden until we actually know there are pools.
@@ -221,7 +230,7 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
 
     // 2) Revalidate against the chain in the background.
     void (async () => {
-      const discovered = await findGoalPoolsByAdmin(client, network, userAddress);
+      const discovered = await findGoalPoolsForMember(client, network, userAddress);
       if (!active) return;
       setSummaries(discovered);
       setKnown(true);
@@ -289,7 +298,7 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
                 Your goal pools
               </h3>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                Pots you opened to pool money toward a shared goal. Watch each one fill, then release it to the beneficiary.
+                Shared goals you opened, chipped in to, or receive the pot from. Open one to pay in, pay it out, or take a refund.
               </p>
             </div>
 
@@ -340,6 +349,8 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
                       </span>
                     ) : null}
                   </div>
+
+                  <p className="mt-1 w-full text-left text-xs text-slate-500">{view.roles}</p>
 
                   <GoalPotProgress
                     percent={view.percent}
