@@ -1,7 +1,7 @@
 # Mainnet publish and key handover: the rehearsal
 
-**Status: the owner approved Parts A and B (testnet) on 2026-12-27, to run once PRs 298, 301 and 299
-are merged. Part C is not approved. Nothing here has been run.** No package has been
+**Status: the owner approved Parts A and B (testnet) on 2026-12-27, to run once PRs 298, 301, 299
+and 300 are merged. Part C is not approved. Nothing here has been run.** No package has been
 published, no key moved and no transaction sent, on any network, to write it.
 
 **Who runs it:** the owner and the multisig signers, at their own terminals. No script holds a key,
@@ -35,7 +35,7 @@ Tick these before each part. A tick for one part is not a tick for the next.
 Already decided by the owner (2026-12-27): USDC only, $100 a contribution, $1,000 a circle, up to 15
 invited people, and shared goals (`njangi_goal_pool`) are on from launch day. The contract enforces the
 limits once PR 298 (circles) and PR 301 (shared goals, on top of 298) are merged. **Part B waits for
-both**, so the rehearsal publishes exactly what launch day will. This runbook leaves SUI switched off in
+both, and for PR 300** (members can call a stop), so the rehearsal publishes exactly what launch day will. This runbook leaves SUI switched off in
 the registry, so the contracts refuse SUI circles; the create page must stop offering SUI too.
 
 ## Which USDC
@@ -280,7 +280,7 @@ Every line needs a yes, with the evidence written next to it. One "no" or "not s
 | 7 | The CLI is not older than mainnet | `sui client publish` in C2 shows no version warning |
 | 8 | USDC is the native coin, or unset | `npm run validate:env` with the mainnet settings |
 | 9 | The app can read mainnet. It uses Sui gRPC and GraphQL first, but its JSON-RPC fallback, `sui-rpc.publicnode.com`, has shut down | With the mainnet settings, a local build's dashboard loads with no failed reads |
-| 10 | The invite list and limits, for circles (PR 298) and for shared goals (PR 301), are merged and were in Part B, PR 300 (members can call a stop) is merged or deliberately left out, and the audit is settled | `status` in B5; decision 3 |
+| 10 | The invite list and limits, for circles (PR 298) and for shared goals (PR 301), are merged and were in Part B, PR 300 (members can call a stop) too, and the audit is settled | `status` in B5; decision 3 |
 | 11 | Terms and risk texts are final and counsel has signed off | `docs/legal-drafts/` has no open placeholders |
 | 12 | Somebody is on call for 48 hours, and two signers are reachable | Names and hours written here |
 
