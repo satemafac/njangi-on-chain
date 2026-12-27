@@ -2226,7 +2226,9 @@ module njangi::njangi_v11_tests {
         let (mut scenario, mut clock) = start();
         inactive_circle_with_deposits(&mut scenario, &clock);
         propose_as(&mut scenario, CAROL, &clock);
-        clock::increment_for_testing(&mut clock, 30 * DAY_MS - 1);
+        // Set, not incremented: newer Sui frameworks (the mainnet manifest resolves one) also
+        // count a millisecond per transaction, which would pass the 30 days.
+        clock::set_for_testing(&mut clock, START_MS + 30 * DAY_MS - 1);
         propose_as(&mut scenario, CAROL, &clock);
         abort 0
     }
@@ -2403,7 +2405,7 @@ module njangi::njangi_v11_tests {
     fun test_a_round_restarts_the_away_period_once() {
         let (mut scenario, mut clock) = start();
         active_usdc_circle(&mut scenario, &clock);
-        clock::increment_for_testing(&mut clock, DAY_MS);
+        clock::set_for_testing(&mut clock, START_MS + DAY_MS);
         // Running, but no round is open yet.
         heartbeat(&mut scenario, &clock);
         assert!(last_step(&mut scenario) == START_MS, 1);
@@ -2414,7 +2416,7 @@ module njangi::njangi_v11_tests {
         contribute_round_as<TESTUSDC>(&mut scenario, BOB, round_id, USDC_CONTRIB, &clock);
 
         // Cancelled past its grace, released and opened again: the same round.
-        clock::increment_for_testing(&mut clock, 30 * DAY_MS);
+        clock::set_for_testing(&mut clock, START_MS + 31 * DAY_MS);
         heartbeat(&mut scenario, &clock);
         ts::next_tx(&mut scenario, STRANGER);
         let mut circle = ts::take_shared<Circle>(&scenario);
