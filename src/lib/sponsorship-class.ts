@@ -1,16 +1,17 @@
 // sponsorship-class.ts — which sponsorship rule a transaction falls under,
 // read from the Move calls it actually makes.
 //
-// Two rules (founder's decision for the testnet pilot, 2026-12-08):
+// Two rules (founder's decision: testnet 2026-12-08, mainnet 2026-12-27):
 //   - MONEY BACK: money coming back to a member. Collecting a payout, a
 //     round's shares going back to the members who paid them, and a
-//     security deposit going back to its member. On testnet the sponsor
+//     security deposit going back to its member. The sponsor
 //     covers these in EVERY circle, whatever the organizer's plan, so a
 //     member funded only with USDC can always get their money out.
 //   - PREMIUM BENEFIT: everything else (deposits, shares, round opens,
 //     votes, the stand-alone advance). Covered only when the circle's admin
 //     holds Premium, as before.
-// Mainnet keeps the Premium rule for everything until counsel advises.
+// Counsel should confirm the mainnet half before mainnet goes live
+// (docs/cex-transfer-asset-strategy.md, "Who pays on mainnet").
 //
 // The class comes from the transaction, never from the action label the
 // client sends. A transaction counts as money back only when EVERY Move
@@ -124,12 +125,11 @@ export function sponsorshipClassOf(data: TransactionData): SponsorshipClass {
 }
 
 /**
- * The networks where money back is sponsored in every circle. Testnet only:
- * on mainnet who funds it is counsel's question, so mainnet keeps the
- * Premium rule for every transaction.
+ * The networks where money back is sponsored in every circle: testnet and
+ * mainnet. Anything else, or a missing network, takes the Premium rule.
  */
 export function moneyBackSponsoredInEveryCircle(network: string | null | undefined): boolean {
-  return network === 'testnet';
+  return network === 'testnet' || network === 'mainnet';
 }
 
 /**

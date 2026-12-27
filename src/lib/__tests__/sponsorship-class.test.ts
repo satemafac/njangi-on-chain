@@ -1,8 +1,8 @@
 /**
- * W18 (founder's decision 2026-12-08, "App pays collects + refunds"): money
- * coming back to a member is sponsored in every circle on testnet, whatever
- * the organizer's plan. Deposits, shares, opens and everything else stay a
- * Premium benefit, and mainnet keeps the Premium rule for everything.
+ * W18 (founder's decision 2026-12-08, "App pays collects + refunds", extended
+ * to mainnet 2026-12-27): money coming back to a member is sponsored in every
+ * circle, whatever the organizer's plan. Deposits, shares, opens and
+ * everything else stay a Premium benefit.
  *
  * The rule is read from the Move calls in the transaction, never from the
  * action label the client sends, so these tests build each route with the
@@ -186,7 +186,7 @@ const MATRIX = Object.entries(ACTIONS).flatMap(([action, { moneyBack, routes }])
   routes.flatMap((route) =>
     (['premium', 'free'] as const).flatMap((plan) =>
       (['testnet', 'mainnet'] as const).map((network) => {
-        const sponsored = plan === 'premium' || (moneyBack && network === 'testnet');
+        const sponsored = plan === 'premium' || moneyBack;
         return { action, route, plan, network, moneyBack, sponsored };
       }),
     ),
@@ -474,16 +474,17 @@ describe('the class survives the bytes prepare actually reads', () => {
 });
 
 describe('the network rule', () => {
-  it('sponsors money back in every circle on testnet only', () => {
+  it('sponsors money back in every circle on testnet and mainnet only', () => {
     expect(moneyBackSponsoredInEveryCircle('testnet')).toBe(true);
-    expect(moneyBackSponsoredInEveryCircle('mainnet')).toBe(false);
+    expect(moneyBackSponsoredInEveryCircle('mainnet')).toBe(true);
     expect(moneyBackSponsoredInEveryCircle('devnet')).toBe(false);
     expect(moneyBackSponsoredInEveryCircle(undefined)).toBe(false);
   });
 
   it('a missing class or network takes the stricter rule', () => {
     expect(requiresPremiumAdmin('money_back', 'testnet')).toBe(false);
-    expect(requiresPremiumAdmin('money_back', 'mainnet')).toBe(true);
+    expect(requiresPremiumAdmin('money_back', 'mainnet')).toBe(false);
+    expect(requiresPremiumAdmin('premium_benefit', 'mainnet')).toBe(true);
     expect(requiresPremiumAdmin('money_back', undefined)).toBe(true);
     expect(requiresPremiumAdmin(undefined, 'testnet')).toBe(true);
     expect(requiresPremiumAdmin('premium_benefit', 'testnet')).toBe(true);

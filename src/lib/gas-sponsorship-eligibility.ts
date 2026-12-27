@@ -10,7 +10,7 @@
 // ADMIN (the on-chain `admin` field, i.e. the person who signed up and pays)
 // holds a Premium entitlement. The contributing member need not be premium —
 // the admin's subscription funds the whole circle's gas. The exception is
-// money coming back to a member on testnet (sponsorship-class.ts): sponsored
+// money coming back to a member (sponsorship-class.ts): sponsored
 // in every circle, so the admin's plan is not looked up for it.
 
 import { shouldSponsor, type SponsorshipDecision } from './gas-sponsorship';

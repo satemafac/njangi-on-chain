@@ -87,12 +87,12 @@ Phase 1 ships three subsystems:
   sponsored: it is split from the gas coin, which under sponsorship is the
   sponsor's. Every decline falls back to the member's own gas; verify
   with gas owner != sender. Which rule applies is read from the PTB's Move
-  calls (`src/lib/sponsorship-class.ts`): on testnet, money coming BACK to
+  calls (`src/lib/sponsorship-class.ts`): money coming BACK to
   a member (collect, share refunds, deposit refunds and the planned close)
   is sponsored in every circle; everything else needs the circle admin's
-  Premium, and a PTB mixing the two gets the Premium rule. Mainnet keeps
-  Premium-only until counsel advises. The plan is to launch on mainnet with
-  sponsorship billed to the admin's subscription, after counsel's advice.
+  Premium, and a PTB mixing the two gets the Premium rule. Mainnet follows
+  the same two rules (founder's decision, 2026-12-27); counsel should
+  confirm before mainnet goes live.
   Everything else is paid by the user's own zkLogin account. The Enoki
   private key stays server-side: salt/zkProof behind `/api/zkLogin`,
   sponsorship behind `/api/sponsor/*`)

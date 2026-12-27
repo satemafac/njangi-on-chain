@@ -1,5 +1,5 @@
 /**
- * W18: money back is sponsored in every circle on testnet, but only inside
+ * W18: money back is sponsored in every circle, but only inside
  * the same fair-use caps as everything else, and the admin's plan is not
  * looked up for it. These run the real policy (gas-sponsorship.ts) and the
  * real resolver (gas-sponsorship-eligibility.ts) over mocked chain, billing
@@ -138,14 +138,14 @@ describe('resolveEscrowSponsorship for money back', () => {
       sponsorshipClass,
     });
 
-  it("sponsors a free-tier circle's collect on testnet without asking billing", async () => {
+  it.each(['testnet', 'mainnet'] as const)("sponsors a free-tier circle's collect on %s without asking billing", async (network) => {
     usage(0, 0);
-    await expect(resolve('money_back', 'testnet')).resolves.toEqual({
+    await expect(resolve('money_back', network)).resolves.toEqual({
       sponsor: true,
       reason: 'eligible',
       circleId: CIRCLE,
     });
-    expect(fetchCircleAdminAddress).toHaveBeenCalledWith(CIRCLE, 'testnet');
+    expect(fetchCircleAdminAddress).toHaveBeenCalledWith(CIRCLE, network);
     expect(getEntitlements).not.toHaveBeenCalled();
   });
 
@@ -155,19 +155,15 @@ describe('resolveEscrowSponsorship for money back', () => {
     await expect(resolve('money_back', 'testnet')).resolves.toMatchObject({ sponsor: true });
   });
 
-  it("keeps the Premium rule for a free-tier circle's collect on mainnet", async () => {
-    await expect(resolve('money_back', 'mainnet')).resolves.toEqual({
-      sponsor: false,
-      reason: 'admin_not_premium',
-      circleId: CIRCLE,
-    });
-    expect(getEntitlements).toHaveBeenCalledWith({ userAddress: ADMIN });
-  });
-
-  it.each([['premium_benefit' as const], [undefined]])(
-    'keeps the Premium rule on testnet for class %s',
-    async (sponsorshipClass) => {
-      await expect(resolve(sponsorshipClass, 'testnet')).resolves.toEqual({
+  it.each([
+    ['premium_benefit' as const, 'testnet' as const],
+    ['premium_benefit' as const, 'mainnet' as const],
+    [undefined, 'testnet' as const],
+    [undefined, 'mainnet' as const],
+  ])(
+    'keeps the Premium rule for class %s on %s',
+    async (sponsorshipClass, network) => {
+      await expect(resolve(sponsorshipClass, network)).resolves.toEqual({
         sponsor: false,
         reason: 'admin_not_premium',
         circleId: CIRCLE,
