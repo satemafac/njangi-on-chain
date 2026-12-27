@@ -46,6 +46,8 @@ import {
   resolveNewCircleId,
 } from '@/lib/circle-creation-discovery';
 import BillingUpsellModal from '../components/BillingUpsellModal';
+import LaunchLimitsNotice from '../components/LaunchLimitsNotice';
+import { moveAbortUserMessage } from '../lib/user-error-messages';
 import {
   preflightSanctionsCheck,
   SANCTIONS_BLOCKED_MESSAGE,
@@ -1126,7 +1128,10 @@ export default function CreateCircle() {
         router.push('/dashboard');
         return;
       }
-      setError(err instanceof Error ? err.message : 'Failed to create circle. Please try again.');
+      setError(
+        moveAbortUserMessage(err)
+          ?? (err instanceof Error ? err.message : 'Failed to create circle. Please try again.'),
+      );
     } finally {
       setIsCreating(false);
     }
@@ -1582,6 +1587,8 @@ The Njangi On-Chain Team`;
                   <p className="mt-2 text-sm leading-6 text-[#5f6674]">{t('create.altMigratingOn')}</p>
                 </div>
               )}
+
+              {formData.cycleType === 'rotational' && <LaunchLimitsNotice account={userAddress} />}
 
               {/* Error Display */}
               {error && (

@@ -524,6 +524,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.needsFundsBody':
       'You are on Sui Testnet. Open the faucet, come back to this tab, and press Create circle.',
     'create.openFaucet': 'Open faucet',
+    'create.inviteOnlyTitle': 'Njangi is invite-only for now.',
+    'create.inviteOnlyBody':
+      "This account isn't on the invite list yet. Send this address to the person who invited you. Keep signing in the same way: Google, Facebook and Apple each give you a different account.",
+    'create.inviteOnlyCopy': 'Copy my address',
+    'create.inviteOnlyCopied': 'Address copied',
+    'create.launchLimits':
+      'First-launch limits: up to ${contribution} per contribution, and up to ${circle} held in one circle at a time (all deposits plus one full round).',
     'create.doneTitle': '{name} is ready.',
     'create.doneTitleNoName': 'Your circle is ready.',
     'create.doneBody': 'Share this link with your group. Anyone who opens it can ask to join.',
@@ -545,6 +552,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'join.requestsPaused': 'Requests paused',
     'join.contribution': 'Contribution',
     'join.securityDeposit': 'Security deposit',
+    'join.missedPaymentRisk':
+      'Join only with people you know and trust. A member can collect and then stop paying, and Njangi does not make up missed payments. In a full circle, the most you could lose this way in one rotation is {amount}, if you collect last. The earlier you collect, the less you could lose.',
     'join.paysIn': 'Pays in {coin}',
     'join.requestToJoin': 'Request to join circle',
     'join.submitting': 'Submitting request...',
@@ -1283,6 +1292,13 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.needsFundsBody':
       'Vous êtes sur le Testnet Sui. Ouvrez le robinet, revenez sur cet onglet, puis appuyez sur Créer le cercle.',
     'create.openFaucet': 'Ouvrir le robinet',
+    'create.inviteOnlyTitle': 'Njangi est accessible sur invitation pour le moment.',
+    'create.inviteOnlyBody':
+      'Ce compte n’est pas encore sur la liste des invités. Envoyez cette adresse à la personne qui vous a invité. Connectez-vous toujours de la même façon : Google, Facebook et Apple donnent chacun un compte différent.',
+    'create.inviteOnlyCopy': 'Copier mon adresse',
+    'create.inviteOnlyCopied': 'Adresse copiée',
+    'create.launchLimits':
+      'Limites du premier lancement : jusqu’à {contribution} $ par contribution, et jusqu’à {circle} $ détenus à la fois dans un cercle (tous les dépôts plus un tour complet).',
     'create.doneTitle': '{name} est prêt.',
     'create.doneTitleNoName': 'Votre cercle est prêt.',
     'create.doneBody': 'Partagez ce lien avec votre groupe. Toute personne qui l’ouvre peut demander à rejoindre.',
@@ -1304,6 +1320,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'join.requestsPaused': 'Demandes en pause',
     'join.contribution': 'Versement',
     'join.securityDeposit': 'Dépôt de garantie',
+    'join.missedPaymentRisk':
+      'Ne rejoignez que des personnes que vous connaissez et en qui vous avez confiance. Un membre peut recevoir la cagnotte puis cesser de payer, et Njangi ne compense pas les paiements manqués. Dans un cercle complet, le maximum que vous pourriez perdre ainsi sur une rotation est de {amount}, si vous êtes le dernier à recevoir la cagnotte. Plus vous la recevez tôt, moins vous pouvez perdre.',
     'join.paysIn': 'Paiements en {coin}',
     'join.requestToJoin': 'Demander à rejoindre le cercle',
     'join.submitting': 'Envoi de la demande...',

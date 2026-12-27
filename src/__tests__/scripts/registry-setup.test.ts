@@ -21,7 +21,10 @@ import {
   parseCoinMetadata,
   parseRegistry,
   parseUpgradeCap,
+  planAccess,
   planBless,
+  planInvites,
+  planSetLimits,
   planRegisterUsdc,
   planTransferAdmin,
   planTransferCap,
@@ -195,6 +198,53 @@ describe('CLI outcomes', () => {
     expect(parseCliOutcome({ effects: { status: { status: 'failure', error: 'InsufficientGas' } } })).toMatchObject({ status: 'failure', error: 'InsufficientGas' });
     expect(parseCliOutcome('Transaction Digest: 4nqvBkxk1qoaHu8Yq3gWwLkYYuuSsTqVfVY7WEFk2pDJ\n│ Status: Success │\n')).toMatchObject({ status: 'unknown', digest: '4nqvBkxk1qoaHu8Yq3gWwLkYYuuSsTqVfVY7WEFk2pDJ' });
     expect(parseCliOutcome('garbage')).toMatchObject({ status: 'unknown' });
+  });
+});
+
+describe('launch limits', () => {
+  const status: RegistryStatus = parseRegistry(registryAnswer(), tableAnswer);
+  const node = (key: string, json: unknown, value: unknown) => ({ name: { type: { repr: `${V11}::njangi_price_validator::${key}` }, json }, value: { __typename: 'MoveValue', type: { repr: 'x' }, json: value } });
+  const limits = { status, packageId: V11, sender: DEPLOYER, coinType: TESTNET_USDC, maxContribution: '100', maxCircle: '1000' };
+
+  it('a registry with none of the fields reads as invite-only, nobody invited, no limits', () => {
+    expect(status).toMatchObject({ openAccess: false, invitedCount: 0, limits: [] });
+  });
+  it('reads the access mode, the list size and the limits', () => {
+    const answer = registryAnswer();
+    (answer.data.object.dynamicFields.nodes as unknown[]).push(
+      node('OpenAccessKey', {}, true),
+      node('InviteListKey', {}, { id: '0xabc', size: '12' }),
+      node('AssetLimitsKey', { coin_type: b64(usdcKey) }, { max_contribution: '100000000', max_circle_funds: '1000000000' }),
+    );
+    const read = parseRegistry(answer, tableAnswer);
+    expect(read).toMatchObject({ openAccess: true, invitedCount: 12, limits: [{ coinType: usdcKey, maxContribution: '100000000', maxCircleFunds: '1000000000' }] });
+    expect(planSetLimits({ ...limits, status: read })).toMatchObject({ action: 'skip' });
+    expect(planAccess(read, V11, DEPLOYER, true)).toMatchObject({ action: 'skip' });
+    expect(planAccess(read, V11, DEPLOYER, false)).toMatchObject({ action: 'run', ptb: expect.arrayContaining(['false']) });
+  });
+  it('set-limits: whole dollars become base units; stops on a bad amount, SUI, an unregistered coin or a non-admin', () => {
+    const plan = planSetLimits(limits);
+    expect(plan).toMatchObject({ action: 'run', signer: DEPLOYER });
+    expect((plan as { ptb: string[] }).ptb.slice(-2)).toEqual(['100000000u64', '1000000000u64']);
+    expect(planSetLimits({ ...limits, maxContribution: '1e2' })).toMatchObject({ action: 'stop' });
+    expect(planSetLimits({ ...limits, maxCircle: undefined })).toMatchObject({ action: 'stop' });
+    expect(planSetLimits({ ...limits, maxCircle: '99' })).toMatchObject({ action: 'stop', reason: expect.stringContaining('E_INVALID_LIMITS') });
+    expect(planSetLimits({ ...limits, coinType: '0x2::sui::SUI' })).toMatchObject({ action: 'stop', reason: expect.stringContaining('USD-pegged') });
+    expect(planSetLimits({ ...limits, coinType: MAINNET_USDC })).toMatchObject({ action: 'stop', reason: expect.stringContaining('not registered') });
+    expect(planSetLimits({ ...limits, sender: MULTISIG })).toMatchObject({ action: 'stop', reason: expect.stringContaining('registry admin') });
+  });
+  it('invite: full addresses only, so a truncated one never invites a stranger', () => {
+    expect(planInvites(status, V11, DEPLOYER, `${MULTISIG}, ${DEPLOYER}`, true)).toMatchObject({ action: 'run', ptb: expect.arrayContaining([`[@${MULTISIG},@${DEPLOYER}]`, `${V11}::njangi_price_validator::invite_accounts`]) });
+    expect(planInvites(status, V11, DEPLOYER, MULTISIG, false)).toMatchObject({ ptb: expect.arrayContaining([`${V11}::njangi_price_validator::uninvite_accounts`]) });
+    expect(planInvites(status, V11, DEPLOYER, '0x1234', true)).toMatchObject({ action: 'stop', reason: expect.stringContaining('0x1234') });
+    expect(planInvites(status, V11, DEPLOYER, undefined, true)).toMatchObject({ action: 'stop' });
+    expect(planInvites(status, V11, MULTISIG, MULTISIG, true)).toMatchObject({ action: 'stop' });
+  });
+  it('limits and invites come before the admin handover in the mainnet order', () => {
+    const at = (name: string) => MAINNET_ORDER.findIndex((step) => step.startsWith(name));
+    expect(at('register-usdc')).toBeLessThan(at('set-limits'));
+    expect(at('set-limits')).toBeLessThan(at('transfer-admin'));
+    expect(at('invite')).toBeLessThan(at('transfer-admin'));
   });
 });
 

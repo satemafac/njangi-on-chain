@@ -1399,6 +1399,17 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
                         )}{' '}
                         under the circle rules.
                       </p>
+                      {circle.contributionAmountUsd > 0 && circle.maxMembers > 1 && (
+                        <p className="mt-4 rounded-[22px] border border-amber-200 bg-amber-50/90 p-4 text-sm leading-6 text-amber-900">
+                          {t('join.missedPaymentRisk', {
+                            amount: formatCurrency(
+                              // The last to collect pays into every other member's round first.
+                              circle.contributionAmountUsd * (circle.maxMembers - 1),
+                              circle.currencyType,
+                            ),
+                          })}
+                        </p>
+                      )}
 
                       <div className="mt-6 space-y-3">
                         <div className={nestedCardClass}>

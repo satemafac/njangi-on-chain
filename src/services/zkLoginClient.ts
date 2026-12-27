@@ -44,6 +44,8 @@ import {
   nativeTermsForCreate,
   readCircleAssetPolicy,
 } from '@/lib/v11-circle-tx';
+import { createCircleRefusal, tryReadLaunchLimits } from '@/lib/launch-limits';
+import { NOT_INVITED_MESSAGE } from '@/lib/launch-limits-copy';
 import type { SponsorRequest } from '@/lib/sponsored-first-signer';
 import { circleSponsorRequest } from '@/lib/recovery-sponsorship';
 import { assertTransactionSucceeded } from '@/lib/tx-effects-status';
@@ -246,7 +248,11 @@ async function rpcClientFor(network: NetworkOverride) {
  * native amounts. USDC pins the USD amounts at the peg; SUI pins the SUI
  * amounts the create form computed.
  */
-function buildV11CreateCircleTx(circleData: CircleData, network: NetworkOverride): Transaction {
+async function buildV11CreateCircleTx(
+  creator: string,
+  circleData: CircleData,
+  network: NetworkOverride,
+): Promise<Transaction> {
   const registryId = getAssetRegistryId(network);
   if (!registryId) {
     throw new ZkLoginError('Circle creation is not configured on this network yet.', false);
@@ -261,10 +267,18 @@ function buildV11CreateCircleTx(circleData: CircleData, network: NetworkOverride
     suiContributionMist: toBig(circleData.contribution_amount),
     suiDepositMist: toBig(circleData.security_deposit),
   });
+  const coinType = settlement === 'SUI' ? coinTypes.SUI : coinTypes.USDC;
+  const launch = await tryReadLaunchLimits({ registryId, account: creator, coinType, network });
+  const refusal = launch && createCircleRefusal(launch, {
+    contribution: contributionNative,
+    deposit: depositNative,
+    members: Number(circleData.max_members),
+  });
+  if (refusal) throw new ZkLoginError(refusal, false);
   return buildCreateCircleWithAssetTx({
     packageId: getCurrentPackageId(),
     registryId,
-    coinType: settlement === 'SUI' ? coinTypes.SUI : coinTypes.USDC,
+    coinType,
     circleData,
     contributionNative,
     depositNative,
@@ -296,6 +310,13 @@ async function payV11SecurityDeposit(args: {
       false,
     );
   }
+  const launch = await tryReadLaunchLimits({
+    registryId,
+    account: args.account.userAddr,
+    coinType: policy.settlement.coinType,
+    network: args.network,
+  });
+  if (launch && !launch.mayCommit) throw new ZkLoginError(NOT_INVITED_MESSAGE, false);
 
   const build = async (
     txb: Transaction,
@@ -677,7 +698,7 @@ export class ZkLoginClient {
     network?: NetworkOverride,
   ): Promise<{ digest: string; requireRelogin?: boolean }> {
     const tx = isV11AssetTermsEnabled()
-      ? buildV11CreateCircleTx(circleData, network ?? getCurrentNetwork())
+      ? await buildV11CreateCircleTx(account.userAddr, circleData, network ?? getCurrentNetwork())
       : buildCreateCircleTx({
         packageId: getCurrentPackageId(),
         circleData,
