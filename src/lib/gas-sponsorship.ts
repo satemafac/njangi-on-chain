@@ -178,6 +178,14 @@ export const SPONSORABLE_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   'njangi_cycle_escrow::contribute_round',
   'njangi_cycle_escrow::contribute_round_with_attestation',
   'njangi_cycle_escrow::release_invalid_round',
+  // Shared goals: only the ways money leaves a goal. `release` pays the whole
+  // pot to the receiver fixed when the goal was opened, `claim_refund` pays
+  // the signer their own recorded contribution, and the two cancels move no
+  // coins and only open refunds. Opening a goal and chipping in stay unlisted.
+  'njangi_goal_pool::release',
+  'njangi_goal_pool::claim_refund',
+  'njangi_goal_pool::cancel',
+  'njangi_goal_pool::cancel_after_deadline',
 ]);
 
 /**

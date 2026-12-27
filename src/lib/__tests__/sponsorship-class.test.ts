@@ -48,6 +48,13 @@ import {
   buildTriggerAutoReleaseAssetTx,
   type V11CircleAssetPolicy,
 } from '../v11-circle-tx';
+import {
+  buildCancelAfterDeadlineTx,
+  buildCancelTx,
+  buildClaimRefundTx,
+  buildReleaseTx,
+} from '@/services/goal-pool-service';
+import { goalSponsorRequest } from '../goal-sponsorship';
 import { buildProposeEmergencyStopTx, buildVoteEmergencyStopTx } from '../zklogin-tx-builders';
 
 const ADDR = (b: string) => '0x' + b.repeat(64);
@@ -73,6 +80,8 @@ const stubClient = {
 
 const escrowBase = { network: 'testnet' as const, coinType: USDC, escrowId: ESCROW, circleId: CIRCLE };
 const walletBase = { packageId: TESTNET_PKG, circleId: CIRCLE, walletId: WALLET, coinType: USDC };
+
+const goalBase = { network: 'testnet' as const, coinType: USDC, poolId: ADDR('2') };
 
 type Route = { name: string; tx: () => Promise<Transaction> };
 
@@ -164,6 +173,15 @@ const ACTIONS: Record<string, { moneyBack: boolean; routes: Route[] }> = {
       { name: 'auto-release', tx: async () => buildTriggerAutoReleaseAssetTx(walletBase) },
     ],
   },
+  'shared goal': {
+    moneyBack: true,
+    routes: [
+      { name: 'pay the pot out', tx: fromBuildFn(buildReleaseTx(goalBase)) },
+      { name: 'take a contribution back', tx: fromBuildFn(buildClaimRefundTx(goalBase)) },
+      { name: 'cancel by its organizer', tx: fromBuildFn(buildCancelTx(goalBase)) },
+      { name: 'cancel after a missed deadline', tx: fromBuildFn(buildCancelAfterDeadlineTx(goalBase)) },
+    ],
+  },
   contribute: {
     moneyBack: false,
     routes: [{ name: 'pay a USDC share', tx: fromBuildFn(shareFn) }],
@@ -233,12 +251,45 @@ describe('the sponsorship matrix: {premium, free} × action × {testnet, mainnet
     },
   );
 
-  it('covers every cell: 2 plans × 7 actions × 2 networks, for every route', () => {
+  it('covers every cell: 2 plans × 8 actions × 2 networks, for every route', () => {
     expect(new Set(MATRIX.map((c) => c.action))).toEqual(
-      new Set(['collect', 'share refund', 'deposit refund', 'recovery', 'contribute', 'deposit', 'open']),
+      new Set(['collect', 'share refund', 'deposit refund', 'recovery', 'shared goal', 'contribute', 'deposit', 'open']),
     );
     const routes = Object.values(ACTIONS).reduce((n, a) => n + a.routes.length, 0);
     expect(MATRIX).toHaveLength(routes * 2 * 2);
+  });
+});
+
+describe('shared goals', () => {
+  it.each(['open', 'open_with_gate', 'open_goal', 'contribute', 'contribute_with_attestation', 'contribute_to_goal'])(
+    '%s is never sponsored, even for a Premium organizer',
+    (fn) => {
+      const tx = new Transaction();
+      buildClaimRefundTx(goalBase)(tx);
+      tx.moveCall({ target: `${TESTNET_PKG}::njangi_goal_pool::${fn}`, typeArguments: [USDC] });
+      expect(judgeSponsorableKind(tx.getData(), ALLOWED)).toMatchObject({
+        sponsorable: false,
+        reason: 'target_not_allowed',
+      });
+    },
+  );
+
+  it('a goal refund with a circle share mixed in takes the Premium rule', async () => {
+    const tx = fromBuildFn(async (txb) => {
+      buildClaimRefundTx(goalBase)(txb);
+      await shareFn(txb);
+    });
+    expect(await judge({ name: 'goal refund + share', tx })).toBe('premium_benefit');
+  });
+
+  it('bills the pool, which prepare can find among the transaction inputs', async () => {
+    const { context } = goalSponsorRequest('claimGoalRefund', goalBase.poolId);
+    expect(context).toEqual({ circleId: goalBase.poolId });
+    for (const route of ACTIONS['shared goal'].routes) {
+      // Offline, a builder's object inputs are still unresolved ids.
+      const ids = (await route.tx()).getData().inputs.map((input) => input.UnresolvedObject?.objectId);
+      expect(ids).toContain(goalBase.poolId);
+    }
   });
 });
 

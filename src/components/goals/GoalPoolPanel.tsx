@@ -6,6 +6,9 @@ import GoalPotProgress from '@/components/goals/GoalPotProgress';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { goalDisplayFont } from '@/lib/fonts';
 import { useZkLoginSigner } from '@/hooks/useZkLoginSigner';
+import { goalSponsorRequest } from '@/lib/goal-sponsorship';
+import type { SponsorRequest } from '@/lib/sponsored-first-signer';
+import { assertTransactionSucceeded } from '@/lib/tx-effects-status';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { getNetworkConfig } from '@/services/network-config';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
@@ -92,7 +95,13 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
   }, [refresh]);
 
   const runWithSigner = useCallback(
-    async (build: (txb: Transaction, client: SuiClient) => void | Promise<void>, gasBudget: number, successMsg: string) => {
+    async (
+      build: (txb: Transaction, client: SuiClient) => void | Promise<void>,
+      gasBudget: number,
+      successMsg: string,
+      // Asked to pay the network fee first; any decline uses the member's own gas.
+      sponsor?: SponsorRequest,
+    ) => {
       if (!isReady) {
         toast.error('Sign in again to continue.');
         return;
@@ -100,7 +109,9 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       setBusy(true);
       const tid = toast.loading('Submitting…');
       try {
-        const result = await signAndExecute({ build, gasBudget });
+        const result = await signAndExecute({ build, gasBudget }, { sponsor });
+        // Landed is not succeeded: a refused transaction still has a digest.
+        assertTransactionSucceeded(result);
         try {
           await rpc.waitForTransaction({ digest: result.digest, timeout: 15000 });
         } catch {
@@ -244,6 +255,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       buildReleaseTx({ network, coinType: state.coinType, poolId }),
       120_000_000,
       'Goal reached — pot released to the beneficiary! 🎉',
+      goalSponsorRequest('releaseGoal', poolId),
     );
   }, [state, network, poolId, runWithSigner]);
 
@@ -253,6 +265,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       buildCancelTx({ network, coinType: state.coinType, poolId }),
       60_000_000,
       'Pool cancelled — contributors can now refund.',
+      goalSponsorRequest('cancelGoal', poolId),
     );
   }, [state, network, poolId, runWithSigner]);
 
@@ -262,6 +275,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       buildCancelAfterDeadlineTx({ network, coinType: state.coinType, poolId }),
       60_000_000,
       'Deadline passed — refunds are open.',
+      goalSponsorRequest('cancelGoalAfterDeadline', poolId),
     );
   }, [state, network, poolId, runWithSigner]);
 
@@ -271,6 +285,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       buildClaimRefundTx({ network, coinType: state.coinType, poolId }),
       120_000_000,
       'Refunded to your wallet.',
+      goalSponsorRequest('claimGoalRefund', poolId),
     );
   }, [state, network, poolId, runWithSigner]);
 

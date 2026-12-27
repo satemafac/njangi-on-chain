@@ -136,6 +136,8 @@ export async function resolveEscrowSponsorship(
   // not asked: a billing outage must not make a member pay to get their own
   // money back. The admin read above still runs, and must find one: it is
   // what proves the billed id is a real circle, so usage is attributed to it.
+  // A shared goal has no circle: its own pool id arrives here, and the pool's
+  // `admin` field answers the same read (goal-sponsorship.ts).
   const premiumRequired = requiresPremiumAdmin(input.sponsorshipClass, input.network);
   if (!premiumRequired && !adminAddress) {
     return { sponsor: false, reason: 'no_circle_admin', circleId };

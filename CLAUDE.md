@@ -89,7 +89,9 @@ Phase 1 ships three subsystems:
   with gas owner != sender. Which rule applies is read from the PTB's Move
   calls (`src/lib/sponsorship-class.ts`): money coming BACK to
   a member (collect, share refunds, deposit refunds, the planned close, and
-  the stop, votes, recovery and auto-release that release deposits) is sponsored in every circle; everything else needs the circle admin's
+  the stop, votes, recovery and auto-release that release deposits), and a
+  shared goal's payout, refunds and cancels (`src/lib/goal-sponsorship.ts`,
+  billed to the pool's id), is sponsored in every circle; everything else needs the circle admin's
   Premium, and a PTB mixing the two gets the Premium rule. Mainnet follows
   the same two rules (founder's decision, 2026-12-27); counsel should
   confirm before mainnet goes live.

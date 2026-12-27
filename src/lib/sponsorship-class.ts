@@ -5,7 +5,8 @@
 //   - MONEY BACK: money coming back to a member. Collecting a payout, a
 //     round's shares going back to the members who paid them, and a
 //     security deposit going back to its member, including the stop, the
-//     votes and the recovery that release deposits. The sponsor
+//     votes and the recovery that release deposits. Also a shared goal's
+//     payout and refunds, and the cancel that opens them. The sponsor
 //     covers these in EVERY circle, whatever the organizer's plan, so a
 //     member funded only with USDC can always get their money out.
 //   - PREMIUM BENEFIT: everything else (deposits, shares, round opens,
@@ -51,13 +52,18 @@ export const MONEY_BACK_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   // Security deposits back to their members.
   'njangi_circles::claim_own_refund',
   'njangi_circles::refund_asset',
+  // A shared goal: the pot to its fixed receiver, and a contributor's own
+  // money back from a cancelled one.
+  'njangi_goal_pool::release',
+  'njangi_goal_pool::claim_refund',
 ]);
 
 /**
  * How a circle is stopped early so its deposits can go back: the proposal and
  * its votes, the recovery they unlock, and the auto-release when the organizer
- * goes quiet. Some of these move no coins, but without them a member holding
- * no SUI could not get their deposit out, so they count as money back.
+ * goes quiet; and the cancels that open a shared goal's refunds. Some of these
+ * move no coins, but without them a member holding no SUI could not get their
+ * money out, so they count as money back.
  */
 export const RECOVERY_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   'njangi_circles::propose_emergency_stop',
@@ -68,6 +74,8 @@ export const RECOVERY_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   'njangi_circles::stop_for_auto_release',
   'njangi_circles::trigger_auto_release',
   'njangi_circles::trigger_auto_release_asset',
+  'njangi_goal_pool::cancel',
+  'njangi_goal_pool::cancel_after_deadline',
 ]);
 
 /**
