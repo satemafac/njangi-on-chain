@@ -13,7 +13,11 @@ const USDC_UNITS_PER_DOLLAR = 1_000_000n;
  * when this account is not on the list, and the amount limits when it is.
  * Renders nothing when launch limits are off, unread or effectively lifted.
  */
-export default function LaunchLimitsNotice({ account }: { account: string | null | undefined }) {
+export default function LaunchLimitsNotice({ account, goal = false }: {
+  account: string | null | undefined;
+  /** The form is opening a shared goal, not a circle. */
+  goal?: boolean;
+}) {
   const { t } = useTranslation();
   const [reading, setReading] = useState<LaunchLimitsReading | null>(null);
 
@@ -63,7 +67,7 @@ export default function LaunchLimitsNotice({ account }: { account: string | null
   const dollars = (units: bigint) => (units / USDC_UNITS_PER_DOLLAR).toLocaleString('en-US');
   return (
     <p className="rounded-[22px] border border-[#e5e7eb] bg-white/80 p-4 text-sm leading-6 text-[#5f6674]">
-      {t('create.launchLimits', {
+      {t(goal ? 'create.goalLimits' : 'create.launchLimits', {
         contribution: dollars(reading.limits.maxContribution),
         circle: dollars(reading.limits.maxCircleFunds),
       })}

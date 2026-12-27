@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /**
- * Goal-pool creation is gated on NEXT_PUBLIC_GOAL_POOLS_ENABLED (off for the
- * first mainnet cohort, per counsel). The pages are .tsx modules jest does
+ * Goal-pool creation is gated on NEXT_PUBLIC_GOAL_POOLS_ENABLED (default
+ * off, set true for the first mainnet launch). The pages are .tsx modules jest does
  * not load, so this pins their source the way create-circle-coin.test.ts
  * pins the coin choice: every entry point to a new pool has to consult
  * isGoalPoolsEnabled(), and the read-only pool surfaces must not.

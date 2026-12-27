@@ -64,6 +64,26 @@ const MOVE_ABORT_COPY: readonly MoveAbortCopy[] = [
   { moduleName: 'njangi_price_validator', code: 115, message: CONTRIBUTION_OVER_LIMIT_MESSAGE },
   { moduleName: 'njangi_price_validator', code: 116, message: CIRCLE_FUNDS_OVER_LIMIT_MESSAGE },
   {
+    moduleName: 'njangi_goal_pool',
+    code: 518,
+    message: 'This goal is already reached, so it takes no more contributions.',
+  },
+  {
+    moduleName: 'njangi_goal_pool',
+    code: 525,
+    message: "This goal's date has passed, so it takes no more contributions. Refunds can be opened now.",
+  },
+  {
+    moduleName: 'njangi_goal_pool',
+    code: 502,
+    message: 'This goal was cancelled. Anyone who chipped in can take their money back.',
+  },
+  {
+    moduleName: 'njangi_goal_pool',
+    code: 501,
+    message: 'This pot was already paid out.',
+  },
+  {
     moduleName: 'njangi_circles',
     code: 97,
     message: 'More members would let this circle hold more than the first launch allows.',

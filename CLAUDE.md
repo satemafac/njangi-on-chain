@@ -514,7 +514,11 @@ Heroku is retired: Vercel is the only deploy target. The `Procfile`,
 **Waiting on a publish: launch limits** (`docs/launch-limits.md`): an invite
 list and per-coin amount limits on the AssetRegistry, both failing closed
 (aborts 113 to 117 in `njangi_price_validator`, 97 in `njangi_circles`), and
-a round opens only when every seat holds a deposit (244). Right after that
+a round opens only when every seat holds a deposit (244). Shared goals
+(`njangi_goal_pool`) read the same list and limits through `open_goal` and
+`contribute_to_goal`; `open`, `open_with_gate`, `contribute` and
+`contribute_with_attestation` are retired (89), and every goal ends within 366
+days (523 to 525). Right after that
 publish, before any client points at it, run `registry:setup -- set-limits`
 and `invite` (or `open-access` on testnet), then set
 `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` with the package id: until the
