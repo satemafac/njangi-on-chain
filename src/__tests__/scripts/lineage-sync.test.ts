@@ -77,12 +77,22 @@ describe('move/build_and_test.sh', () => {
     root = mkdtempSync(path.join(os.tmpdir(), 'njangi-publish-'));
     for (const dir of ['scripts/lib', 'move/scripts', 'move/config', 'move/sources', 'src/lib', 'home/.local/bin']) mkdirSync(path.join(root, dir), { recursive: true });
     for (const file of [
-      'package.json', 'scripts/sync-package-lineage.mjs', 'scripts/lib/package.json', 'scripts/lib/lineage-sync.ts', 'scripts/lib/registry-bootstrap.ts',
+      'package.json', 'scripts/move-package-size.mjs', 'scripts/sync-package-lineage.mjs', 'scripts/lib/package.json', 'scripts/lib/lineage-sync.ts', 'scripts/lib/registry-bootstrap.ts',
       'move/build_and_test.sh', 'move/scripts/switch-network.sh', 'move/config/testnet.toml', 'move/config/mainnet.toml', 'move/Published.toml', 'src/lib/package-lineage.ts',
     ]) cpSync(path.join(repoRoot, file), path.join(root, file));
     cpSync(path.join(root, 'move/config/mainnet.toml'), path.join(root, 'move/Move.toml'));
+    writeModule(100);
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  /** Stands in for the build: one compiled module with no tables, padded to `size` bytes. */
+  const writeModule = (size: number) => {
+    const dir = path.join(root, 'move/build/njangi/bytecode_modules');
+    mkdirSync(dir, { recursive: true });
+    const bytes = Buffer.alloc(size);
+    bytes.writeUInt32BE(0xa11ceb0b, 0);
+    writeFileSync(path.join(dir, 'njangi_core.mv'), bytes);
+  };
 
   /** A `sui` that answers what the script asks, and records whether a publish was attempted. */
   const run = (answers: string[], options: { env?: string; publishFails?: boolean } = {}) => {
@@ -118,6 +128,13 @@ describe('move/build_and_test.sh', () => {
     const result = run(['all', 'y', 'publish to mainnet']);
     expect(result).toMatchObject({ status: 1, published: false });
     expect(result.output).toContain(MARCH_CAP);
+  });
+
+  it('publishes nothing when Sui would refuse the package for its size', () => {
+    writeModule(102_000);
+    const result = run(['all', 'y', 'publish to mainnet']);
+    expect(result).toMatchObject({ status: 1, published: false });
+    expect(result.output).toContain('too big to publish');
   });
 
   it('publishes nothing when the CLI network cannot be read', () => {

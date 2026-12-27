@@ -68,7 +68,7 @@ Phase 1 ships three subsystems:
 **Move Contracts (move/sources/)**:
 - `njangi_core.move`: Time utilities, decimal scaling, currency conversion
 - `njangi_circles.move`: Circle lifecycle, rotation logic, treasury management
-- `njangi_payments.move`: Permissionless `trigger_payout` + recipient-pull `claim_payout<T>`
+- `njangi_cycle_escrow.move`: Per-round escrow: contributions, recipient-pull collection, refunds
 - `njangi_custody.move`: Wallet primitives; only package-internal code can move funds
 - `njangi_price_validator.move`: Exact-type AssetRegistry; no substring oracle matching
 - `whatsapp_integration.move`: On-chain anchors for Walrus-encrypted PII (no plaintext)
@@ -514,13 +514,28 @@ Heroku is retired: Vercel is the only deploy target. The `Procfile`,
 | 12 | `0xa6817276…` | commit `1f3346ed` (a round's due date is floored at open time + 7 days, `MIN_ROUND_WINDOW_MS`, so a late-opened round is never born cancellable; one member, one seat, `E_DUPLICATE_ROTATION_SEAT` 94, and `set_rotation_position` moves a seated member; the planned close `complete_circle`: admin, paused at the end of a lap, no open round, 57 / 95 / 93, records a `CircleCompletion` dynamic field and emits `CircleCompleted`, then `refund_asset<T>` / `claim_own_refund<T>` return every deposit); published 2026-12-08 15:10Z with `sui` 1.85.2, tx `EX1z5CFe…`, ~1.94 SUI; `complete_circle` verified by devInspect (abort 57 on a running circle; v11 has no such function); no repair entrypoint; the app's "Close the circle" (chains `refund_asset<T>`) needs `NEXT_PUBLIC_CIRCLE_WIND_DOWN_ENABLED=true` set together with the package id; defines new types and an event (`circleCompletionPackageId`); superseded by v13 |
 | 13 | `0x3ba09c3a…` | PR #238 (Start, `activate_circle`, requires an active recovery state, abort 96 `E_RECOVERY_NOT_ACTIVE`); published 2026-12-09 21:01Z with `sui` 1.86.0, tx `CNqkjwJc…`, ~1.94 SUI, gas paid from the deployer's address balance; abort 96 verified by devInspect; defines no new types or events; no repair entrypoint; all references point here |
 
+**Package size**: Sui refuses a package object over 102,400 bytes, and neither
+`sui move build` nor the Move tests check it (main reached 106,450 on
+2026-12-27). `npm run check:move-size` does, in preflight. An upgrade can never
+remove a public function or a struct, so after a publish the only room left is
+the spare it reports.
+
+**The testnet lineage stops at v13**: to fit, `move/` dropped the entry points
+v11 retired (abort 89) and the events nothing emits, `njangi_payments` with
+them. Sui refuses that as an upgrade of v13, so the code below reaches testnet
+only as a fresh lineage. Testnet circles stay on v13.
+
+**Never compare with `@njangi` on chain**: a publish leaves address constants at
+the compiled 0x0. Use `njangi_core::runtime_package_id()`. Move tests cannot
+catch this, because there the package really is 0x0.
+
 **Waiting on a publish: launch limits** (`docs/launch-limits.md`): an invite
 list and per-coin amount limits on the AssetRegistry, both failing closed
 (aborts 113 to 117 in `njangi_price_validator`, 97 in `njangi_circles`), and
 a round opens only when every seat holds a deposit (244). Shared goals
 (`njangi_goal_pool`) read the same list and limits through `open_goal` and
 `contribute_to_goal`; `open`, `open_with_gate`, `contribute` and
-`contribute_with_attestation` are retired (89), and every goal ends within 366
+`contribute_with_attestation` are gone, and every goal ends within 366
 days (523 to 525). Right after that
 publish, before any client points at it, run `registry:setup -- set-limits`
 and `invite` (or `open-access` on testnet), then set
@@ -652,7 +667,7 @@ its trigger):
 **Contracts**: `move/sources/`
 - Core utilities: `njangi_core.move`
 - Circle logic: `njangi_circles.move`
-- Payments + payouts: `njangi_payments.move`
+- Contributions + payouts: `njangi_cycle_escrow.move`
 - Custody primitives: `njangi_custody.move`
 - Asset registry / oracle gating: `njangi_price_validator.move`
 - WhatsApp link anchors (Walrus-backed PII): `whatsapp_integration.move`
