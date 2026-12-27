@@ -12,10 +12,11 @@
 // WHO PAYS
 // Two rules, chosen by what the transaction does (sponsorship-class.ts):
 //   - Money coming BACK to a member (collecting a payout, shares refunded,
-//     a security deposit returned): sponsored in EVERY circle, whatever the
+//     a security deposit returned, and the stop, votes and recovery that
+//     release deposits): sponsored in EVERY circle, whatever the
 //     organizer's plan (founder's decision, 2026-12-08 and 2026-12-27), so a
 //     member funded only with USDC can always get their money out.
-//   - Everything else (deposits, shares, round opens, votes, …) is a
+//   - Everything else (deposits, shares, round opens, …) is a
 //     PREMIUM benefit funded by the circle ADMIN's subscription: if the
 //     circle's on-chain admin holds a premium entitlement, that circle's
 //     members transact gas-free.

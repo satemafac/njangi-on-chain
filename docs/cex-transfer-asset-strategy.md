@@ -83,12 +83,10 @@ The zero-SUI gas bootstrap is solved with **Enoki sponsored transactions**, bill
 
 **Code:** `src/lib/gas-sponsorship.ts` (policy, allowlist, Postgres metering), `src/lib/gas-sponsorship-eligibility.ts` (admin-premium + circle resolution), `src/pages/api/sponsor/{prepare,execute}.ts` with `src/lib/sponsored-tx-client.ts` (the member signs in the browser; the server never can), `gas_sponsorship_usage` + `gas_sponsorship_pending` migrations. Env: `GAS_SPONSORSHIP_ENABLED`, `GAS_SPONSORSHIP_DAILY_CAP_PER_USER` (30), `GAS_SPONSORSHIP_MONTHLY_CAP_GLOBAL` (100k).
 
-**Who pays on mainnet (founder's decision, 2026-12-27):** the same as testnet. Njangi covers payouts and refunds in every circle; everything else needs the circle admin's Premium. Before mainnet goes live:
+**Who pays on mainnet (founder's decision, 2026-12-27):** the same as testnet. Njangi covers payouts and refunds in every circle, including the emergency stop, its votes, the recovery and the auto-release that release deposits (on testnet too); everything else needs the circle admin's Premium. Before mainnet goes live:
 - counsel confirms that Njangi may fund these fees in circles that pay it nothing;
 - set tighter caps for a small launch, for example `GAS_SPONSORSHIP_DAILY_CAP_PER_USER=10` and `GAS_SPONSORSHIP_MONTHLY_CAP_GLOBAL=2000`, plus a budget cap in the Enoki portal;
 - update the pricing FAQ, which promises this only "while Njangi runs on the Sui test network".
-
-Still Premium-only: proposing and voting on an emergency stop, the recovery it unlocks, the auto-release and removing a member. In a circle without Premium, a member holding no SUI cannot take part in those.
 
 **Unit economics for the subscription model:**
 - Enoki Professional ≈ $120/mo base → ~100K sponsored txns + up to ~$100 SUI-equiv gas budget; overage ~$0.001/txn.

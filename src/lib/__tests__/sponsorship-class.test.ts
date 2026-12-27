@@ -48,7 +48,7 @@ import {
   buildTriggerAutoReleaseAssetTx,
   type V11CircleAssetPolicy,
 } from '../v11-circle-tx';
-import { buildVoteEmergencyStopTx } from '../zklogin-tx-builders';
+import { buildProposeEmergencyStopTx, buildVoteEmergencyStopTx } from '../zklogin-tx-builders';
 
 const ADDR = (b: string) => '0x' + b.repeat(64);
 const USDC = `${ADDR('c')}::usdc::USDC`;
@@ -149,6 +149,21 @@ const ACTIONS: Record<string, { moneyBack: boolean; routes: Route[] }> = {
       { name: 'planned close of the circle', tx: async () => buildCompleteCircleTx(walletBase) },
     ],
   },
+  recovery: {
+    moneyBack: true,
+    routes: [
+      {
+        name: 'propose an emergency stop',
+        tx: async () => buildProposeEmergencyStopTx({ packageId: TESTNET_PKG, circleId: CIRCLE }),
+      },
+      {
+        name: 'vote on an emergency stop',
+        tx: async () => buildVoteEmergencyStopTx({ packageId: TESTNET_PKG, circleId: CIRCLE, yesVote: true }),
+      },
+      { name: 'execute the recovery', tx: async () => buildExecuteRecoveryAssetTx(walletBase) },
+      { name: 'auto-release', tx: async () => buildTriggerAutoReleaseAssetTx(walletBase) },
+    ],
+  },
   contribute: {
     moneyBack: false,
     routes: [{ name: 'pay a USDC share', tx: fromBuildFn(shareFn) }],
@@ -218,9 +233,9 @@ describe('the sponsorship matrix: {premium, free} × action × {testnet, mainnet
     },
   );
 
-  it('covers every cell: 2 plans × 6 actions × 2 networks, for every route', () => {
+  it('covers every cell: 2 plans × 7 actions × 2 networks, for every route', () => {
     expect(new Set(MATRIX.map((c) => c.action))).toEqual(
-      new Set(['collect', 'share refund', 'deposit refund', 'contribute', 'deposit', 'open']),
+      new Set(['collect', 'share refund', 'deposit refund', 'recovery', 'contribute', 'deposit', 'open']),
     );
     const routes = Object.values(ACTIONS).reduce((n, a) => n + a.routes.length, 0);
     expect(MATRIX).toHaveLength(routes * 2 * 2);
@@ -254,16 +269,10 @@ describe('the class comes from the Move calls, not from what the transaction is 
         return tx;
       },
     },
-    // Not on the founder's money-back list: they stay a Premium benefit.
-    { name: 'execute the recovery', tx: async () => buildExecuteRecoveryAssetTx(walletBase) },
-    { name: 'auto-release', tx: async () => buildTriggerAutoReleaseAssetTx(walletBase) },
+    // An organizer's housekeeping, not a member getting out.
     {
       name: "the admin's return deposit and remove member",
       tx: async () => buildAdminRemoveMemberAssetTx({ ...walletBase, memberAddress: MEMBER }),
-    },
-    {
-      name: 'vote on an emergency stop',
-      tx: async () => buildVoteEmergencyStopTx({ packageId: TESTNET_PKG, circleId: CIRCLE, yesVote: true }),
     },
   ];
 
@@ -305,6 +314,16 @@ describe('a transaction that mixes money back with anything else gets the strict
       }),
     },
     {
+      name: 'vote on a stop, then pay a share',
+      tx: fromBuildFn(async (txb) => {
+        txb.moveCall({
+          target: `${TESTNET_PKG}::njangi_circles::vote_emergency_stop`,
+          arguments: [txb.object(CIRCLE), txb.pure.bool(true), txb.object('0x6')],
+        });
+        await shareFn(txb);
+      }),
+    },
+    {
       name: 'claim a deposit back, then post a deposit',
       tx: fromBuildFn(async (txb) => {
         const refund = buildClaimOwnRefundTx(walletBase);
@@ -341,6 +360,21 @@ describe('a transaction that mixes money back with anything else gets the strict
       }),
     },
     {
+      name: 'cancel a stalled round and release its open-round marker',
+      tx: fromBuildFn((txb) => {
+        buildCancelUnfinalizedEscrowTx(escrowBase)(txb);
+        txb.moveCall({
+          target: `${TESTNET_PKG}::njangi_cycle_escrow::release_open_round`,
+          typeArguments: [USDC],
+          arguments: [txb.object(CIRCLE), txb.object(ESCROW)],
+        });
+      }),
+    },
+  ];
+
+  // Refund and recovery calls together are still only money coming back.
+  const allMoneyBack: Route[] = [
+    {
       name: 'refund an expired round, then vote on an emergency stop',
       tx: fromBuildFn((txb) => {
         buildRefundExpiredClaimTx(escrowBase)(txb);
@@ -365,18 +399,13 @@ describe('a transaction that mixes money back with anything else gets the strict
         });
       }),
     },
-    {
-      name: 'cancel a stalled round and release its open-round marker',
-      tx: fromBuildFn((txb) => {
-        buildCancelUnfinalizedEscrowTx(escrowBase)(txb);
-        txb.moveCall({
-          target: `${TESTNET_PKG}::njangi_cycle_escrow::release_open_round`,
-          typeArguments: [USDC],
-          arguments: [txb.object(CIRCLE), txb.object(ESCROW)],
-        });
-      }),
-    },
   ];
+
+  it.each(allMoneyBack.map((r) => [r.name, r] as const))('%s: covered for a free admin', async (_n, route) => {
+    const sponsorshipClass = await judge(route);
+    expect(sponsorshipClass).toBe('money_back');
+    expect(freeTestnet(sponsorshipClass)).toEqual({ sponsor: true, reason: 'eligible' });
+  });
 
   it.each(mixed.map((r) => [r.name, r] as const))('%s: Premium rule, declined for a free admin', async (_n, route) => {
     const sponsorshipClass = await judge(route);

@@ -18,7 +18,7 @@
  * FAQ cost answer (faq-cost-to-use-copy.test.ts), they say the fee "can be
  * covered … within fair-use limits" and fall back to the member paying, and
  * never that members never pay: caps run out, sponsorship can decline, and
- * some deposit returns (recovery, auto-release, removal) stay Premium.
+ * one deposit return (removing a member) stays Premium.
  *
  * No network, RPC, wallet or database is touched: assessSponsorship is the
  * pure policy core and DICTIONARIES is a plain object.
