@@ -14,6 +14,9 @@ import {
   readContributorAmount,
   type GoalPoolState,
 } from '@/lib/goal-pool-discovery';
+import { contributeToGoalRefusal, goalErrorMessage } from '@/lib/goal-limits';
+import { tryReadLaunchLimits } from '@/lib/launch-limits';
+import { getAssetRegistryId } from '@/lib/v11-circle-tx';
 import {
   buildContributeToPoolTx,
   buildReleaseTx,
@@ -112,7 +115,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
           void refresh();
         }, 2500);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Transaction failed', { id: tid });
+        toast.error(goalErrorMessage(e, 'That did not go through. Please try again.'), { id: tid });
       } finally {
         setBusy(false);
       }
@@ -159,7 +162,9 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       total,
       target,
       targetMs,
-      canContribute: !state.released && !state.cancelled && coin !== null,
+      deadlineMs,
+      // The contract takes nothing once the goal is met or its date has passed.
+      canContribute: !state.released && !state.cancelled && !goalMet && !deadlinePassed && coin !== null,
       canRelease: !state.released && !state.cancelled && goalMet && balanceGtZero(state.balance),
       canCancelAdmin: isAdmin && !state.released && !state.cancelled && !goalMet,
       canCancelDeadline: !state.released && !state.cancelled && deadlinePassed && !goalMet,
@@ -188,6 +193,15 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
           ? `Enter an amount with at most ${coin.decimals} decimal places.`
           : 'Enter an amount to chip in.',
       );
+      return;
+    }
+    const registryId = getAssetRegistryId(network);
+    const reading = registryId
+      ? await tryReadLaunchLimits({ registryId, account: userAddress, coinType: coin.coinType, network })
+      : null;
+    const refusal = contributeToGoalRefusal(reading, { amount: base, totalRaised: BigInt(state.totalRaised) });
+    if (refusal) {
+      toast.error(refusal);
       return;
     }
     // Gated pools route through contribute_with_attestation — resolve the
@@ -362,7 +376,18 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       {view.canContribute && coin ? (
         <div className="rounded-[24px] border border-emerald-200/70 bg-gradient-to-br from-emerald-50 to-[#fbfaf7] p-5">
           <h3 className={`${goalDisplayFont.className} text-lg font-semibold text-[#0f5132]`}>Chip in to the pot</h3>
-          <p className="mt-1 text-sm text-[#3f6b54]">Add any amount — every contribution makes the pot grow.</p>
+          <p className="mt-1 text-sm text-[#3f6b54]">Add what you want.</p>
+          {/* What happens to the money, before anyone pays. */}
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-[#3f6b54]">
+            <li>
+              The whole pot goes to{' '}
+              <span className="break-all font-mono text-xs">{state.beneficiary}</span>
+              {state.beneficiary.toLowerCase() === state.admin.toLowerCase() ? ', who opened this goal' : ''}. This can&apos;t be changed.
+            </li>
+            <li>{payoutRule(view)}</li>
+            <li>You can&apos;t take your money back before then unless the person who opened this goal cancels it.</li>
+            <li>Chip in only if you know and trust the person receiving the pot.</li>
+          </ul>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2">
               <input
@@ -440,6 +465,20 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       />
     </div>
   );
+}
+
+/** When the pot pays out, and what happens if the goal is missed. */
+function payoutRule(view: { hasAmount: boolean; hasReleaseDate: boolean; targetMs: number; deadlineMs: number }): string {
+  const day = (ms: number) =>
+    new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  if (view.hasReleaseDate) {
+    return view.hasAmount
+      ? `It pays out when the goal is reached, or on ${day(view.targetMs)} with whatever is in it.`
+      : `It pays out on ${day(view.targetMs)} with whatever is in it.`;
+  }
+  return view.deadlineMs > 0
+    ? `It pays out when the goal is reached. If that hasn't happened by ${day(view.deadlineMs)}, everyone can take back what they put in.`
+    : 'It pays out when the goal is reached. This goal has no end date.';
 }
 
 function balanceGtZero(balance: string): boolean {

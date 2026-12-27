@@ -5,6 +5,9 @@
 //   node scripts/registry-setup.mjs status                [--network testnet|mainnet]
 //   node scripts/registry-setup.mjs bless                 [--yes]
 //   node scripts/registry-setup.mjs register-usdc         [--coin <type>] [--yes]
+//   node scripts/registry-setup.mjs set-limits            --max-contribution <$> --max-circle <$> [--coin <type>] [--yes]
+//   node scripts/registry-setup.mjs invite | uninvite     --accounts <address,address,…> [--yes]
+//   node scripts/registry-setup.mjs open-access | invite-only  [--yes]
 //   node scripts/registry-setup.mjs transfer-admin        --to <multisig> [--yes]
 //   node scripts/registry-setup.mjs transfer-upgrade-cap  --to <multisig> [--yes]
 //
@@ -18,9 +21,10 @@
 // Options: --env-file (default .env.local; also NJANGI_ENV_FILE), --network, --registry, --package, --cap (default: move/Published.toml's upgrade-capability
 // for the network), --coin (default: the network's USDC from src/config/coin-types.ts; on mainnet any
 // other coin is refused), --source-network (where register-usdc copies oracle id, max age and flags
-// from; default testnet), --to, --gas-budget, --graphql, --yes, --json.
+// from; default testnet), --source-registry (that network's registry, when it is not the env's: a
+// rehearsal lineage on testnet copies from the live testnet registry), --to, --gas-budget, --graphql, --yes, --json.
 //
-// Mainnet order (see MAINNET_ORDER): status → bless → register-usdc → transfer-admin → transfer-upgrade-cap → status.
+// Mainnet order (see MAINNET_ORDER): status → bless → register-usdc → set-limits → invite → transfer-admin → transfer-upgrade-cap → status.
 
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   DEFAULT_GAS_BUDGET, DEFAULT_USDC_COIN_TYPES, GRAPHQL_URLS, MAINNET_ORDER, canonicalCoinType, coinMetadataQuery, envGuard, flagNames, mainnetGuard, objectOwnerQuery,
-  parseCliOutcome, parseCoinMetadata, parseRegistry, parseUpgradeCap, planBless, planRegisterUsdc, planTransferAdmin, planTransferCap, prefixedCoinType, registryQuery,
+  parseCliOutcome, parseCoinMetadata, parseRegistry, parseUpgradeCap, planAccess, planBless, planInvites, planRegisterUsdc, planSetLimits, planTransferAdmin, planTransferCap, prefixedCoinType, registryQuery,
   sameAddress, tableEntriesQuery, usdcEntryOf,
 } from './lib/registry-setup.ts';
 import { publishedValue } from './lib/registry-bootstrap.ts';
@@ -119,6 +123,8 @@ function printStatus(status, cap) {
   say(`canonical ${status.canonical ? 'yes' : 'NO'}`);
   say(`assets    ${status.assetCount}`);
   for (const a of status.assets) say(`  - ${a.coinType}\n      decimals ${a.decimals} · max age ${a.maxAgeSecs}s · ${a.enabled ? 'enabled' : 'DISABLED'} · flags ${a.flags} (${flagNames(a.flags).join(', ') || 'none'}) · oracle ${a.oracleIdHex}`);
+  say(`access    ${status.openAccess ? 'OPEN to every account' : `invite-only · ${status.invitedCount} invited`}`);
+  for (const l of status.limits) say(`  limits ${l.coinType}: contribution ${l.maxContribution} · circle ${l.maxCircleFunds} (base units)`);
   if (cap) say(`upgrade cap ${cap.id}: owner ${cap.owner ?? cap.ownerKind} · package ${cap.package} v${cap.version} · policy ${cap.policy}`);
 }
 
@@ -153,7 +159,7 @@ async function runPlan(name, plan, confirm) {
 
 // ---- commands -----------------------------------------------------------------------------------
 async function main() {
-  if (!command) fail('usage: registry-setup.mjs <status|bless|register-usdc|transfer-admin|transfer-upgrade-cap> [options]', 2);
+  if (!command) fail('usage: registry-setup.mjs <status|bless|register-usdc|set-limits|invite|uninvite|open-access|invite-only|transfer-admin|transfer-upgrade-cap> [options]', 2);
   if (!isId(registryId)) fail(`set NEXT_PUBLIC_${NET}_NJANGI_ASSET_REGISTRY_ID or pass --registry`, 2);
   if (!isId(packageId)) fail(`set NEXT_PUBLIC_${NET}_PACKAGE_ID or pass --package`, 2);
   const earlyGuard = mainnetGuard({ network, networkFromArgs, yes, signing: false });
@@ -180,9 +186,9 @@ async function main() {
     });
   } else if (command === 'register-usdc') {
     const want = canonicalCoinType(coinType);
-    const sourceRegistry = sourceNetwork === network ? registryId : (process.env[`NEXT_PUBLIC_${sourceNetwork.toUpperCase()}_NJANGI_ASSET_REGISTRY_ID`] || '').trim();
+    const sourceRegistry = opt('--source-registry') ? opt('--source-registry') : sourceNetwork === network ? registryId : (process.env[`NEXT_PUBLIC_${sourceNetwork.toUpperCase()}_NJANGI_ASSET_REGISTRY_ID`] || '').trim();
     if (!isId(sourceRegistry)) fail(`set NEXT_PUBLIC_${sourceNetwork.toUpperCase()}_NJANGI_ASSET_REGISTRY_ID: register-usdc copies the oracle id, max age and flags from the ${sourceNetwork} registry's USDC entry`, 2);
-    const sourceStatus = sourceNetwork === network ? status : await readRegistry(GRAPHQL_URLS[sourceNetwork], sourceRegistry);
+    const sourceStatus = sameAddress(sourceRegistry, registryId) ? status : await readRegistry(GRAPHQL_URLS[sourceNetwork], sourceRegistry);
     const source = usdcEntryOf(sourceStatus, DEFAULT_USDC_COIN_TYPES[sourceNetwork]);
     if (!source) fail(`the ${sourceNetwork} registry has no USDC entry to copy the oracle id, max age and flags from`, 2);
     say(`source (${sourceNetwork} USDC): oracle ${source.oracleIdHex} · max age ${source.maxAgeSecs}s · flags ${source.flags} (${flagNames(source.flags).join(', ')}) · ${source.decimals} dp`);
@@ -191,6 +197,23 @@ async function main() {
     out = await runPlan('register-usdc', planRegisterUsdc({ status, packageId, sender, coinType, metadata, source, network, explicitCoin: opt('--coin') !== undefined }), async () => {
       const s = await readRegistry(graphqlUrl, registryId); const a = s.assets.find((x) => x.coinType === want);
       return { ok: !!a && a.flags === source.flags, note: a ? `${prefixedCoinType(want)} registered with flags ${a.flags}` : 'asset not visible yet' };
+    });
+  } else if (command === 'set-limits') {
+    const args = { packageId, sender, coinType, maxContribution: opt('--max-contribution'), maxCircle: opt('--max-circle') };
+    out = await runPlan(command, planSetLimits({ status, ...args }), async () => {
+      const s = await readRegistry(graphqlUrl, registryId); const again = planSetLimits({ status: s, ...args });
+      return { ok: again.action === 'skip', note: again.action === 'skip' ? 'the limits are set' : 'the new limits are not visible yet' };
+    });
+  } else if (command === 'invite' || command === 'uninvite') {
+    const before = status.invitedCount;
+    out = await runPlan(command, planInvites(status, packageId, sender, opt('--accounts'), command === 'invite'), async () => {
+      const s = await readRegistry(graphqlUrl, registryId);
+      return { ok: s.invitedCount !== before, note: s.invitedCount === before ? `the list still holds ${before} (expected if those accounts were already ${command}d)` : `the invite list now holds ${s.invitedCount}` };
+    });
+  } else if (command === 'open-access' || command === 'invite-only') {
+    const open = command === 'open-access';
+    out = await runPlan(command, planAccess(status, packageId, sender, open), async () => {
+      const s = await readRegistry(graphqlUrl, registryId); return { ok: s.openAccess === open, note: s.openAccess ? 'access is open' : 'invite-only' };
     });
   } else if (command === 'transfer-admin') {
     const to = opt('--to');

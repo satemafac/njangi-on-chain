@@ -98,6 +98,9 @@ module njangi::njangi_circles {
     /// This member has had their turn at the pot this lap, so the vote is for
     /// a member still waiting to call (see `propose_emergency_stop`).
     const E_STOP_VOTE_AFTER_PAYOUT: u64 = 101;
+    // More seats would let the circle hold more than the funds limit pinned
+    // when it was created (`CircleFundsLimitKey`).
+    const E_CIRCLE_FUNDS_OVER_LIMIT: u64 = 97;
 
     // MemberDepositKey.kind values. Only security deposits are recorded
     // today; a new kind is a new key value, never a new struct field.
@@ -606,6 +609,10 @@ module njangi::njangi_circles {
     public struct DepositorsKey has copy, drop, store { asset: vector<u8> }
     public struct DepositMarkerKey has copy, drop, store { member: address }
     public struct RefundRecordKey has copy, drop, store { asset: vector<u8> }
+    /// u64: the most this circle may hold at once, in its settlement asset's
+    /// base units, pinned from the registry's limits at creation. Absent on
+    /// circles created before launch limits.
+    public struct CircleFundsLimitKey has copy, drop, store {}
 
     /// Native terms of one asset, in that asset's base units.
     public struct AssetTerms has store, copy, drop {
@@ -772,6 +779,14 @@ module njangi::njangi_circles {
 
         let admin = tx_context::sender(ctx);
         let current_time = clock::timestamp_ms(clock);
+
+        // Launch limits: an invited creator, amounts within the asset's limits.
+        price_validator::assert_may_commit(registry, admin);
+        let circle_funds_limit = price_validator::assert_within_limits<T>(
+            registry,
+            contribution_native,
+            most_funds_held(contribution_native, deposit_native, max_members)
+        );
         if (option::is_some(&next_in_command)) {
             assert!(*option::borrow(&next_in_command) != admin, EInvalidRecoveryDelegate);
         };
@@ -850,6 +865,7 @@ module njangi::njangi_circles {
             security_deposit: deposit_native,
         };
         pin_asset_policy(&mut circle, terms, wallet_id, 0, current_time);
+        dynamic_field::add(&mut circle.id, CircleFundsLimitKey {}, circle_funds_limit);
 
         // Admin joins at rotation position 0, as on the legacy path.
         let admin_member = members::create_member(
@@ -2567,6 +2583,18 @@ module njangi::njangi_circles {
         // Must be at least the minimum required members (3) and not less than current members
         assert!(new_max_members >= core::get_min_members(), EInvalidMaxMembersLimit);
         assert!(new_max_members >= circle.current_members, EInvalidMaxMembersLimit);
+        // Creation's own size rule, and the circle's pinned funds limit: more
+        // seats mean more money held at once.
+        assert!(new_max_members <= core::get_max_members(), EInvalidMaxMembersLimit);
+        let funds_limit = circle_funds_limit(circle);
+        if (option::is_some(&funds_limit)) {
+            let terms = policy_settlement_terms(policy_ref(circle));
+            assert!(
+                most_funds_held(terms.contribution_amount, terms.security_deposit, new_max_members)
+                    <= (*option::borrow(&funds_limit) as u128),
+                E_CIRCLE_FUNDS_OVER_LIMIT
+            );
+        };
         
         // Get the old max_members value for the event
         let old_max_members = config::get_max_members(&circle.id);
@@ -3865,6 +3893,16 @@ module njangi::njangi_circles {
     public fun policy_settlement_terms(policy: &CircleAssetPolicy): AssetTerms {
         option::destroy_some(find_terms(policy, &policy.settlement_asset))
     }
+    /// The most this circle may hold at once (`CircleFundsLimitKey`), or none
+    /// for a circle created before launch limits.
+    public fun circle_funds_limit(circle: &Circle): Option<u64> {
+        if (dynamic_field::exists_(&circle.id, CircleFundsLimitKey {})) {
+            option::some(*dynamic_field::borrow<CircleFundsLimitKey, u64>(&circle.id, CircleFundsLimitKey {}))
+        } else {
+            option::none()
+        }
+    }
+
     public fun terms_asset(terms: &AssetTerms): vector<u8> { terms.asset }
     public fun terms_decimals(terms: &AssetTerms): u8 { terms.decimals }
     public fun terms_contribution_amount(terms: &AssetTerms): u64 { terms.contribution_amount }
@@ -4126,6 +4164,7 @@ module njangi::njangi_circles {
         let terms = option::destroy_some(terms_opt);
         assert!(terms.security_deposit > 0, E_ASSET_NOT_ALLOWED);
         price_validator::assert_usable<T>(registry, price_validator::flag_deposit());
+        price_validator::assert_may_commit(registry, sender);
 
         let amount = coin::value(&deposit);
         assert!(amount == terms.security_deposit, EIncorrectDepositAmount);
@@ -4469,6 +4508,12 @@ module njangi::njangi_circles {
         dynamic_field::borrow<AssetPolicyKey, CircleAssetPolicy>(&circle.id, AssetPolicyKey {})
     }
 
+    // The most a circle holds at once: every member's security deposit plus
+    // one full round, which the recipient does not pay into.
+    fun most_funds_held(contribution: u64, deposit: u64, members: u64): u128 {
+        (deposit as u128) * (members as u128) + (contribution as u128) * ((members - 1) as u128)
+    }
+
     fun find_terms(policy: &CircleAssetPolicy, asset: &vector<u8>): Option<AssetTerms> {
         let mut i = 0;
         while (i < vector::length(&policy.assets)) {
@@ -4564,7 +4609,7 @@ module njangi::njangi_circles {
     }
 
     // The member's recorded deposits across the circle's pinned assets.
-    fun deposit_held(circle: &Circle, member: address): u64 {
+    public(package) fun deposit_held(circle: &Circle, member: address): u64 {
         if (!has_asset_policy(circle)) {
             return 0
         };

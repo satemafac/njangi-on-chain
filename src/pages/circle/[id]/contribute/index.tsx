@@ -80,7 +80,7 @@ import {
 } from '@/lib/circle-migration';
 import { resolveCircleLifecycleState } from '@/lib/circle-chain';
 import { isResolvedSuiObjectId, keepKnownWalletId } from '@/lib/sui-object-id';
-import { insufficientBalanceUserMessage } from '@/lib/user-error-messages';
+import { insufficientBalanceUserMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
 import type { CoinbaseAssetIntent } from '@/types/coinbase-onramp';
 
 // Constants for transaction calculations
@@ -2458,6 +2458,7 @@ export default function ContributeToCircle() {
       checkUserContribution();
     } catch (error) {
       const errorMessage =
+        moveAbortUserMessage(error) ??
         insufficientBalanceUserMessage(error) ??
         (error instanceof Error ? error.message : 'One-click swap + deposit failed.');
       setOneClickSwapError(errorMessage);
@@ -2664,6 +2665,7 @@ export default function ContributeToCircle() {
           // A shortfall's raw text names the coin type (user-error-messages.ts).
           error:
             insufficientBalanceUserMessage(depositErr) ??
+            moveAbortUserMessage(depositErr) ??
             (depositErr instanceof Error
               ? depositErr.message
               : 'Failed to process security deposit payment'),
@@ -3047,6 +3049,7 @@ export default function ContributeToCircle() {
           // A shortfall's raw text names the coin type (user-error-messages.ts).
           error:
             insufficientBalanceUserMessage(depositErr) ??
+            moveAbortUserMessage(depositErr) ??
             (depositErr instanceof Error
               ? depositErr.message
               : 'Failed to process USDC deposit'),

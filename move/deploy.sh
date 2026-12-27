@@ -116,6 +116,13 @@ echo -e "${BLUE}============================================${NC}"
 echo -e "${BLUE}   Njangi Contract Deployment to $NETWORK${NC}" 
 echo -e "${BLUE}============================================${NC}"
 
+# Mainnet has one publish path, with the checks this script does not make
+# (network match, earlier lineage, upgrade-key pin, lineage sync).
+if [[ "$NETWORK" == "mainnet" && "$BUILD_ONLY" != "true" ]]; then
+    echo -e "${RED}❌ deploy.sh does not publish to mainnet. Follow docs/mainnet-rehearsal.md, which uses build_and_test.sh.${NC}"
+    exit 1
+fi
+
 # Switch to target network
 echo -e "${BLUE}🔄 Switching to $NETWORK configuration...${NC}"
 if [[ -f "./scripts/switch-network.sh" ]]; then

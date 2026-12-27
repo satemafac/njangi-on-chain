@@ -160,8 +160,5 @@ Ops scripts under `scripts/` still default to publicnode testnet. Point
 their override at the chosen provider when running them:
 - `SUI_RPC_URL`: `cycle-finalized-notifier.mjs`, `assert-not-recipient.mjs`,
   `assert-recovery-guards.mjs`, `e2e-compliance-check.mjs`
-- `NJANGI_BOOTSTRAP_RPC_URL`: `bootstrap-package.mjs`, which otherwise reads
-  `NEXT_PUBLIC_<NET>_RPC_URL`
-
 - `NEXT_PUBLIC_<NET>_RPC_URL`: `v11-convert-circles.mjs`, the one-off v11
   migration
