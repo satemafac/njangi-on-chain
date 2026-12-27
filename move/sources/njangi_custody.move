@@ -11,7 +11,6 @@ module njangi::njangi_custody {
     use std::ascii;
     
     use njangi::njangi_core as core;
-    use pyth::price_info::PriceInfoObject;
 
     // ----------------------------------------------------------
     // Error codes
@@ -26,8 +25,7 @@ module njangi::njangi_custody {
     // v11: the wallet's deposit records for an asset hold less than a
     // member refund asked for.
     const EDepositBalanceInsufficient: u64 = 59;
-    // Mirrors njangi_circles::E_DEPRECATED_ENTRYPOINT.
-    const EDeprecated: u64 = 89;
+    // 89 belonged to the entry points v11 retired; do not reuse it.
     
     // ----------------------------------------------------------
     // Local constants from core
@@ -63,16 +61,6 @@ module njangi::njangi_custody {
     }
     
     // ----------------------------------------------------------
-    // New structure to hold a stablecoin balance
-    // ----------------------------------------------------------
-    #[allow(unused_field)]
-    public struct StablecoinBalance has store {
-        balance: Balance<SUI>, // Placeholder type as we'll use dynamic fields
-        coin_type: String,     // String representation of the coin type
-        last_updated: u64,     // Timestamp of last update
-    }
-    
-    // ----------------------------------------------------------
     // Events
     // ----------------------------------------------------------
     public struct CustodyWalletCreated has copy, drop {
@@ -89,44 +77,9 @@ module njangi::njangi_custody {
         operation_type: u8,
     }
     
-    public struct CustodyWithdrawn has copy, drop {
-        circle_id: ID,
-        wallet_id: ID,
-        recipient: address,
-        amount: u64,
-        operation_type: u8,
-    }
     
-    public struct StablecoinHoldingUpdated has copy, drop {
-        circle_id: ID,
-        wallet_id: ID,
-        coin_type: String,
-        previous_balance: u64,
-        new_balance: u64,
-        timestamp: u64,
-    }
     
-    public struct CoinDeposited has copy, drop {
-        circle_id: ID,
-        wallet_id: ID,
-        coin_type: String,
-        amount: u64,
-        member: address,
-        previous_balance: u64,
-        new_balance: u64,
-        timestamp: u64,
-    }
     
-    public struct StablecoinDepositWithPrice has copy, drop {
-        circle_id: ID,
-        wallet_id: ID,
-        coin_type: String,
-        amount: u64,
-        usd_value: u64,
-        member: address,
-        timestamp: u64,
-    }
-
     // ----------------------------------------------------------
     // v11 deposit records
     //
@@ -224,20 +177,6 @@ module njangi::njangi_custody {
     // ----------------------------------------------------------
 
     // ----------------------------------------------------------
-    // Get wallet balance
-    // ----------------------------------------------------------
-    public fun get_balance(wallet: &CustodyWallet): u64 {
-        core::from_decimals(balance::value(&wallet.balance))
-    }
-    
-    // ----------------------------------------------------------
-    // Get raw wallet balance (in decimals)
-    // ----------------------------------------------------------
-    public fun get_raw_balance(wallet: &CustodyWallet): u64 {
-        balance::value(&wallet.balance)
-    }
-    
-    // ----------------------------------------------------------
     // Get total wallet balance (main balance + dynamic fields)
     // ----------------------------------------------------------
     public fun get_total_wallet_balance(wallet: &CustodyWallet): u64 {
@@ -252,31 +191,6 @@ module njangi::njangi_custody {
     // ----------------------------------------------------------
     public fun get_circle_id(wallet: &CustodyWallet): ID {
         wallet.circle_id
-    }
-    
-    // ----------------------------------------------------------
-    // Check if wallet is active
-    // ----------------------------------------------------------
-    public fun is_wallet_active(wallet: &CustodyWallet): bool {
-        wallet.is_active
-    }
-    
-    // ----------------------------------------------------------
-    // Check if wallet is locked
-    // ----------------------------------------------------------
-    public fun is_wallet_locked(wallet: &CustodyWallet): bool {
-        option::is_some(&wallet.locked_until)
-    }
-    
-    // ----------------------------------------------------------
-    // Get wallet lock time
-    // ----------------------------------------------------------
-    public fun get_lock_time(wallet: &CustodyWallet): u64 {
-        if (option::is_some(&wallet.locked_until)) {
-            *option::borrow(&wallet.locked_until)
-        } else {
-            0
-        }
     }
     
     // ----------------------------------------------------------
@@ -404,13 +318,6 @@ module njangi::njangi_custody {
         string::utf8(ascii::into_bytes(type_name_str))
     }
     
-    // Check if a stablecoin balance exists. Typed lookups only (v11): a slot
-    // holding another type — a different coin, or a migrated marker — is
-    // not a balance of `CoinType`.
-    public fun has_stablecoin_balance<CoinType>(wallet: &CustodyWallet): bool {
-        dynamic_object_field::exists_with_type<String, Coin<CoinType>>(&wallet.id, coin_field_name())
-            || dynamic_field::exists_with_type<String, Balance<CoinType>>(&wallet.id, balance_field_name<CoinType>())
-    }
     
     // Get a stablecoin balance from stored coins. Every read is type-checked
     // (`exists_with_type`), so one asset's legacy storage can never make a
@@ -486,44 +393,6 @@ module njangi::njangi_custody {
         }
     }
     
-    // Metadata-by-symbol views — RETIRED in v11. Nothing ever wrote the
-    // fields they read, so they could only answer a guessed default. A
-    // circle's decimals live in its pinned asset terms (njangi_circles).
-    public fun get_coin_decimals(_wallet: &CustodyWallet, _coin_symbol: String): u8 {
-        abort EDeprecated
-    }
-
-    public fun get_coin_type_path(_wallet: &CustodyWallet, _coin_symbol: String): String {
-        abort EDeprecated
-    }
-
-    // ----------------------------------------------------------
-    // Get total stablecoin value in USD (simplified)
-    // ----------------------------------------------------------
-    public fun get_total_stablecoin_value_usd(wallet: &CustodyWallet): u64 {
-        let _stablecoin_types = get_supported_stablecoin_types(wallet);
-        
-        // In a real implementation, we'd sum up the balances of all stablecoin types
-        // and convert to USD value. For simplicity, we're just returning 0 here.
-        0
-    }
-    
-    // ----------------------------------------------------------
-    // Oracle-priced deposit validation — RETIRED in v11 (deposits are
-    // exact amounts of the circle's pinned asset; no oracle on the money
-    // path).
-    // ----------------------------------------------------------
-    #[allow(unused_type_parameter)]
-    public fun validate_deposit_amount<CoinType>(
-        _amount: u64,
-        _required_amount: u64,
-        _price_info_object: &PriceInfoObject,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ): u64 {
-        abort EDeprecated
-    }
-
     // ----------------------------------------------------------
     // Get wallet balance in raw form (keeping decimals)
     // Checks both the main balance field and any SUI in dynamic fields

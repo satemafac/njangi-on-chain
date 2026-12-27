@@ -390,23 +390,4 @@ module njangi::njangi_goal_limits_tests {
 
     // ---------------- the old doors are shut ----------------
 
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_goal_pool)]
-    fun test_old_open_is_retired() {
-        let (mut scenario, clock) = start();
-        goals::open<TESTUSDC>(b"goal", CAROL, DATE, 0, NOW + DAY, 0, &clock, ts::ctx(&mut scenario));
-        abort 0
-    }
-
-    #[test]
-    #[expected_failure(abort_code = 89, location = njangi::njangi_goal_pool)]
-    fun test_old_contribute_is_retired() {
-        let (mut scenario, clock) = start();
-        open_date_goal(&mut scenario, &clock);
-        ts::next_tx(&mut scenario, BOB);
-        let mut pool = ts::take_shared<GoalPool<TESTUSDC>>(&scenario);
-        let payment = coin::mint_for_testing<TESTUSDC>(DOLLAR, ts::ctx(&mut scenario));
-        goals::contribute(&mut pool, payment, ts::ctx(&mut scenario));
-        abort 0
-    }
 }

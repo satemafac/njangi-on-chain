@@ -1,8 +1,10 @@
 module njangi::njangi_compliance {
     use sui::clock::{Self, Clock};
     use sui::event;
-    use sui::package::{Self, UpgradeCap};
+    use sui::package::UpgradeCap;
     use sui::table::{Self, Table};
+
+    use njangi::njangi_core as core;
 
     // ----------------------------------------------------------
     // Phase 3 compliance attestation anchors.
@@ -233,25 +235,8 @@ module njangi::njangi_compliance {
     // proves nothing — an attacker can publish a throwaway package,
     // receive a perfectly real UpgradeCap for it, and present that here.
     // Every UpgradeCap-gated entrypoint in this module therefore asserts
-    // the cap actually governs THIS package lineage, accepting exactly:
-    //
-    //   1. `package::upgrade_package(cap) == @njangi` — the cap points
-    //      at this package's runtime id. Caps are born pointing at their
-    //      own package id and `commit_upgrade` only ever re-points them
-    //      at fresh storage ids of their own lineage, so no foreign cap
-    //      can ever carry this package's id. This arm covers a
-    //      never-upgraded lineage (a fresh publish, where the runtime id
-    //      and the cap's package field coincide). After the first
-    //      upgrade the genuine cap points at the latest STORAGE id —
-    //      never the runtime id again — which is why arm 2 exists.
-    //
-    //   2. `object::id(cap) == @njangi_upgrade_cap` — the cap IS the
-    //      known UpgradeCap object of this lineage. An object id is
-    //      assigned once and never changes across upgrades or transfers,
-    //      so this pin stays valid for the life of the lineage. The id
-    //      is pinned per network in move/config/{testnet,mainnet}.toml
-    //      (sourced from move/Published.toml / the original publish tx)
-    //      and is compiled into the bytecode.
+    // the cap actually governs THIS package lineage
+    // (`njangi_core::is_lineage_upgrade_cap` says how).
     //
     // If the lineage's UpgradeCap is ever destroyed (`make_immutable`),
     // these bootstrap/recovery fallbacks die with it and governance
@@ -259,11 +244,7 @@ module njangi::njangi_compliance {
     // already-existing config.
     // ----------------------------------------------------------
     fun assert_canonical_upgrade_cap(cap: &UpgradeCap) {
-        let fresh_publish_cap =
-            package::upgrade_package(cap) == object::id_from_address(@njangi);
-        let pinned_lineage_cap =
-            object::id(cap) == object::id_from_address(@njangi_upgrade_cap);
-        assert!(fresh_publish_cap || pinned_lineage_cap, E_FOREIGN_UPGRADE_CAP);
+        assert!(core::is_lineage_upgrade_cap(cap), E_FOREIGN_UPGRADE_CAP);
     }
 
     /// Post-upgrade bootstrap for the ComplianceConfig (June 2026 audit

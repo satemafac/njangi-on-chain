@@ -67,9 +67,7 @@ module njangi::njangi_circles {
     const E_DEPOSIT_ALREADY_POSTED: u64 = 86;
     const E_CIRCLE_NOT_STOPPED: u64 = 87;
     const E_LEGACY_NOT_MIGRATABLE: u64 = 88;
-    // Every entrypoint v11 retires aborts with this one code; the
-    // replacement is named in each function's comment.
-    const E_DEPRECATED_ENTRYPOINT: u64 = 89;
+    // 89 belonged to the entry points v11 retired; do not reuse it.
     const E_TERMS_INVALID: u64 = 90;
     const E_POLICY_EXISTS: u64 = 91;
     const E_CIRCLE_NOT_CONVERTED: u64 = 92;
@@ -223,13 +221,6 @@ module njangi::njangi_circles {
         name: String,
     }
     
-    public struct TreasuryUpdated has copy, drop {
-        circle_id: ID,
-        contributions_balance: u64,
-        deposits_balance: u64,
-        penalties_balance: u64,
-        cycle: u64,
-    }
     
     public struct AutoSwapToggled has copy, drop {
         circle_id: ID,
@@ -356,21 +347,6 @@ module njangi::njangi_circles {
         joined_at: u64,
     }
 
-    // Event struct defined within this module
-    /// Event emitted when a stablecoin contribution is made to a circle
-    /// * `circle_id` - ID of the circle receiving the contribution
-    /// * `member` - Address of the contributing member
-    /// * `amount` - Contribution amount in stablecoin micro-units (varies by coin type)
-    /// * `cycle` - Current cycle number of the circle
-    /// * `coin_type` - Type of the stablecoin used for contribution
-    public struct StablecoinContributionMade has copy, drop {
-        circle_id: ID,
-        member: address,
-        amount: u64, // Amount in stablecoin micro-units
-        cycle: u64,
-        coin_type: String, // Added coin type
-    }
-
     public struct CircleMaxMembersUpdated has copy, drop {
         circle_id: ID,
         admin: address,
@@ -391,25 +367,6 @@ module njangi::njangi_circles {
         new_security_deposit_usd_cents: u64,
     }
 
-    public struct NativeDisplayAmountsSynced has copy, drop {
-        circle_id: ID,
-        admin: address,
-        contribution_usd_cents: u64,
-        contribution_native_amount: u64,
-        security_deposit_usd_cents: u64,
-        security_deposit_native_amount: u64,
-        sui_price_usd_cents: u64,
-    }
-
-    public struct OraclePriceResolved has copy, drop {
-        circle_id: ID,
-        candidate_price_usd_cents: u64,
-        resolved_price_usd_cents: u64,
-        candidate_age_seconds: u64,
-        used_fallback: bool,
-        fallback_reason: u8, // 0=none,1=stale,2=volatility,3=invalid
-    }
-
     // Add after CircleMaxMembersUpdated event struct
     public struct CyclePaused has copy, drop {
         circle_id: ID,
@@ -422,18 +379,6 @@ module njangi::njangi_circles {
         circle_id: ID,
         admin: address,
         new_cycle: u64,
-    }
-
-    // Member Deposits Reset Event - RETIRED 2026-09. resume_cycle no longer
-    // clears deposit status: security deposits persist across laps (see
-    // reconcile_deposit_paid for the history). The struct stays because a
-    // compatible upgrade cannot remove a published type; nothing emits it.
-    #[allow(unused_field)]
-    public struct MemberDepositsReset has copy, drop {
-        circle_id: ID,
-        admin: address,
-        cycle: u64,
-        timestamp: u64,
     }
 
     // Deposit Paid Reconciled Event - Emitted by reconcile_deposit_paid when a
@@ -527,42 +472,6 @@ module njangi::njangi_circles {
         is_ready_for_payout: bool,
         all_members_contributed: bool,
         warning_level: u8, // 0=none, 1=24h, 2=6h, 3=1h, 4=overdue
-    }
-
-    // ----------------------------------------------------------
-    // Time-Based Automation Events  
-    // ----------------------------------------------------------
-    public struct AutomationTriggered has copy, drop {
-        circle_id: ID,
-        automation_type: String, // "payout", "notification", "health_check"
-        triggered_at: u64,
-        success: bool,
-        details: String,
-    }
-
-    public struct PayoutOverdue has copy, drop {
-        circle_id: ID,
-        overdue_duration_ms: u64,
-        next_payout_time: u64,
-        current_time: u64,
-        all_contributed: bool,
-    }
-
-    public struct AutomationFailed has copy, drop {
-        circle_id: ID,
-        automation_type: String,
-        error_code: u64,
-        error_message: String,
-        failed_at: u64,
-        retry_count: u64,
-    }
-
-    public struct PayoutWarning has copy, drop {
-        circle_id: ID,
-        warning_level: u8, // 1=24h, 2=6h, 3=1h
-        time_remaining_ms: u64,
-        next_payout_time: u64,
-        current_time: u64,
     }
 
     // ----------------------------------------------------------
@@ -669,43 +578,6 @@ module njangi::njangi_circles {
         total_amount: u64,
         members: u64,
         timestamp: u64,
-    }
-
-    // ----------------------------------------------------------
-    // Create Circle
-    //
-    // RETIRED in v11: every new circle pins its asset terms at creation
-    // (`create_circle_with_asset<T>`), so no circle is ever created without
-    // a settlement asset. The signature stays because an upgrade cannot
-    // change or remove a public function.
-    // ----------------------------------------------------------
-    public fun create_circle(
-        _name: vector<u8>,
-        _contribution_amount: u64,
-        _currency_type: vector<u8>,
-        _contribution_amount_local: u64,
-        _contribution_amount_usd: u64,
-        _security_deposit: u64,
-        _security_deposit_local: u64,
-        _security_deposit_usd: u64,
-        _cycle_length: u64,
-        _cycle_day: u64,
-        _circle_type: u8,
-        _max_members: u64,
-        _rotation_style: u8,
-        _penalty_rules: vector<bool>,
-        _goal_type: Option<u8>,
-        _target_amount: Option<u64>,
-        _target_amount_local: Option<u64>,
-        _target_date: Option<u64>,
-        _verification_required: bool,
-        _auto_release_enabled: bool,
-        _auto_release_delay_ms: u64,
-        _next_in_command: Option<address>,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
     }
 
     // ----------------------------------------------------------
@@ -1188,32 +1060,6 @@ module njangi::njangi_circles {
         }
     }
 
-    // ----------------------------------------------------------
-    // Circle SUI-balance report — RETIRED in v11 (the circle's own SUI
-    // balances are vestigial; member deposits are v11 deposit records in the
-    // custody wallet, readable without a transaction).
-    // ----------------------------------------------------------
-    public fun manage_treasury_balances(
-        _circle: &mut Circle,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-    
-    // ----------------------------------------------------------
-    // Manual cycle bump — RETIRED in v11. The lap number moves only through
-    // resume_cycle (end of lap); a manual bump could leave the round pointer
-    // and the lap number disagreeing.
-    // ----------------------------------------------------------
-    public fun update_cycle(
-        _circle: &mut Circle,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-    
     // ----------------------------------------------------------
     // Check if circle is active
     // ----------------------------------------------------------
@@ -1756,17 +1602,6 @@ module njangi::njangi_circles {
     }
     
     // ----------------------------------------------------------
-    // Treasury balance getters (human-friendly)
-    // ----------------------------------------------------------
-    public fun get_treasury_balances(circle: &Circle): (u64, u64, u64) {
-        (
-            core::from_decimals(balance::value(&circle.contributions)),
-            core::from_decimals(balance::value(&circle.deposits)),
-            core::from_decimals(balance::value(&circle.penalties))
-        )
-    }
-    
-    // ----------------------------------------------------------
     // Getters for UI display
     // ----------------------------------------------------------
     public fun get_contribution_amount(circle: &Circle): u64 {
@@ -1871,24 +1706,6 @@ module njangi::njangi_circles {
     // ----------------------------------------------------------
     public fun get_next_payout_time(circle: &Circle): u64 {
         circle.next_payout_time
-    }
-    
-    // ----------------------------------------------------------
-    // Get next payout info in a more readable manner
-    // ----------------------------------------------------------
-    public fun get_next_payout_info(circle: &Circle): (u64, u64, u64) {
-        let timestamp = circle.next_payout_time;
-        let weekday = core::get_weekday(timestamp);
-        let day =
-            if (config::get_cycle_length(&circle.id) == 0) {
-                weekday
-            } else if (config::get_cycle_length(&circle.id) == 1) {
-                core::get_day_of_month(timestamp)
-            } else {
-                core::get_day_of_quarter(timestamp)
-            };
-        
-        (timestamp, weekday, day)
     }
     
     // ----------------------------------------------------------
@@ -2066,45 +1883,6 @@ module njangi::njangi_circles {
         config::touch_admin_heartbeat(&mut circle.id, clock);
     }
 
-    // Add functions for auction management
-    public fun has_active_auction(circle: &Circle): bool {
-        option::is_some(&circle.active_auction)
-    }
-
-    // Position auctions — RETIRED in v11 (no bids enter a circle; see
-    // njangi_payments::place_bid). The unauthenticated state writers below
-    // keep their signatures and abort.
-    public fun start_auction(
-        _circle: &mut Circle,
-        _position: u64,
-        _minimum_bid: u64,
-        _duration_days: u64,
-        _discount_rate: u64,
-        _start_time: u64
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    public fun get_auction_info(circle: &Circle): (u64, u64, Option<address>, u64) {
-        assert!(option::is_some(&circle.active_auction), 27); // EAuctionNotActive
-        
-        let auction = option::borrow(&circle.active_auction);
-        (
-            auction.position,
-            auction.highest_bid,
-            auction.highest_bidder,
-            auction.end_time
-        )
-    }
-
-    public fun update_auction_bid(_circle: &mut Circle, _bid_amount: u64, _bidder: address) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    public fun end_auction(_circle: &mut Circle) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
     // Add functions for milestone management
     public fun has_goal_type(circle: &Circle): bool {
         let goal_type_opt = config::get_goal_type(&circle.id);
@@ -2122,18 +1900,6 @@ module njangi::njangi_circles {
 
     public fun get_member_count(circle: &Circle): u64 {
         circle.current_members
-    }
-
-    // ----------------------------------------------------------
-    // Member exit — RETIRED in v11 (it could never complete: nothing can set
-    // a member's exit request). Removal is admin_remove_member*.
-    // ----------------------------------------------------------
-    public fun process_member_exit(
-        _circle: &mut Circle,
-        _member_addr: address,
-        _ctx: &mut TxContext
-    ): bool {
-        abort E_DEPRECATED_ENTRYPOINT
     }
 
     // ----------------------------------------------------------
@@ -2435,55 +2201,11 @@ module njangi::njangi_circles {
     }
 
     // ----------------------------------------------------------
-    // Member security deposit — RETIRED in v11.
-    //
-    // Replaced by `post_security_deposit<T>`, which accepts only the coin
-    // the circle's pinned terms name, at exactly the pinned amount, and
-    // records it as the member's deposit in the circle's custody wallet.
-    // The signature stays because an upgrade cannot change or remove a
-    // public function.
-    // ----------------------------------------------------------
-    public fun member_deposit_security_deposit<CoinType>(
-        _circle: &mut Circle,
-        _wallet: &mut custody::CustodyWallet,
-        _deposit_coin: Coin<CoinType>,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    // ----------------------------------------------------------
-    // Oracle-priced stablecoin deposit — RETIRED in v11 (use
-    // `post_security_deposit<T>`).
-    // ----------------------------------------------------------
-    public fun deposit_stablecoin_with_price_validation<CoinType>(
-        _circle: &mut Circle,
-        _wallet: &mut custody::CustodyWallet,
-        _stablecoin: coin::Coin<CoinType>,
-        _required_amount: u64,
-        _price_info_object: &PriceInfoObject,
-        _clock: &clock::Clock,
-        _ctx: &mut tx_context::TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    // ----------------------------------------------------------
     // Legacy deposit bookkeeping entrypoint — RETIRED in v11: deposit
     // accounting lives in v11 deposit records, which change only together
     // with coins. `process_member_deposit_internal` keeps the legacy
     // bookkeeping available to package code.
     // ----------------------------------------------------------
-    public fun process_member_deposit(
-        _circle: &mut Circle,
-        _deposit_amount: u64,
-        _member_addr: address,
-        _ctx: &mut TxContext
-    ): bool {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
     /// Package-internal legacy deposit bookkeeping (the pre-v11 body of
     /// `process_member_deposit`). It writes only the legacy per-member
     /// fields, which v11 money paths never read.
@@ -2544,23 +2266,6 @@ module njangi::njangi_circles {
         } else {
             option::none()
         }
-    }
-
-    // ----------------------------------------------------------
-    // Legacy custody-rail stablecoin contribution — RETIRED in v11.
-    //
-    // Rounds are paid through the per-round escrow
-    // (njangi_cycle_escrow::contribute_round / contribute*). The signature
-    // stays because an upgrade cannot change or remove a public function.
-    // ----------------------------------------------------------
-    public fun contribute_stablecoin<CoinType>(
-        _circle: &mut Circle,
-        _wallet: &mut custody::CustodyWallet,
-        _payment: Coin<CoinType>,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
     }
 
     // ----------------------------------------------------------
@@ -2751,54 +2456,6 @@ module njangi::njangi_circles {
         touch_admin_heartbeat(circle, clock);
     }
 
-    // Oracle-priced variant — RETIRED in v11 (no oracle on any circle path;
-    // circles created on v11 pin their native terms).
-    public fun update_cycle_limits_with_oracle(
-        _circle: &mut Circle,
-        _cycle_length: u64,
-        _cycle_day: u64,
-        _contribution_amount_usd: u64,
-        _security_deposit_usd: u64,
-        _contribution_amount_local: u64,
-        _security_deposit_local: u64,
-        _price_info_object: &PriceInfoObject,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    // ----------------------------------------------------------
-    // Native-amount re-pricing — RETIRED in v11. A circle's native amounts
-    // are pinned in its asset terms for life; nothing re-prices a round.
-    // ----------------------------------------------------------
-    public fun sync_native_display_amounts(
-        _circle: &mut Circle,
-        _sui_price_usd_cents: u64,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    public fun sync_native_display_amounts_with_oracle(
-        _circle: &mut Circle,
-        _price_info_object: &PriceInfoObject,
-        _clock: &Clock,
-        _ctx: &mut TxContext
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    // ----------------------------------------------------------
-    // Automatic Payout Helper Functions
-    // ----------------------------------------------------------
-    
-    // Get the current cycle contribution total in USD cents.
-    public fun get_contributions_this_cycle(circle: &Circle): u64 {
-        circle.contributions_this_cycle
-    }
-    
     // ----------------------------------------------------------
     // Per-round contributor de-duplication (legacy custody path).
     // The per-cycle escrow already enforces one-contribution-per-member
@@ -2809,17 +2466,6 @@ module njangi::njangi_circles {
     // rails (SUI and stablecoin): one contribution per member per round,
     // regardless of currency.
     // ----------------------------------------------------------
-
-    // True when `member` already has a recorded contribution for the
-    // current payout round.
-    public fun has_contributed_this_cycle(circle: &Circle, member: address): bool {
-        let key = string::utf8(FIELD_CYCLE_CONTRIBUTORS);
-        if (!dynamic_field::exists_(&circle.id, key)) {
-            return false
-        };
-        let contributors = dynamic_field::borrow<String, vector<address>>(&circle.id, key);
-        vector::contains(contributors, &member)
-    }
 
     // Clear the contributor record. Must be called everywhere
     // `contributions_this_cycle` is reset so the two stay in lockstep.
@@ -3582,24 +3228,6 @@ module njangi::njangi_circles {
     // ----------------------------------------------------------
     // Helper to convert cycle length to milliseconds
     // ----------------------------------------------------------
-    public fun cycle_length_in_milliseconds(circle: &Circle): u64 {
-        let cycle_length = config::get_cycle_length(&circle.id);
-        
-        // Convert cycle length to milliseconds
-        // 0 = weekly, 1 = monthly, 2 = quarterly, 3 = bi-weekly
-        if (cycle_length == 0) {
-            SEVEN_DAYS_MS // Weekly
-        } else if (cycle_length == 1) {
-            THIRTY_DAYS_MS // Monthly (30 days)
-        } else if (cycle_length == 2) {
-            THIRTY_DAYS_MS * 3 // Quarterly (90 days)
-        } else if (cycle_length == 3) {
-            SEVEN_DAYS_MS * 2 // Bi-weekly (14 days)
-        } else {
-            THIRTY_DAYS_MS // Default to monthly if unknown
-        }
-    }
-
     // Get the next member in rotation order who should receive a payout
     public fun get_next_payout_recipient(circle: &Circle): Option<address> {
         let rotation = &circle.rotation_order;
@@ -3618,19 +3246,6 @@ module njangi::njangi_circles {
         };
         
         option::some(recipient)
-    }
-    
-    // ----------------------------------------------------------
-    // Legacy-rail funding views — RETIRED in v11 with the legacy custody
-    // payout rail they gated. A round's funding is its escrow's own record
-    // (njangi_cycle_escrow::contributor_count / required_contributors).
-    // ----------------------------------------------------------
-    public fun current_cycle_contributing_members(_circle: &Circle): u64 {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    public fun has_all_members_contributed(_circle: &Circle): bool {
-        abort E_DEPRECATED_ENTRYPOINT
     }
     
     // ----------------------------------------------------------
@@ -3717,34 +3332,8 @@ module njangi::njangi_circles {
     // Time-Based Automation Helper Functions
     // ----------------------------------------------------------
 
-    // Check if a circle's payout is overdue
-    public fun is_payout_overdue(circle: &Circle, clock: &Clock): bool {
-        // Only check active circles
-        if (!circle.is_active) {
-            return false
-        };
-
-        // Don't consider paused circles as overdue
-        if (circle.paused_after_cycle) {
-            return false
-        };
-
-        let current_time = clock::timestamp_ms(clock);
-        current_time > circle.next_payout_time
-    }
-
     // Note: Batch processing will be handled in the automation service
     // Individual circle checking is done via is_circle_ready_for_automated_payout
-
-    // Legacy automated-payout readiness — RETIRED in v11 (see above).
-    public fun is_circle_ready_for_automated_payout(_circle: &Circle, _clock: &Clock): bool {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    // Legacy automated-payout status — RETIRED in v11 (see above).
-    public fun get_automation_status(_circle: &Circle, _clock: &Clock): AutomationStatus {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
 
     // Calculate time remaining until next payout (0 if overdue)
     public fun get_time_until_payout(circle: &Circle, clock: &Clock): u64 {
@@ -3758,88 +3347,8 @@ module njangi::njangi_circles {
         }
     }
 
-    // Calculate how long a payout has been overdue (0 if not overdue)
-    public fun get_overdue_duration(circle: &Circle, clock: &Clock): u64 {
-        let current_time = clock::timestamp_ms(clock);
-        let next_payout = circle.next_payout_time;
-        
-        if (current_time <= next_payout) {
-            0
-        } else {
-            current_time - next_payout
-        }
-    }
-
-    // Check if circle should send warning notifications
-    public fun should_send_warning(circle: &Circle, clock: &Clock, warning_hours: u64): bool {
-        // Only for active, non-paused circles
-        if (!circle.is_active || circle.paused_after_cycle) {
-            return false
-        };
-
-        let time_until = get_time_until_payout(circle, clock);
-        let warning_threshold_ms = warning_hours * 3_600_000; // Convert hours to milliseconds
-        
-        // Send warning if time remaining is less than threshold but still positive
-        time_until > 0 && time_until <= warning_threshold_ms
-    }
-
-    // Get warning level for time-based notifications
-    public fun get_warning_level(circle: &Circle, clock: &Clock): u8 {
-        let time_until = get_time_until_payout(circle, clock);
-        
-        if (time_until == 0) {
-            4 // Overdue
-        } else if (time_until <= 3_600_000) { // 1 hour
-            3
-        } else if (time_until <= 21_600_000) { // 6 hours  
-            2
-        } else if (time_until <= 86_400_000) { // 24 hours
-            1
-        } else {
-            0 // No warning needed
-        }
-    }
-
-    // Caller-supplied automation events — RETIRED in v11: anyone could emit
-    // them about any circle. The views above stay.
-    public fun emit_automation_triggered(
-        _circle: &Circle,
-        _automation_type: vector<u8>,
-        _success: bool,
-        _details: vector<u8>,
-        _clock: &Clock
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    public fun emit_payout_overdue(_circle: &Circle, _clock: &Clock) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    public fun emit_automation_failed(
-        _circle: &Circle,
-        _automation_type: vector<u8>,
-        _error_code: u64,
-        _error_message: vector<u8>,
-        _retry_count: u64,
-        _clock: &Clock
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    public fun emit_payout_warning(_circle: &Circle, _warning_level: u8, _clock: &Clock) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
     // Note: Batch automation status queries will be handled in the automation service
     // Individual circle status is available via get_automation_status
-
-    // Check if circle has valid rotation setup
-    public fun has_valid_rotation(circle: &Circle): bool {
-        let rotation_len = vector::length(&circle.rotation_order);
-        rotation_len > 0 && circle.current_position < rotation_len
-    }
 
     // ==========================================================
     // v11 — asset terms, deposit records, conversion, per-asset refunds

@@ -121,14 +121,6 @@ module njangi::whatsapp_integration {
         success: bool,
     }
 
-    #[allow(unused_field)]
-    public struct RateLimitExceeded has copy, drop {
-        link_id: ID,
-        circle_id: ID,
-        link_nonce: vector<u8>,
-        attempted_at: u64,
-    }
-
     public struct NewCycleStartedEvent has copy, drop {
         circle_id: ID,
         cycle: u64,

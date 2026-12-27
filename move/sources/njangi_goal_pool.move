@@ -83,8 +83,7 @@ module njangi::njangi_goal_pool {
     const E_GOAL_TOO_LONG: u64 = 524;
     // The goal's refund deadline has passed: only refunds are left.
     const E_DEADLINE_PASSED: u64 = 525;
-    // Mirrors njangi_circles::E_DEPRECATED_ENTRYPOINT.
-    const E_DEPRECATED_ENTRYPOINT: u64 = 89;
+    // 89 belonged to the entry points v11 retired; do not reuse it.
 
     /// The longest a goal can hold money before it pays out or refunds.
     const MAX_GOAL_DURATION_MS: u64 = 31_622_400_000; // 366 days
@@ -224,36 +223,6 @@ module njangi::njangi_goal_pool {
             name, beneficiary, goal_kind, target_amount, target_date_ms,
             deadline_ms, true, option::some(object::id(compliance_config)), clock, ctx,
         );
-    }
-
-    /// RETIRED: opened goals with no invite list, no amount limits and no
-    /// required end. Use `open_goal`.
-    public fun open<T>(
-        _name: vector<u8>,
-        _beneficiary: address,
-        _goal_kind: u8,
-        _target_amount: u64,
-        _target_date_ms: u64,
-        _deadline_ms: u64,
-        _clock: &Clock,
-        _ctx: &mut TxContext,
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    /// RETIRED: see `open`. Use `open_goal_with_gate`.
-    public fun open_with_gate<T>(
-        _name: vector<u8>,
-        _beneficiary: address,
-        _goal_kind: u8,
-        _target_amount: u64,
-        _target_date_ms: u64,
-        _deadline_ms: u64,
-        _compliance_config: &ComplianceConfig,
-        _clock: &Clock,
-        _ctx: &mut TxContext,
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
     }
 
     // What a new goal must satisfy beyond `open_internal`'s own checks.
@@ -418,28 +387,6 @@ module njangi::njangi_goal_pool {
         assert!(compliance::is_attestation_valid(config, attestation, clock), E_COMPLIANCE_ATTESTATION_INVALID);
         assert_may_contribute(pool, coin::value(&payment), registry, sender, clock);
         contribute_internal<T>(pool, payment, sender);
-    }
-
-    /// RETIRED: took money with no invite list and no limits. Use
-    /// `contribute_to_goal`.
-    public fun contribute<T>(
-        _pool: &mut GoalPool<T>,
-        _payment: Coin<T>,
-        _ctx: &mut TxContext,
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
-    }
-
-    /// RETIRED: see `contribute`. Use `contribute_to_goal_with_attestation`.
-    public fun contribute_with_attestation<T>(
-        _pool: &mut GoalPool<T>,
-        _payment: Coin<T>,
-        _attestation: &ComplianceAttestation,
-        _config: &ComplianceConfig,
-        _clock: &Clock,
-        _ctx: &mut TxContext,
-    ) {
-        abort E_DEPRECATED_ENTRYPOINT
     }
 
     // Launch limits, and no money into a goal that is already decided: once it
