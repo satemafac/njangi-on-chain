@@ -9,6 +9,7 @@ module njangi::njangi_goal_pool {
     use std::type_name;
 
     use njangi::njangi_compliance::{Self as compliance, ComplianceAttestation, ComplianceConfig};
+    use njangi::njangi_price_validator::{Self as price_validator, AssetRegistry};
 
     // ----------------------------------------------------------
     // Non-rotating goal pool.
@@ -33,15 +34,21 @@ module njangi::njangi_goal_pool {
     // Goal kinds:
     //   * AMOUNT (0): release unlocks when total_raised >= target_amount.
     //   * DATE   (1): release unlocks when clock >= target_date_ms.
-    // Optional `deadline_ms` (both kinds) is a contributor-protection backstop:
-    //   * AMOUNT goal: if the target is not met by the deadline, anyone may
-    //     cancel so contributors refund (a failed fundraiser).
-    //   * DATE goal: set the deadline AFTER the disbursement date; if the pot is
-    //     somehow never released by then, anyone may cancel so contributors
-    //     refund.
-    // A DATE goal opened with NO deadline disburses to the on-chain-disclosed
-    // beneficiary at the target date and has no later contributor refund — the
-    // contributors trust the disclosed beneficiary, like any group gift.
+    //   * AMOUNT_BY_DATE (2): release unlocks at whichever comes first.
+    //
+    // Every goal ends on its own, whatever its admin does:
+    //   * AMOUNT goals carry a `deadline_ms`. If the target is not met by then,
+    //     anyone may cancel and every contributor refunds.
+    //   * goals with a release date pay the disclosed beneficiary from that
+    //     date, and anyone may trigger it. They take no deadline.
+    // Neither date can be more than MAX_GOAL_DURATION_MS after opening.
+    // (Goals opened through the retired `open` may lack a deadline; only their
+    // admin can cancel those.)
+    //
+    // Launch limits (njangi_price_validator, "Launch limits"): opening a goal
+    // and every contribution read the canonical AssetRegistry's invite list and
+    // amount limits. `release`, `cancel*` and `claim_refund` never do, so
+    // removing an account or lowering a limit cannot trap or redirect money.
     // ----------------------------------------------------------
 
     // Error codes (500+ to avoid collisions with sibling modules:
@@ -69,6 +76,18 @@ module njangi::njangi_goal_pool {
     const E_COMPLIANCE_ATTESTATION_INVALID: u64 = 520;
     const E_COMPLIANCE_CONFIG_NOT_PINNED: u64 = 521;
     const E_COMPLIANCE_CONFIG_MISMATCH: u64 = 522;
+
+    // An AMOUNT goal must say when contributors can refund if it falls short.
+    const E_DEADLINE_REQUIRED: u64 = 523;
+    // The goal would end more than MAX_GOAL_DURATION_MS from now.
+    const E_GOAL_TOO_LONG: u64 = 524;
+    // The goal's refund deadline has passed: only refunds are left.
+    const E_DEADLINE_PASSED: u64 = 525;
+    // Mirrors njangi_circles::E_DEPRECATED_ENTRYPOINT.
+    const E_DEPRECATED_ENTRYPOINT: u64 = 89;
+
+    /// The longest a goal can hold money before it pays out or refunds.
+    const MAX_GOAL_DURATION_MS: u64 = 31_622_400_000; // 366 days
 
     const GOAL_KIND_AMOUNT: u8 = 0;
     const GOAL_KIND_DATE: u8 = 1;
@@ -162,27 +181,31 @@ module njangi::njangi_goal_pool {
     // Open
     // ----------------------------------------------------------
 
-    /// Open an un-gated goal pool. `sender` becomes the admin.
-    public fun open<T>(
+    /// Open a goal within the launch limits. `sender` becomes the admin.
+    public fun open_goal<T>(
         name: vector<u8>,
         beneficiary: address,
         goal_kind: u8,
         target_amount: u64,
         target_date_ms: u64,
         deadline_ms: u64,
+        registry: &AssetRegistry,
         clock: &Clock,
         ctx: &mut TxContext,
     ) {
+        assert_goal_terms<T>(
+            registry, beneficiary, goal_kind, target_amount, target_date_ms, deadline_ms, clock, ctx,
+        );
         open_internal<T>(
             name, beneficiary, goal_kind, target_amount, target_date_ms,
             deadline_ms, false, option::none<ID>(), clock, ctx,
         );
     }
 
-    /// Open a KYC-gated goal pool. Contributions must then come through
-    /// `contribute_with_attestation` carrying a valid attestation for the
-    /// exact `compliance_config` pinned here.
-    public fun open_with_gate<T>(
+    /// `open_goal`, KYC-gated. Contributions must then come through
+    /// `contribute_to_goal_with_attestation` carrying a valid attestation for
+    /// the exact `compliance_config` pinned here.
+    public fun open_goal_with_gate<T>(
         name: vector<u8>,
         beneficiary: address,
         goal_kind: u8,
@@ -190,13 +213,82 @@ module njangi::njangi_goal_pool {
         target_date_ms: u64,
         deadline_ms: u64,
         compliance_config: &ComplianceConfig,
+        registry: &AssetRegistry,
         clock: &Clock,
         ctx: &mut TxContext,
     ) {
+        assert_goal_terms<T>(
+            registry, beneficiary, goal_kind, target_amount, target_date_ms, deadline_ms, clock, ctx,
+        );
         open_internal<T>(
             name, beneficiary, goal_kind, target_amount, target_date_ms,
             deadline_ms, true, option::some(object::id(compliance_config)), clock, ctx,
         );
+    }
+
+    /// RETIRED: opened goals with no invite list, no amount limits and no
+    /// required end. Use `open_goal`.
+    public fun open<T>(
+        _name: vector<u8>,
+        _beneficiary: address,
+        _goal_kind: u8,
+        _target_amount: u64,
+        _target_date_ms: u64,
+        _deadline_ms: u64,
+        _clock: &Clock,
+        _ctx: &mut TxContext,
+    ) {
+        abort E_DEPRECATED_ENTRYPOINT
+    }
+
+    /// RETIRED: see `open`. Use `open_goal_with_gate`.
+    public fun open_with_gate<T>(
+        _name: vector<u8>,
+        _beneficiary: address,
+        _goal_kind: u8,
+        _target_amount: u64,
+        _target_date_ms: u64,
+        _deadline_ms: u64,
+        _compliance_config: &ComplianceConfig,
+        _clock: &Clock,
+        _ctx: &mut TxContext,
+    ) {
+        abort E_DEPRECATED_ENTRYPOINT
+    }
+
+    // What a new goal must satisfy beyond `open_internal`'s own checks.
+    fun assert_goal_terms<T>(
+        registry: &AssetRegistry,
+        beneficiary: address,
+        goal_kind: u8,
+        target_amount: u64,
+        target_date_ms: u64,
+        deadline_ms: u64,
+        clock: &Clock,
+        ctx: &TxContext,
+    ) {
+        price_validator::assert_usable<T>(registry, price_validator::flag_settlement());
+        price_validator::assert_may_commit(registry, tx_context::sender(ctx));
+        // The payout address can never be changed, so a mistyped one would
+        // lose the whole pot. While the launch is invite-only it must be an
+        // invited account too.
+        price_validator::assert_may_commit(registry, beneficiary);
+        let has_amount = goal_kind == GOAL_KIND_AMOUNT || goal_kind == GOAL_KIND_AMOUNT_BY_DATE;
+        price_validator::assert_within_limits<T>(
+            registry, 0, if (has_amount) { target_amount as u128 } else { 0 },
+        );
+
+        let ends_at = if (goal_kind == GOAL_KIND_AMOUNT) {
+            assert!(deadline_ms > 0, E_DEADLINE_REQUIRED);
+            deadline_ms
+        } else {
+            // It pays out at its date, so a refund deadline could only ever
+            // let a stranger cancel it early.
+            assert!(deadline_ms == 0, E_INVALID_DEADLINE);
+            target_date_ms
+        };
+        let now = clock::timestamp_ms(clock);
+        assert!(ends_at <= now + MAX_GOAL_DURATION_MS, E_GOAL_TOO_LONG);
     }
 
     fun open_internal<T>(
@@ -288,24 +380,31 @@ module njangi::njangi_goal_pool {
     // Contribute (accumulate, variable amount, repeat allowed)
     // ----------------------------------------------------------
 
-    /// Contribute any positive amount to an un-gated pool. Anyone may chip in.
-    public fun contribute<T>(
+    /// Contribute to an un-gated goal: an invited account, any positive amount
+    /// up to the coin's contribution limit, while the pot stays within the
+    /// coin's funds limit.
+    public fun contribute_to_goal<T>(
         pool: &mut GoalPool<T>,
         payment: Coin<T>,
+        registry: &AssetRegistry,
+        clock: &Clock,
         ctx: &mut TxContext,
     ) {
         assert!(!pool.requires_attestation, E_COMPLIANCE_ATTESTATION_REQUIRED);
-        contribute_internal<T>(pool, payment, tx_context::sender(ctx));
+        let sender = tx_context::sender(ctx);
+        assert_may_contribute(pool, coin::value(&payment), registry, sender, clock);
+        contribute_internal<T>(pool, payment, sender);
     }
 
-    /// Contribute to a KYC-gated pool. The attestation is borrowed (never
-    /// consumed) and must belong to the sender and validate against the EXACT
-    /// ComplianceConfig pinned on the pool.
-    public fun contribute_with_attestation<T>(
+    /// `contribute_to_goal` for a KYC-gated goal. The attestation is borrowed
+    /// (never consumed) and must belong to the sender and validate against the
+    /// EXACT ComplianceConfig pinned on the pool.
+    public fun contribute_to_goal_with_attestation<T>(
         pool: &mut GoalPool<T>,
         payment: Coin<T>,
         attestation: &ComplianceAttestation,
         config: &ComplianceConfig,
+        registry: &AssetRegistry,
         clock: &Clock,
         ctx: &mut TxContext,
     ) {
@@ -317,7 +416,54 @@ module njangi::njangi_goal_pool {
         assert!(compliance::subject(attestation) == sender, E_COMPLIANCE_ATTESTATION_INVALID);
         // Validity: folds in expected-issuer, revocation, and expiry.
         assert!(compliance::is_attestation_valid(config, attestation, clock), E_COMPLIANCE_ATTESTATION_INVALID);
+        assert_may_contribute(pool, coin::value(&payment), registry, sender, clock);
         contribute_internal<T>(pool, payment, sender);
+    }
+
+    /// RETIRED: took money with no invite list and no limits. Use
+    /// `contribute_to_goal`.
+    public fun contribute<T>(
+        _pool: &mut GoalPool<T>,
+        _payment: Coin<T>,
+        _ctx: &mut TxContext,
+    ) {
+        abort E_DEPRECATED_ENTRYPOINT
+    }
+
+    /// RETIRED: see `contribute`. Use `contribute_to_goal_with_attestation`.
+    public fun contribute_with_attestation<T>(
+        _pool: &mut GoalPool<T>,
+        _payment: Coin<T>,
+        _attestation: &ComplianceAttestation,
+        _config: &ComplianceConfig,
+        _clock: &Clock,
+        _ctx: &mut TxContext,
+    ) {
+        abort E_DEPRECATED_ENTRYPOINT
+    }
+
+    // Launch limits, and no money into a goal that is already decided: once it
+    // is met the pot belongs to the beneficiary, and after a missed deadline a
+    // late top-up could turn everyone's refund into a payout.
+    fun assert_may_contribute<T>(
+        pool: &GoalPool<T>,
+        amount: u64,
+        registry: &AssetRegistry,
+        sender: address,
+        clock: &Clock,
+    ) {
+        assert!(!pool.released, E_ALREADY_RELEASED);
+        assert!(!pool.cancelled, E_POOL_CANCELLED);
+        assert!(!is_goal_met_internal(pool, clock), E_GOAL_ALREADY_MET);
+        assert!(
+            pool.deadline_ms == 0 || clock::timestamp_ms(clock) <= pool.deadline_ms,
+            E_DEADLINE_PASSED,
+        );
+        price_validator::assert_usable<T>(registry, price_validator::flag_settlement());
+        price_validator::assert_may_commit(registry, sender);
+        price_validator::assert_within_limits<T>(
+            registry, amount, (pool.total_raised as u128) + (amount as u128),
+        );
     }
 
     fun contribute_internal<T>(
@@ -521,6 +667,30 @@ module njangi::njangi_goal_pool {
     #[test_only]
     const BENEFICIARY: address = @0xBEEF;
 
+    // The pool's own mechanics, below the launch limits. `open_goal` and
+    // `contribute_to_goal` are covered in tests/njangi_goal_limits_tests.move.
+    #[test_only]
+    public fun open_for_testing<T>(
+        name: vector<u8>,
+        beneficiary: address,
+        goal_kind: u8,
+        target_amount: u64,
+        target_date_ms: u64,
+        deadline_ms: u64,
+        clock: &Clock,
+        ctx: &mut TxContext,
+    ) {
+        open_internal<T>(
+            name, beneficiary, goal_kind, target_amount, target_date_ms,
+            deadline_ms, false, option::none<ID>(), clock, ctx,
+        );
+    }
+
+    #[test_only]
+    public fun contribute_for_testing<T>(pool: &mut GoalPool<T>, payment: Coin<T>, ctx: &mut TxContext) {
+        contribute_internal<T>(pool, payment, tx_context::sender(ctx));
+    }
+
     #[test_only]
     fun mint(amount: u64, ctx: &mut TxContext): Coin<SUI> {
         coin::mint_for_testing<SUI>(amount, ctx)
@@ -533,13 +703,13 @@ module njangi::njangi_goal_pool {
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
 
         // Admin opens a 1,000 MIST amount goal for BENEFICIARY.
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         // Alice contributes 400.
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             assert!(total_raised(&pool) == 400, 1);
             assert!(contributor_count(&pool) == 1, 2);
             assert!(contributed_by(&pool, ALICE) == 400, 3);
@@ -550,8 +720,8 @@ module njangi::njangi_goal_pool {
         ts::next_tx(&mut scenario, BOB);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(300, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
-            contribute<SUI>(&mut pool, mint(300, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(300, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(300, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             assert!(contributed_by(&pool, BOB) == 600, 4);
             assert!(contributor_count(&pool) == 2, 5);
             assert!(total_raised(&pool) == 1000, 6);
@@ -588,12 +758,12 @@ module njangi::njangi_goal_pool {
         let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
         clock::set_for_testing(&mut clock, 1_000);
 
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_DATE, 0, 5_000, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_DATE, 0, 5_000, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(750, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(750, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             assert!(!is_goal_met(&pool, &clock), 1); // before the date
             ts::return_shared(pool);
         };
@@ -619,18 +789,18 @@ module njangi::njangi_goal_pool {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
 
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 10_000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 10_000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             ts::return_shared(pool);
         };
         ts::next_tx(&mut scenario, BOB);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(600, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(600, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             ts::return_shared(pool);
         };
 
@@ -681,12 +851,12 @@ module njangi::njangi_goal_pool {
         let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
         clock::set_for_testing(&mut clock, 1_000);
 
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 10_000, 0, 2_000, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 10_000, 0, 2_000, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(500, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(500, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             ts::return_shared(pool);
         };
 
@@ -710,12 +880,12 @@ module njangi::njangi_goal_pool {
     fun test_release_before_goal_met_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             release<SUI>(&mut pool, &clock, ts::ctx(&mut scenario)); // only 400/1000
             ts::return_shared(pool);
         };
@@ -730,12 +900,12 @@ module njangi::njangi_goal_pool {
     fun test_double_release_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             release<SUI>(&mut pool, &clock, ts::ctx(&mut scenario));
             release<SUI>(&mut pool, &clock, ts::ctx(&mut scenario)); // second time
             ts::return_shared(pool);
@@ -751,14 +921,14 @@ module njangi::njangi_goal_pool {
     fun test_contribute_after_release_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             release<SUI>(&mut pool, &clock, ts::ctx(&mut scenario));
-            contribute<SUI>(&mut pool, mint(100, ts::ctx(&mut scenario)), ts::ctx(&mut scenario)); // blocked
+            contribute_for_testing<SUI>(&mut pool, mint(100, ts::ctx(&mut scenario)), ts::ctx(&mut scenario)); // blocked
             ts::return_shared(pool);
         };
 
@@ -772,12 +942,12 @@ module njangi::njangi_goal_pool {
     fun test_refund_without_cancel_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             claim_refund<SUI>(&mut pool, ts::ctx(&mut scenario)); // not cancelled
             ts::return_shared(pool);
         };
@@ -792,12 +962,12 @@ module njangi::njangi_goal_pool {
     fun test_double_refund_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(400, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             ts::return_shared(pool);
         };
         ts::next_tx(&mut scenario, ADMIN);
@@ -824,7 +994,7 @@ module njangi::njangi_goal_pool {
     fun test_non_admin_cancel_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, BOB);
         {
@@ -843,12 +1013,12 @@ module njangi::njangi_goal_pool {
     fun test_cancel_after_release_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             release<SUI>(&mut pool, &clock, ts::ctx(&mut scenario));
             ts::return_shared(pool);
         };
@@ -870,7 +1040,7 @@ module njangi::njangi_goal_pool {
         let mut scenario = ts::begin(ADMIN);
         let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
         clock::set_for_testing(&mut clock, 1_000);
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 10_000, 0, 5_000, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 10_000, 0, 5_000, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, CAROL);
         {
@@ -889,12 +1059,12 @@ module njangi::njangi_goal_pool {
     fun test_zero_contribution_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, coin::zero<SUI>(ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, coin::zero<SUI>(ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             ts::return_shared(pool);
         };
 
@@ -908,7 +1078,7 @@ module njangi::njangi_goal_pool {
     fun test_amount_goal_zero_target_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 0, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 0, 0, 0, &clock, ts::ctx(&mut scenario));
         clock::destroy_for_testing(clock);
         ts::end(scenario);
     }
@@ -920,7 +1090,7 @@ module njangi::njangi_goal_pool {
         let mut scenario = ts::begin(ADMIN);
         let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
         clock::set_for_testing(&mut clock, 10_000);
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_DATE, 0, 5_000, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_DATE, 0, 5_000, 0, &clock, ts::ctx(&mut scenario));
         clock::destroy_for_testing(clock);
         ts::end(scenario);
     }
@@ -931,12 +1101,12 @@ module njangi::njangi_goal_pool {
     fun test_admin_cancel_met_goal_aborts() {
         let mut scenario = ts::begin(ADMIN);
         let clock = clock::create_for_testing(ts::ctx(&mut scenario));
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT, 1000, 0, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario)); // meets target
+            contribute_for_testing<SUI>(&mut pool, mint(1000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario)); // meets target
             ts::return_shared(pool);
         };
         ts::next_tx(&mut scenario, ADMIN);
@@ -958,12 +1128,12 @@ module njangi::njangi_goal_pool {
         let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
         clock::set_for_testing(&mut clock, 1_000);
         // Target 10_000 by date 5_000.
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT_BY_DATE, 10_000, 5_000, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT_BY_DATE, 10_000, 5_000, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(3_000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(3_000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             assert!(!is_goal_met(&pool, &clock), 1); // under target, before date
             ts::return_shared(pool);
         };
@@ -996,12 +1166,12 @@ module njangi::njangi_goal_pool {
         let mut scenario = ts::begin(ADMIN);
         let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
         clock::set_for_testing(&mut clock, 1_000);
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT_BY_DATE, 1_000, 50_000, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT_BY_DATE, 1_000, 50_000, 0, &clock, ts::ctx(&mut scenario));
 
         ts::next_tx(&mut scenario, ALICE);
         {
             let mut pool = ts::take_shared<GoalPool<SUI>>(&scenario);
-            contribute<SUI>(&mut pool, mint(1_000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
+            contribute_for_testing<SUI>(&mut pool, mint(1_000, ts::ctx(&mut scenario)), ts::ctx(&mut scenario));
             assert!(is_goal_met(&pool, &clock), 1); // target hit well before the date
             release<SUI>(&mut pool, &clock, ts::ctx(&mut scenario));
             assert!(is_released(&pool), 2);
@@ -1019,7 +1189,7 @@ module njangi::njangi_goal_pool {
         let mut scenario = ts::begin(ADMIN);
         let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
         clock::set_for_testing(&mut clock, 1_000);
-        open<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT_BY_DATE, 0, 5_000, 0, &clock, ts::ctx(&mut scenario));
+        open_for_testing<SUI>(b"goal", BENEFICIARY, GOAL_KIND_AMOUNT_BY_DATE, 0, 5_000, 0, &clock, ts::ctx(&mut scenario));
         clock::destroy_for_testing(clock);
         ts::end(scenario);
     }

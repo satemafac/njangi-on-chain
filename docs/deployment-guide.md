@@ -203,8 +203,7 @@ sui client gas
 
 ### **2. Execute Deployment**
 ```bash
-# Interactive deployment
-./deploy.sh mainnet
+# deploy.sh refuses mainnet: follow docs/mainnet-rehearsal.md
 ```
 
 **Deployment Flow:**
@@ -223,7 +222,7 @@ The deployment script automatically:
 - ✅ Updates `.env.local` with appropriate variables:
   - `NEXT_PUBLIC_TESTNET_PACKAGE_ID` (testnet)
   - `NEXT_PUBLIC_MAINNET_PACKAGE_ID` (mainnet)
-- ✅ Syncs the browser package-lineage mirror in `src/lib/circle-chain.ts`
+- ✅ Syncs the browser package-lineage mirror in `src/lib/package-lineage.ts`
 - ✅ Displays deployment summary
 
 **Manual verification:**
@@ -300,7 +299,7 @@ cd move
 
 On success, the script now updates:
 - `.env.local`
-- `src/lib/circle-chain.ts`
+- `src/lib/package-lineage.ts`
 
 ### **Upgrade Existing Package**
 
@@ -316,7 +315,7 @@ sui client upgrade . \
 After a successful upgrade:
 - confirm `move/Published.toml` has the new `published-at`
 - update `.env.local` network package IDs
-- update `src/lib/circle-chain.ts` so `publishedAt` matches the new package and `originalId` preserves the package lineage root
+- update `src/lib/package-lineage.ts` so `publishedAt` matches the new package and `originalId` preserves the package lineage root
 - set the new package id in the Vercel Production env and redeploy: a Move publish never redeploys the web app, and `NEXT_PUBLIC_*` values are inlined at build time
 
 The `build_and_test.sh` script will now warn when you hit an upgrade-only path, but the upgrade transaction itself is still executed separately with `sui client upgrade`.

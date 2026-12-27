@@ -52,10 +52,12 @@ export const formatAutoReleaseDurationDays = (days: number): string =>
  * an organizer step. So the default is at least 60 days, and at least two
  * payout periods plus 14 days: 60 days for weekly and every-two-weeks
  * circles, 74 for monthly, 194 for quarterly. It is also the shortest away
- * period the create form offers; the organizer can only make it longer, or
- * switch the protection off.
+ * period the create form offers; the organizer can only make it longer, up to
+ * MAX_AWAY_PERIOD_DAYS.
  */
 export const DEFAULT_AWAY_PERIOD_FLOOR_DAYS = 60;
+/** The contract's ceiling (MAX_AUTO_RELEASE_DELAY_MS, abort 98). */
+export const MAX_AWAY_PERIOD_DAYS = 365;
 const AWAY_PERIOD_LATE_ROUND_ALLOWANCE_DAYS = 14;
 
 export const getDefaultAwayPeriodMs = (cycleLength: AutoReleaseCycleLength): number =>

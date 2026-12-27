@@ -108,6 +108,8 @@ Legend: 🟢 quick config (≤30 min) · 🟡 decision + action · 🔴 external
 - B: Full paid Move audit before ANY real money. Safest, but weeks + $$$ (typically $15k–$50k for a scope this size) before a single user.
 - C: Open public launch on internal review only. Not recommended — unbounded exposure on unaudited fund-holding code.
 
+_Update 2026-12-27: the allowlist and the caps are built and enforced by the contract, not yet published (`docs/launch-limits.md`). Starting caps chosen by the owner: $100 per contribution, $1,000 held by one circle._
+
 **Steps (if A):**
 1. Define the allowlist mechanism + caps (I can wire an allowlist gate + per-circle fund cap — small change).
 2. Line up the audit shop now (Move-specialist: OtterSec, Zellic, MoveBit, etc.); scope = the 4 new modules.

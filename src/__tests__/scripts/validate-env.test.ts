@@ -103,6 +103,20 @@ describe('validate-env coin types', () => {
     }
   });
 
+  it("accepts only Circle's native USDC on mainnet", () => {
+    const notNative = (usdc: string, network = 'mainnet') =>
+      validate(setVar(setVar(template, 'NEXT_PUBLIC_MAINNET_USDC', usdc), 'NEXT_PUBLIC_SUI_NETWORK', network))
+        .split('\n')
+        .filter((line) => line.includes("not Circle's native USDC"));
+    const NATIVE = '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC';
+    const BRIDGED = '0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::COIN';
+
+    expect(notNative(BRIDGED)).toHaveLength(1);
+    expect(notNative(NATIVE)).toEqual([]);
+    expect(notNative('')).toEqual([]);
+    expect(notNative(BRIDGED, 'testnet')).toEqual([]);
+  });
+
   it("leaves the other network's coin types alone", () => {
     const env = setVar(template, 'NEXT_PUBLIC_MAINNET_SUI_USDE', '0xyour_mainnet_sui_usde_type');
     expect(coinTypeErrors(validate(env))).toEqual([]);

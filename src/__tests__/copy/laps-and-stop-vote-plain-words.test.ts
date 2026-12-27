@@ -185,8 +185,7 @@ describe('the stop vote', () => {
     expect(circle).toMatch(/It doesn&apos;t wait for the\s+organizer\. \{STOP_REFUND_LINE\}/);
   });
 
-  it('only the organizer calls a stop vote (abort 7)', () => {
-    expect(moveFn('propose_emergency_stop')).toMatch(/assert!\(sender == circle\.admin, ENotAdmin\);/);
+  it('the manage page still explains abort 7, which packages through v13 raise for a member', () => {
     expect(circlesMove).toMatch(/const ENotAdmin: u64 = 7;/);
     expect(manageRegions.abortMap).toContain("case 7: return { code, message: 'Only the organizer can call a stop vote.' };");
   });

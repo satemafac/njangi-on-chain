@@ -8,6 +8,13 @@
 // generic apology (the raw value still goes to the console at the call
 // site), and human sentences pass through untouched.
 
+import {
+  CIRCLE_FUNDS_OVER_LIMIT_MESSAGE,
+  CONTRIBUTION_OVER_LIMIT_MESSAGE,
+  LIMITS_NOT_SET_MESSAGE,
+  NOT_INVITED_MESSAGE,
+} from './launch-limits-copy';
+
 export const GENERIC_USER_ERROR =
   'Something went wrong. Please try again — if it keeps happening, contact support.';
 
@@ -52,6 +59,40 @@ interface MoveAbortCopy {
 }
 
 const MOVE_ABORT_COPY: readonly MoveAbortCopy[] = [
+  { moduleName: 'njangi_price_validator', code: 113, message: NOT_INVITED_MESSAGE },
+  { moduleName: 'njangi_price_validator', code: 114, message: LIMITS_NOT_SET_MESSAGE },
+  { moduleName: 'njangi_price_validator', code: 115, message: CONTRIBUTION_OVER_LIMIT_MESSAGE },
+  { moduleName: 'njangi_price_validator', code: 116, message: CIRCLE_FUNDS_OVER_LIMIT_MESSAGE },
+  {
+    moduleName: 'njangi_goal_pool',
+    code: 518,
+    message: 'This goal is already reached, so it takes no more contributions.',
+  },
+  {
+    moduleName: 'njangi_goal_pool',
+    code: 525,
+    message: "This goal's date has passed, so it takes no more contributions. Refunds can be opened now.",
+  },
+  {
+    moduleName: 'njangi_goal_pool',
+    code: 502,
+    message: 'This goal was cancelled. Anyone who chipped in can take their money back.',
+  },
+  {
+    moduleName: 'njangi_goal_pool',
+    code: 501,
+    message: 'This pot was already paid out.',
+  },
+  {
+    moduleName: 'njangi_circles',
+    code: 97,
+    message: 'More members would let this circle hold more than the first launch allows.',
+  },
+  {
+    moduleName: 'njangi_cycle_escrow',
+    code: 244,
+    message: "A member hasn't paid their security deposit yet. The round can open once every member has.",
+  },
   {
     moduleName: 'njangi_cycle_escrow',
     code: 236,
@@ -113,6 +154,26 @@ const MOVE_ABORT_COPY: readonly MoveAbortCopy[] = [
     moduleName: 'njangi_circles',
     code: 94,
     message: 'A member can hold only one seat in the rotation. Remove the repeated name and try again.',
+  },
+  {
+    moduleName: 'njangi_circles',
+    code: 63,
+    message: 'Only active members with a security deposit in this circle can take part in a stop vote.',
+  },
+  {
+    moduleName: 'njangi_circle_config',
+    code: 64,
+    message: 'A stop vote is already open in this circle. Refresh to see it.',
+  },
+  {
+    moduleName: 'njangi_circles',
+    code: 99,
+    message: 'You called a stop vote in the last 30 days. Another member can call one now.',
+  },
+  {
+    moduleName: 'njangi_circles',
+    code: 101,
+    message: 'You’ve had your turn at the pot this lap, so a member still waiting for theirs has to call the stop vote.',
   },
   {
     moduleName: 'njangi_circles',

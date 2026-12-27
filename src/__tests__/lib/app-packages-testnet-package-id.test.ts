@@ -39,10 +39,7 @@ describe('KNOWN_PACKAGE_IDS.testnet (NJA-3976)', () => {
       '0xafdc1beeda48394d47ecfacf2f03592af72dd59f54887099551ca8c369c460cd',
     ]);
 
-    // Mainnet is untouched by this change.
-    expect(KNOWN_PACKAGE_IDS.mainnet).toEqual([
-      '0xcec9cfc2bd69cd02e302433333142db502ab1566fab71d8489630b164927177b',
-      '0x7bf5274804a6008ebfbd9bfe766defb7fd5aa5fe6777419c2b6531ec99120b55',
-    ]);
+    // Mainnet launches on a fresh lineage; its retired deployments are not ours.
+    expect(KNOWN_PACKAGE_IDS.mainnet).toEqual([]);
   });
 });

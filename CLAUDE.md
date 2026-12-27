@@ -514,7 +514,31 @@ Heroku is retired: Vercel is the only deploy target. The `Procfile`,
 | 12 | `0xa6817276…` | commit `1f3346ed` (a round's due date is floored at open time + 7 days, `MIN_ROUND_WINDOW_MS`, so a late-opened round is never born cancellable; one member, one seat, `E_DUPLICATE_ROTATION_SEAT` 94, and `set_rotation_position` moves a seated member; the planned close `complete_circle`: admin, paused at the end of a lap, no open round, 57 / 95 / 93, records a `CircleCompletion` dynamic field and emits `CircleCompleted`, then `refund_asset<T>` / `claim_own_refund<T>` return every deposit); published 2026-12-08 15:10Z with `sui` 1.85.2, tx `EX1z5CFe…`, ~1.94 SUI; `complete_circle` verified by devInspect (abort 57 on a running circle; v11 has no such function); no repair entrypoint; the app's "Close the circle" (chains `refund_asset<T>`) needs `NEXT_PUBLIC_CIRCLE_WIND_DOWN_ENABLED=true` set together with the package id; defines new types and an event (`circleCompletionPackageId`); superseded by v13 |
 | 13 | `0x3ba09c3a…` | PR #238 (Start, `activate_circle`, requires an active recovery state, abort 96 `E_RECOVERY_NOT_ACTIVE`); published 2026-12-09 21:01Z with `sui` 1.86.0, tx `CNqkjwJc…`, ~1.94 SUI, gas paid from the deployer's address balance; abort 96 verified by devInspect; defines no new types or events; no repair entrypoint; all references point here |
 
-**No Move change is waiting on a publish.** For the next upgrade use the
+**Waiting on a publish: launch limits** (`docs/launch-limits.md`): an invite
+list and per-coin amount limits on the AssetRegistry, both failing closed
+(aborts 113 to 117 in `njangi_price_validator`, 97 in `njangi_circles`), and
+a round opens only when every seat holds a deposit (244). Shared goals
+(`njangi_goal_pool`) read the same list and limits through `open_goal` and
+`contribute_to_goal`; `open`, `open_with_gate`, `contribute` and
+`contribute_with_attestation` are retired (89), and every goal ends within 366
+days (523 to 525). Right after that
+publish, before any client points at it, run `registry:setup -- set-limits`
+and `invite` (or `open-access` on testnet), then set
+`NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` with the package id: until the
+limits are set nobody can create a circle.
+
+**Also waiting on that publish: member stop votes**: members can call the stop
+vote (`propose_emergency_stop`; cooldown abort 99, already paid this lap 101),
+`create_circle_with_asset` requires the away protection (102) of at most 365
+days (98), and only Start, a new lap and the first open of each round restart
+the away period. No repair entrypoint. Set
+`NEXT_PUBLIC_MEMBER_STOP_VOTE_ENABLED=true` together with the package id. On
+the testnet lineage an organizer can still call v13's
+`heartbeat_admin_liveness` directly (old versions stay callable), so there the
+member vote is the reliable exit; the fresh mainnet lineage has no older
+version.
+
+For any upgrade use the
 CLI: `suiup install sui@testnet -y` when it lags the network (v12 needed
 1.85.2 for protocol 144; v13 used 1.86.0), make sure the deployer that holds
 the UpgradeCap can pay (v12 and v13 each cost ~1.94 SUI; the `--dry-run`
@@ -524,15 +548,17 @@ upgrade --upgrade-capability <cap from Published.toml>` from `move/` — the
 CLI holds the deployer key and rewrites `Published.toml` itself.
 
 **Mainnet (decided 2026-10-18)**: mainnet launches on a FRESH package
-lineage; the runbook is `docs/mainnet-publish-scope.md`. Never run
-`sui client upgrade` against the March 2026 v1 package `0x7bf52748…`
-(`[published.mainnet]` in `move/Published.toml`, and still the mainnet
-entry in `src/lib/package-lineage.ts` and `src/lib/app-packages.ts`).
+lineage; the order is `docs/mainnet-rehearsal.md` (background:
+`docs/mainnet-publish-scope.md`). Never use the March 2026 v1 package
+`0x7bf52748…`: it is out of `move/Published.toml` and the lineage tables on
+purpose. `njangi_upgrade_cap` in `move/config/mainnet.toml` stays `0x0` until
+the publish: any other cap named there would keep admin powers over the new
+lineage for good (`fresh-check` in `scripts/sync-package-lineage.mjs`).
 A compatible upgrade cannot remove public functions, so that lineage
 would keep its retired entry points for good. The fresh lineage's
 UpgradeCap and its AssetRegistry admin (`transfer_registry_admin`) both
 go to the operator multisig before the app points at the package;
-`npm run registry:setup -- <status|bless|register-usdc|transfer-admin|transfer-upgrade-cap>`
+`npm run registry:setup -- <status|bless|register-usdc|set-limits|invite|uninvite|open-access|invite-only|transfer-admin|transfer-upgrade-cap>`
 (`scripts/registry-setup.mjs`) does those steps dry-run first and signs
 only with `--yes`. Any mainnet publish needs the owner's explicit go-ahead.
 
@@ -553,7 +579,8 @@ where `init` never runs) gets `njangi_compliance::create_config`, signed
 with the UpgradeCap from `NJANGI_BOOTSTRAP_UPGRADE_CAP_ID` or
 `move/Published.toml`, which the active address must hold. Every check
 runs before the first signed call; when a read fails, the script stops with
-nothing signed or written. Reads go to `NEXT_PUBLIC_<NET>_RPC_URL` (override:
+nothing signed or written. Reads go to Sui GraphQL
+(`scripts/lib/graphql-rpc.ts`; a JSON-RPC endpoint can be named in
 `NJANGI_BOOTSTRAP_RPC_URL`). `npm run validate:env` rejects placeholder ids
 on the active network.
 

@@ -115,8 +115,9 @@ describe('what the stop gives back', () => {
     expect(manage.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(4);
     expect(manageRegions.stopDialogs.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(2);
     expect(manageRegions.recoveryCard.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(2);
-    // Circle page: the card that lets any member stop a circle whose vote passed.
-    expect(circle.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(1);
+    // Circle page: the card that lets any member stop a circle whose vote passed,
+    // and the dialog in which a member calls one.
+    expect(circle.match(/\{STOP_REFUND_LINE\}/g)).toHaveLength(2);
   });
 
   it('the sentence states its three facts: deposits back; a partly paid round\'s shares back on cancel, by its members, on the contribute page; a full round still collected by its recipient', () => {

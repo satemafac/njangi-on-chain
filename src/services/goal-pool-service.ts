@@ -13,6 +13,8 @@ import { SuiClient } from '@mysten/sui/client';
 import { getPackageIdForNetwork } from './network-config';
 import type { NetworkType } from './whatsapp-registry-service';
 import { preparePaymentCoin } from '../lib/payment-coin-builder';
+import { isLaunchLimitsEnabled } from '../config/feature-flags';
+import { getAssetRegistryId } from '../lib/v11-circle-tx';
 
 const CLOCK_OBJECT_ID = '0x6';
 const MODULE = 'njangi_goal_pool';
@@ -41,6 +43,18 @@ function packageIdFor(network: NetworkType): string {
 function requireAddr(value: string, name: string): string {
   if (!value) throw new Error(`Missing required argument: ${name}`);
   return value;
+}
+
+/**
+ * The AssetRegistry `open_goal` and `contribute_to_goal` read the launch limits
+ * from, or null on a package older than them, where the goal calls take no
+ * registry. NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED flips with the package id.
+ */
+function goalRegistryId(network: NetworkType): string | null {
+  if (!isLaunchLimitsEnabled()) return null;
+  const id = getAssetRegistryId(network);
+  if (!id) throw new Error('Shared goals are not set up on this network yet.');
+  return id;
 }
 
 export interface GoalPoolCallBase {
@@ -74,6 +88,7 @@ export interface OpenGoalPoolParams extends GoalPoolCallBase {
 export function buildOpenGoalPoolTx(params: OpenGoalPoolParams): BuildTransactionFn {
   const packageId = packageIdFor(params.network);
   const beneficiary = requireAddr(params.beneficiary, 'beneficiary');
+  const registryId = goalRegistryId(params.network);
   return (txb: Transaction) => {
     const baseArgs = [
       txb.pure.string(params.name),
@@ -86,15 +101,24 @@ export function buildOpenGoalPoolTx(params: OpenGoalPoolParams): BuildTransactio
     if (params.withComplianceGate) {
       const configId = requireAddr(params.complianceConfigId ?? '', 'complianceConfigId');
       txb.moveCall({
-        target: `${packageId}::${MODULE}::open_with_gate`,
+        target: `${packageId}::${MODULE}::${registryId ? 'open_goal_with_gate' : 'open_with_gate'}`,
         typeArguments: [params.coinType],
-        arguments: [...baseArgs, txb.object(configId), txb.object(CLOCK_OBJECT_ID)],
+        arguments: [
+          ...baseArgs,
+          txb.object(configId),
+          ...(registryId ? [txb.object(registryId)] : []),
+          txb.object(CLOCK_OBJECT_ID),
+        ],
       });
     } else {
       txb.moveCall({
-        target: `${packageId}::${MODULE}::open`,
+        target: `${packageId}::${MODULE}::${registryId ? 'open_goal' : 'open'}`,
         typeArguments: [params.coinType],
-        arguments: [...baseArgs, txb.object(CLOCK_OBJECT_ID)],
+        arguments: [
+          ...baseArgs,
+          ...(registryId ? [txb.object(registryId)] : []),
+          txb.object(CLOCK_OBJECT_ID),
+        ],
       });
     }
   };
@@ -121,6 +145,7 @@ export function buildContributeToPoolTx(params: ContributeToPoolParams): AsyncBu
   const packageId = packageIdFor(params.network);
   const poolId = requireAddr(params.poolId, 'poolId');
   const owner = requireAddr(params.ownerAddress, 'ownerAddress');
+  const registryId = goalRegistryId(params.network);
   return async (txb: Transaction, client: SuiClient) => {
     const { coinArg } = await preparePaymentCoin({
       txb,
@@ -133,21 +158,26 @@ export function buildContributeToPoolTx(params: ContributeToPoolParams): AsyncBu
       const attestationId = requireAddr(params.attestationObjectId, 'attestationObjectId');
       const configId = requireAddr(params.complianceConfigId ?? '', 'complianceConfigId');
       txb.moveCall({
-        target: `${packageId}::${MODULE}::contribute_with_attestation`,
+        target: `${packageId}::${MODULE}::${registryId ? 'contribute_to_goal_with_attestation' : 'contribute_with_attestation'}`,
         typeArguments: [params.coinType],
         arguments: [
           txb.object(poolId),
           coinArg,
           txb.object(attestationId),
           txb.object(configId),
+          ...(registryId ? [txb.object(registryId)] : []),
           txb.object(CLOCK_OBJECT_ID),
         ],
       });
     } else {
       txb.moveCall({
-        target: `${packageId}::${MODULE}::contribute`,
+        target: `${packageId}::${MODULE}::${registryId ? 'contribute_to_goal' : 'contribute'}`,
         typeArguments: [params.coinType],
-        arguments: [txb.object(poolId), coinArg],
+        arguments: [
+          txb.object(poolId),
+          coinArg,
+          ...(registryId ? [txb.object(registryId), txb.object(CLOCK_OBJECT_ID)] : []),
+        ],
       });
     }
   };
