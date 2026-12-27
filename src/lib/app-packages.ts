@@ -19,10 +19,9 @@ export const KNOWN_PACKAGE_IDS: Record<'testnet' | 'mainnet', string[]> = {
     '0xd0f586ee515a0289be671399c3a4550f96cd556592e10686b820cdba6a56ecdc',
     '0xafdc1beeda48394d47ecfacf2f03592af72dd59f54887099551ca8c369c460cd',
   ],
-  mainnet: [
-    '0xcec9cfc2bd69cd02e302433333142db502ab1566fab71d8489630b164927177b',
-    '0x7bf5274804a6008ebfbd9bfe766defb7fd5aa5fe6777419c2b6531ec99120b55',
-  ],
+  // None: mainnet starts on a fresh lineage and its earlier deployments
+  // (0xcec9cfc2…, 0x7bf52748…) are retired, so an object of theirs is not ours.
+  mainnet: [],
 };
 
 /**

@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 
 import { classifyPackageId } from './lib/contract-guard.ts';
+import { DEFAULT_USDC_COIN_TYPES, canonicalCoinType } from './lib/registry-setup.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -220,6 +221,21 @@ for (const key of coinTypeKeys) {
           : 'Leave it empty, or set the real coin type.'),
     );
   }
+}
+
+// Mainnet settles in Circle's own USDC and nothing else. The bridged coin
+// (0x5d4b3025…::coin::COIN) has the right shape, so only an exact match
+// catches it.
+const mainnetUsdc = currentNetwork === 'mainnet' ? read('NEXT_PUBLIC_MAINNET_USDC') : '';
+if (
+  mainnetUsdc &&
+  COIN_TYPE_PATTERN.test(mainnetUsdc) &&
+  canonicalCoinType(mainnetUsdc) !== canonicalCoinType(DEFAULT_USDC_COIN_TYPES.mainnet)
+) {
+  errors.push(
+    `NEXT_PUBLIC_MAINNET_USDC is "${mainnetUsdc}", not Circle's native USDC on Sui mainnet ` +
+      `(${DEFAULT_USDC_COIN_TYPES.mainnet}). Leave it empty to use the native coin.`,
+  );
 }
 
 // Vercel serverless migration (June 2026): per-process state (zkLogin

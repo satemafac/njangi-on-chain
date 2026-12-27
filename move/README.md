@@ -160,7 +160,7 @@ sui client upgrade . \
 After upgrade, sync:
 - `Published.toml`
 - `../.env.local`
-- `../src/lib/circle-chain.ts`
+- `../src/lib/package-lineage.ts`
 
 ## 💰 **Wallet Setup for Deployment**
 

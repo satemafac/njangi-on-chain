@@ -534,10 +534,12 @@ upgrade --upgrade-capability <cap from Published.toml>` from `move/` — the
 CLI holds the deployer key and rewrites `Published.toml` itself.
 
 **Mainnet (decided 2026-10-18)**: mainnet launches on a FRESH package
-lineage; the runbook is `docs/mainnet-publish-scope.md`. Never run
-`sui client upgrade` against the March 2026 v1 package `0x7bf52748…`
-(`[published.mainnet]` in `move/Published.toml`, and still the mainnet
-entry in `src/lib/package-lineage.ts` and `src/lib/app-packages.ts`).
+lineage; the order is `docs/mainnet-rehearsal.md` (background:
+`docs/mainnet-publish-scope.md`). Never use the March 2026 v1 package
+`0x7bf52748…`: it is out of `move/Published.toml` and the lineage tables on
+purpose. `njangi_upgrade_cap` in `move/config/mainnet.toml` stays `0x0` until
+the publish: any other cap named there would keep admin powers over the new
+lineage for good (`fresh-check` in `scripts/sync-package-lineage.mjs`).
 A compatible upgrade cannot remove public functions, so that lineage
 would keep its retired entry points for good. The fresh lineage's
 UpgradeCap and its AssetRegistry admin (`transfer_registry_admin`) both
@@ -563,7 +565,8 @@ where `init` never runs) gets `njangi_compliance::create_config`, signed
 with the UpgradeCap from `NJANGI_BOOTSTRAP_UPGRADE_CAP_ID` or
 `move/Published.toml`, which the active address must hold. Every check
 runs before the first signed call; when a read fails, the script stops with
-nothing signed or written. Reads go to `NEXT_PUBLIC_<NET>_RPC_URL` (override:
+nothing signed or written. Reads go to Sui GraphQL
+(`scripts/lib/graphql-rpc.ts`; a JSON-RPC endpoint can be named in
 `NJANGI_BOOTSTRAP_RPC_URL`). `npm run validate:env` rejects placeholder ids
 on the active network.
 

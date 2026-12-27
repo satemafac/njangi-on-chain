@@ -70,6 +70,10 @@ ensure_network_consistency() {
     sui_env=$(get_sui_env)
 
     if [[ -z "$sui_env" || "$move_network" == "unknown" ]]; then
+        if [[ "$BUILD_ONLY" != true ]]; then
+            echo -e "${RED}Unable to confirm that Move.toml and the Sui CLI name the same network. Refusing to go on to a publish.${NC}"
+            return 1
+        fi
         echo -e "${YELLOW}Unable to confirm Move/Sui network alignment. Proceeding without the consistency guard.${NC}"
         return 0
     fi
@@ -88,59 +92,12 @@ ensure_network_consistency() {
     return 0
 }
 
-extract_published_metadata_value() {
-    local network="$1"
-    local key="$2"
-    local published_file="Published.toml"
-
-    if [ ! -f "$published_file" ]; then
-        return 0
-    fi
-
-    awk -v section="[published.${network}]" -v key="$key" '
-        $0 == section { in_section = 1; next }
-        in_section && /^\[/ { in_section = 0 }
-        in_section && $1 == key {
-            gsub(/"/, "", $3)
-            print $3
-            exit
-        }
-    ' "$published_file"
-}
-
-update_circle_chain_lineage() {
+# src/lib/package-lineage.ts is what the app calls through. Returns non-zero
+# when it could not be brought in step with Published.toml.
+sync_package_lineage() {
     local network="$1"
     local package_id="$2"
-    local lineage_file="../src/lib/circle-chain.ts"
-
-    if [[ "$network" != "testnet" && "$network" != "mainnet" ]]; then
-        echo -e "${YELLOW}Skipping circle-chain.ts sync because the active Sui env is unknown.${NC}"
-        return 0
-    fi
-
-    if [ ! -f "$lineage_file" ]; then
-        echo -e "${YELLOW}Note: ${lineage_file} not found. Skipping package lineage sync.${NC}"
-        return 0
-    fi
-
-    local published_at
-    local original_id
-    published_at=$(extract_published_metadata_value "$network" "published-at")
-    original_id=$(extract_published_metadata_value "$network" "original-id")
-
-    published_at=${published_at:-$package_id}
-    original_id=${original_id:-$package_id}
-
-    # Brace-delimited group refs (${1}, not $1): the package ids start with "0x",
-    # so "$1${published_at}" would reach perl as "$10x..." and parse as the
-    # (empty) capture group 10, mangling the file. See commit b624a4a.
-    perl -0pi -e "s/(\\b${network}: \\{\\n\\s+publishedAt: ')[^']+(',\\n\\s+originalId: ')[^']+(',\\n\\s+\\},)/\${1}${published_at}\${2}${original_id}\${3}/s" "$lineage_file"
-
-    if grep -A3 "  ${network}: {" "$lineage_file" | grep -q "$published_at"; then
-        echo -e "${GREEN}✅ Updated src/lib/circle-chain.ts ${network} lineage: publishedAt=${published_at}, originalId=${original_id}${NC}"
-    else
-        echo -e "${YELLOW}Warning: attempted to sync src/lib/circle-chain.ts for ${network}, but could not verify the update.${NC}"
-    fi
+    node ../scripts/sync-package-lineage.mjs sync "$network" --package "$package_id"
 }
 
 # Function to display usage
@@ -297,6 +254,14 @@ if [ "$BUILD_ONLY" = true ]; then
     exit 0
 fi
 
+# This script only publishes fresh lineages. Stop before any gas is spent if
+# one is already recorded, or if the manifest names another lineage's upgrade key.
+PUBLISH_NETWORK=$(get_sui_env)
+if ! node ../scripts/sync-package-lineage.mjs fresh-check "$PUBLISH_NETWORK"; then
+    echo -e "${RED}Not publishing. See docs/mainnet-rehearsal.md.${NC}"
+    exit 1
+fi
+
 # Display active address and gas balance
 echo -e "${BLUE}Getting active address and gas balance...${NC}"
 ACTIVE_ADDRESS=$(sui client active-address | awk '{print $NF}')
@@ -325,13 +290,24 @@ echo -e "${YELLOW}If gas is insufficient, run: sui client gas ${ACTIVE_ADDRESS}$
 echo -e "${YELLOW}Do you want to publish the package to the active network? (y/n)${NC}"
 read publish_response
 
+if [[ "$PUBLISH_NETWORK" == "mainnet" && ( "$publish_response" == "y" || "$publish_response" == "Y" ) ]]; then
+    echo -e "${RED}This spends real SUI on MAINNET and cannot be undone.${NC}"
+    echo -e "${YELLOW}Type 'publish to mainnet' to go on:${NC}"
+    read mainnet_confirmation
+    if [[ "$mainnet_confirmation" != "publish to mainnet" ]]; then
+        echo -e "${BLUE}Not confirmed. Nothing was published.${NC}"
+        exit 1
+    fi
+fi
+
 if [[ "$publish_response" == "y" || "$publish_response" == "Y" ]]; then
-    # Ask for gas budget
-    echo -e "${YELLOW}Enter gas budget for publishing (default: 200000000):${NC}"
+    # Ask for gas budget. The last two testnet upgrades cost about 1.94 SUI,
+    # and a transaction that runs out of gas still pays for it.
+    echo -e "${YELLOW}Enter gas budget for publishing (default: 3000000000, 3 SUI):${NC}"
     read gas_budget
     
     # Set default if empty
-    gas_budget=${gas_budget:-200000000}
+    gas_budget=${gas_budget:-3000000000}
 
     PUBLISH_CMD=(sui client publish . --gas-budget "$gas_budget")
     PUBLISH_CMD_DISPLAY="sui client publish . --gas-budget ${gas_budget}"
@@ -390,6 +366,11 @@ if [[ "$publish_response" == "y" || "$publish_response" == "Y" ]]; then
         echo -e "${RED}Full error output:${NC}"
         echo "$PUBLISH_OUTPUT"
         
+        if [[ "$PUBLISH_NETWORK" == "mainnet" ]]; then
+            echo -e "${RED}Stopping. Check the active address on an explorer before trying again: a timed-out publish may still have landed.${NC}"
+            exit 1
+        fi
+
         echo -e "${YELLOW}Would you like to continue with testing using a previously published package? (y/n)${NC}"
         read continue_testing
         
@@ -406,6 +387,10 @@ if [[ "$publish_response" == "y" || "$publish_response" == "Y" ]]; then
             fi
         fi
     else
+        # Shown in full: it lists every object the publish created, with its
+        # type, and the transaction digest the approved list needs.
+        echo "$PUBLISH_OUTPUT"
+
         # Extract package ID from publish result
         PACKAGE_ID=$(echo "$PUBLISH_OUTPUT" | grep -o "PackageID: 0x[a-fA-F0-9]\{64\}" | grep -o "0x[a-fA-F0-9]\{64\}" | head -1)
         
@@ -435,12 +420,13 @@ if [[ "$publish_response" == "y" || "$publish_response" == "Y" ]]; then
         fi
     fi
     
+    ACTIVE_ENV="$PUBLISH_NETWORK"
+
     # Update .env.local with the new package ID
     ENV_FILE="../.env.local"
     if [ -f "$ENV_FILE" ]; then
         echo -e "${BLUE}Updating .env.local with the new package ID...${NC}"
 
-        ACTIVE_ENV=$(get_sui_env)
         ENV_KEYS=("NEXT_PUBLIC_PACKAGE_ID")
         if [[ "$ACTIVE_ENV" == "testnet" ]]; then
             ENV_KEYS+=("NEXT_PUBLIC_TESTNET_PACKAGE_ID" "NEXT_PUBLIC_TESTNET_WHATSAPP_PACKAGE_ID")
@@ -471,7 +457,13 @@ if [[ "$publish_response" == "y" || "$publish_response" == "Y" ]]; then
         fi
     fi
 
-    update_circle_chain_lineage "$ACTIVE_ENV" "$PACKAGE_ID"
+    if [ $PUBLISH_STATUS -eq 0 ] && ! sync_package_lineage "$ACTIVE_ENV" "$PACKAGE_ID"; then
+        echo -e "${RED}The package is published, but src/lib/package-lineage.ts was NOT updated. Fix the cause above, then run:${NC}"
+        echo -e "  node scripts/sync-package-lineage.mjs sync ${ACTIVE_ENV}"
+        echo -e "${RED}The bootstrap has not run either. Do not publish again; run:${NC}"
+        echo -e "  NJANGI_BOOTSTRAP_NETWORK=${ACTIVE_ENV} node scripts/bootstrap-package.mjs ${PACKAGE_ID}"
+        exit 1
+    fi
 
     # Phase 12 publish-readiness: auto-bootstrap the post-publish init
     # calls so the operator never has to copy object ids by hand. Wrapped
@@ -484,7 +476,6 @@ if [[ "$publish_response" == "y" || "$publish_response" == "Y" ]]; then
             (
                 cd ..
                 NJANGI_BOOTSTRAP_NETWORK="$ACTIVE_ENV" \
-                NJANGI_BOOTSTRAP_GAS_BUDGET="$gas_budget" \
                 node scripts/bootstrap-package.mjs "${bootstrap_args[@]}"
             )
             BOOTSTRAP_STATUS=$?

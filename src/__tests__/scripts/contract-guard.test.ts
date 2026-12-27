@@ -19,6 +19,8 @@ import path from 'path';
 
 import approvedContractsJson from '@/config/approved-contracts.json';
 import { getPublishedPackageMetadata } from '@/lib/package-lineage';
+import { manifestAddress } from '../../../scripts/lib/lineage-sync';
+import { publishedValue } from '../../../scripts/lib/registry-bootstrap';
 import {
   ChainReadError,
   checkNetwork,
@@ -93,6 +95,28 @@ describe('the approved list itself', () => {
   it('lists nothing for mainnet until the fresh lineage is published, so the retired package can never pass', () => {
     expect(manifest.networks.mainnet).toBeNull();
     expect(classifyPackageId(manifest, 'mainnet', OLD_MAINNET_PACKAGE).status).toBe('no-approved-contract');
+  });
+
+  // The publish pull request has to move all of these together. While mainnet has no approved lineage,
+  // the pin must be 0x0: any other value names a retired lineage's upgrade key, and a fresh publish
+  // would compile it in for good (scripts/lib/lineage-sync.ts).
+  it.each(['testnet', 'mainnet'] as const)('the %s upgrade-key pin, publish record and lineage table agree with the list', (network) => {
+    const pin = manifestAddress(readFileSync(path.join(repoRoot, `move/config/${network}.toml`), 'utf8'), 'njangi_upgrade_cap');
+    const toml = readFileSync(path.join(repoRoot, 'move/Published.toml'), 'utf8');
+    const listed = manifest.networks[network];
+    const lineage = getPublishedPackageMetadata(network);
+    if (!listed) {
+      expect(pin).toBe('0x0');
+      expect(publishedValue(toml, network, 'published-at')).toBeUndefined();
+      expect(lineage.publishedAt).toBeNull();
+      expect(lineage.originalId).toBeNull();
+      return;
+    }
+    expect(pin).toBe(listed.upgradeCap);
+    expect(publishedValue(toml, network, 'upgrade-capability')).toBe(listed.upgradeCap);
+    expect(publishedValue(toml, network, 'published-at')).toBe(latestApprovedVersion(listed)?.packageId);
+    expect(lineage.publishedAt).toBe(latestApprovedVersion(listed)?.packageId);
+    expect(lineage.originalId).toBe(listed.originalId);
   });
 
   it('rejects a list with a gap, a repeated id, a missing translation or a wrong original id', () => {

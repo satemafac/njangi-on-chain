@@ -21,7 +21,8 @@
 // Options: --env-file (default .env.local; also NJANGI_ENV_FILE), --network, --registry, --package, --cap (default: move/Published.toml's upgrade-capability
 // for the network), --coin (default: the network's USDC from src/config/coin-types.ts; on mainnet any
 // other coin is refused), --source-network (where register-usdc copies oracle id, max age and flags
-// from; default testnet), --to, --gas-budget, --graphql, --yes, --json.
+// from; default testnet), --source-registry (that network's registry, when it is not the env's: a
+// rehearsal lineage on testnet copies from the live testnet registry), --to, --gas-budget, --graphql, --yes, --json.
 //
 // Mainnet order (see MAINNET_ORDER): status → bless → register-usdc → set-limits → invite → transfer-admin → transfer-upgrade-cap → status.
 
@@ -185,9 +186,9 @@ async function main() {
     });
   } else if (command === 'register-usdc') {
     const want = canonicalCoinType(coinType);
-    const sourceRegistry = sourceNetwork === network ? registryId : (process.env[`NEXT_PUBLIC_${sourceNetwork.toUpperCase()}_NJANGI_ASSET_REGISTRY_ID`] || '').trim();
+    const sourceRegistry = opt('--source-registry') ? opt('--source-registry') : sourceNetwork === network ? registryId : (process.env[`NEXT_PUBLIC_${sourceNetwork.toUpperCase()}_NJANGI_ASSET_REGISTRY_ID`] || '').trim();
     if (!isId(sourceRegistry)) fail(`set NEXT_PUBLIC_${sourceNetwork.toUpperCase()}_NJANGI_ASSET_REGISTRY_ID: register-usdc copies the oracle id, max age and flags from the ${sourceNetwork} registry's USDC entry`, 2);
-    const sourceStatus = sourceNetwork === network ? status : await readRegistry(GRAPHQL_URLS[sourceNetwork], sourceRegistry);
+    const sourceStatus = sameAddress(sourceRegistry, registryId) ? status : await readRegistry(GRAPHQL_URLS[sourceNetwork], sourceRegistry);
     const source = usdcEntryOf(sourceStatus, DEFAULT_USDC_COIN_TYPES[sourceNetwork]);
     if (!source) fail(`the ${sourceNetwork} registry has no USDC entry to copy the oracle id, max age and flags from`, 2);
     say(`source (${sourceNetwork} USDC): oracle ${source.oracleIdHex} · max age ${source.maxAgeSecs}s · flags ${source.flags} (${flagNames(source.flags).join(', ')}) · ${source.decimals} dp`);
