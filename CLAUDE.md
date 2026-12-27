@@ -521,15 +521,17 @@ upgrade --upgrade-capability <cap from Published.toml>` from `move/` — the
 CLI holds the deployer key and rewrites `Published.toml` itself.
 
 **Mainnet (decided 2026-10-18)**: mainnet launches on a FRESH package
-lineage; the runbook is `docs/mainnet-publish-scope.md`. Never run
-`sui client upgrade` against the March 2026 v1 package `0x7bf52748…`
-(`[published.mainnet]` in `move/Published.toml`, and still the mainnet
-entry in `src/lib/package-lineage.ts` and `src/lib/app-packages.ts`).
+lineage; the order is `docs/mainnet-rehearsal.md` (background:
+`docs/mainnet-publish-scope.md`). Never use the March 2026 v1 package
+`0x7bf52748…`: it is out of `move/Published.toml` and the lineage tables on
+purpose. `njangi_upgrade_cap` in `move/config/mainnet.toml` stays `0x0` until
+the publish: any other cap named there would keep admin powers over the new
+lineage for good (`fresh-check` in `scripts/sync-package-lineage.mjs`).
 A compatible upgrade cannot remove public functions, so that lineage
 would keep its retired entry points for good. The fresh lineage's
 UpgradeCap and its AssetRegistry admin (`transfer_registry_admin`) both
 go to the operator multisig before the app points at the package;
-`npm run registry:setup -- <status|bless|register-usdc|transfer-admin|transfer-upgrade-cap>`
+`npm run registry:setup -- <status|bless|set-sui-flags|register-usdc|transfer-admin|transfer-upgrade-cap>`
 (`scripts/registry-setup.mjs`) does those steps dry-run first and signs
 only with `--yes`. Any mainnet publish needs the owner's explicit go-ahead.
 

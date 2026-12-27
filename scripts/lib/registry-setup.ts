@@ -203,6 +203,10 @@ export function registerWithMetadataPtb(packageId: string, registryId: string, c
     '--move-call', `${packageId}::${MODULE}::register_asset_with_metadata`, `<${prefixedCoinType(coinType)}>`, `@${registryId}`, `@${metadataId}`, 'price_id', `${maxAgeSecs}u64`, `${flags}u64`,
   ];
 }
+export function setFlagsPtb(packageId: string, registryId: string, coinType: string, flags: number): string[] {
+  const bytes = Array.from(Buffer.from(canonicalCoinType(coinType), 'utf8'));
+  return ['--make-move-vec', '<u8>', `[${bytes.join(',')}]`, '--assign', 'coin_type', '--move-call', `${packageId}::${MODULE}::set_asset_flags`, `@${registryId}`, 'coin_type', `${flags}u64`];
+}
 export function transferAdminPtb(packageId: string, registryId: string, to: string): string[] {
   return ['--move-call', `${packageId}::${MODULE}::transfer_registry_admin`, `@${registryId}`, `@${to}`];
 }
@@ -247,6 +251,22 @@ export function planRegisterUsdc(args: { status: RegistryStatus; packageId: stri
     ptb: registerWithMetadataPtb(args.packageId, status.registryId, want, args.metadata.id, source.oracleIdHex, source.maxAgeSecs, source.flags),
     signer: status.admin,
   };
+}
+
+/**
+ * init_registry seeds SUI with no role flags, and assert_usable refuses a coin without its role
+ * (E_ASSET_LACKS_ROLE), so until this runs no circle can settle or hold deposits in SUI. SUI gets
+ * settlement and deposit, never usd-pegged: what testnet has.
+ */
+export const SUI_FLAGS = FLAG_SETTLEMENT | FLAG_DEPOSIT;
+export function planSetSuiFlags(status: RegistryStatus, packageId: string, sender: string): Plan {
+  if (!sameAddress(status.admin, sender)) return { action: 'stop', reason: `the registry admin is ${status.admin}, but the CLI's active address is ${sender}` };
+  if (!status.canonical) return { action: 'stop', reason: 'the registry is not canonical yet; run bless first' };
+  const sui = status.assets.find((a) => a.coinType === SUI_CANONICAL);
+  if (!sui) return { action: 'stop', reason: 'SUI is not in the registry; init_registry should have seeded it' };
+  if (sui.flags === SUI_FLAGS) return { action: 'skip', reason: `SUI already has flags ${SUI_FLAGS} (${flagNames(SUI_FLAGS).join(', ')})` };
+  if (sui.flags !== 0) return { action: 'stop', reason: `SUI has flags ${sui.flags}, set on purpose by somebody; changing them is a separate decision` };
+  return { action: 'run', summary: `set_asset_flags for SUI on ${status.registryId}: ${SUI_FLAGS} (${flagNames(SUI_FLAGS).join(', ')})`, ptb: setFlagsPtb(packageId, status.registryId, SUI_CANONICAL, SUI_FLAGS), signer: status.admin };
 }
 
 export function planTransferAdmin(status: RegistryStatus, packageId: string, sender: string, to: string | undefined): Plan {
@@ -305,4 +325,4 @@ export function parseCliOutcome(output: string | Record<string, unknown>): CliOu
 }
 
 /** The order the mainnet runbook runs these in, for the printed reminder. */
-export const MAINNET_ORDER = ['status', 'bless', 'register-usdc', 'transfer-admin --to <multisig>', 'transfer-upgrade-cap --to <multisig>', 'status'] as const;
+export const MAINNET_ORDER = ['status', 'bless', 'set-sui-flags', 'register-usdc', 'transfer-admin --to <multisig>', 'transfer-upgrade-cap --to <multisig>', 'status'] as const;

@@ -33,9 +33,13 @@ export interface PublishedPackageMetadata {
 }
 
 const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> = {
+  // Nothing yet: mainnet launches on a fresh lineage (decided 2026-10-18), and
+  // the March 2026 package 0x7bf52748… is never used. The publish fills this
+  // in through scripts/sync-package-lineage.mjs. Version 1 will define every
+  // type itself, so all five fields get its id.
   mainnet: {
-    publishedAt: '0x7bf5274804a6008ebfbd9bfe766defb7fd5aa5fe6777419c2b6531ec99120b55',
-    originalId: '0x7bf5274804a6008ebfbd9bfe766defb7fd5aa5fe6777419c2b6531ec99120b55',
+    publishedAt: null,
+    originalId: null,
     timedEntriesPackageId: null,
     assetTermsPackageId: null,
     circleCompletionPackageId: null,
