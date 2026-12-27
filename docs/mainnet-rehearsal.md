@@ -1,7 +1,7 @@
 # Mainnet publish and key handover: the rehearsal
 
-**Status: the owner approved Parts A and B (testnet) on 2026-12-27, to run once PRs 299 and 300
-are merged. Part C is not approved. Nothing here has been run.** No package has been
+**Status: the owner approved Parts A and B (testnet) on 2026-12-27. Part C is not approved.
+Nothing here has been run.** No package has been
 published, no key moved and no transaction sent, on any network, to write it.
 
 **Who runs it:** the owner and the multisig signers, at their own terminals. No script holds a key,
@@ -34,8 +34,9 @@ Tick these before each part. A tick for one part is not a tick for the next.
 
 Already decided by the owner (2026-12-27): USDC only, $100 a contribution, $1,000 a circle, up to 15
 invited people, and shared goals (`njangi_goal_pool`) are on from launch day. The contract enforces
-the limits (`docs/launch-limits.md`). **Part B waits for PR 300** (members can call a stop), so the rehearsal publishes exactly what launch day will. This runbook leaves SUI switched off in
-the registry, so the contracts refuse SUI circles; the create page must stop offering SUI too.
+the limits (`docs/launch-limits.md`). This runbook leaves
+SUI switched off in the registry, so the contracts refuse SUI circles; the create page must stop
+offering SUI too.
 
 ## Which USDC
 
@@ -236,27 +237,38 @@ Then have the multisig call `bless_canonical` again (Stage 2 step 7), with `--pa
 
 ### B9. Use it
 
-Add `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` and your usual local sign-in settings to the copy's
-`.env.local`, run `npm run dev`, and with the three invited accounts:
+Switch on the features the new contracts carry. They are all off in `.env.example`, and without them
+the app calls retired functions: creating a circle or posting a deposit would fail with abort `89`.
 
-- [ ] an account that is not invited cannot create a circle, and neither can anyone above $100;
-- [ ] a SUI circle is refused;
-- [ ] create a USDC circle and invite two members;
-- [ ] all deposits held, circle started;
-- [ ] one round opened, paid by everyone and collected by the right person;
-- [ ] a second round left unpaid, and its paid share returned;
-- [ ] the emergency stop: every deposit comes back to its owner.
+```bash
+for f in ESCROW_TIMED_ENTRIES ESCROW_ROUND_GUARD ESCROW_FINALIZED_COLLECT V11 CIRCLE_WIND_DOWN MEMBER_STOP_VOTE LAUNCH_LIMITS GOAL_POOLS; do perl -pi -e "s/^NEXT_PUBLIC_${f}_ENABLED=.*/NEXT_PUBLIC_${f}_ENABLED=true/" .env.local; done; grep -c '^NEXT_PUBLIC_.*_ENABLED=true' .env.local
+```
 
-- [ ] a shared goal: create it, pay in from two accounts, and get the money out by each way the app
-  offers. An amount goal needs a date, and whoever receives the pot must be invited too. An account that
-  is not invited, and an amount above the limit, are refused.
+**Check.** It prints `9`: these eight, and swaps.
 
-For shared goals, first set `NEXT_PUBLIC_GOAL_POOLS_ENABLED=true` in the copy's `.env.local` and point
-the copy at the new package, or no goal will be listed. Mainnet has no such fixed id and needs no edit:
+Point shared goals at the new package too, or no goal will be listed. Mainnet needs no such edit:
 
 ```bash
 PKG="$PKG" perl -pi -e 's/0x5065df51[0-9a-f]+/$ENV{PKG}/' src/lib/goal-pool-discovery.ts
 ```
+
+Add your usual local sign-in settings, run `npm run dev`, and with the three invited accounts:
+
+- [ ] an account that is not invited cannot create a circle, and neither can anyone above $100;
+- [ ] a SUI circle is refused;
+- [ ] create a USDC circle (the away protection has no off switch, 365 days at most) and invite two
+  members;
+- [ ] all deposits held, an active delegate set, circle started;
+- [ ] one round opened, paid by everyone and collected by the right person;
+- [ ] a second round left unpaid, and its paid share returned;
+- [ ] a member who already collected this lap cannot call a stop vote (abort `101`);
+- [ ] a member who has not collected uses "Call a stop vote", a majority passes it, the circle is stopped,
+  and every deposit comes back to its owner;
+- [ ] a shared goal: create it, pay in from two accounts, and get the money out by each way the app
+  offers. An amount goal needs a date, and whoever receives the pot must be invited too. An account that
+  is not invited, and an amount above the limit, are refused.
+
+The 30-day limit between one member's stop votes (abort `99`) is covered by the Move tests instead.
 
 ### B10. Clean up
 
@@ -271,7 +283,7 @@ Every line needs a yes, with the evidence written next to it. One "no" or "not s
 | # | Check | How to know |
 |---|---|---|
 | 1 | Part B passed end to end on the commit being launched | The ticks above; no change under `move/` since |
-| 2 | CI is green on that commit, Move tests included | GitHub checks |
+| 2 | CI is green on that commit, and the Move tests pass with the **mainnet** manifest too (CI only runs testnet's) | GitHub checks; the `sui move test` in C1 |
 | 3 | The publish may start | In step C1, `fresh-check mainnet` passes |
 | 4 | The three real signers have signed together, each from their own device | Part A with the real keys' recipe, on testnet |
 | 5 | The mainnet multisig address was computed separately by two signers and matches, and it has signed one 0.001 SUI transfer on mainnet | Stage 1 steps 2 and 4 |
@@ -279,7 +291,7 @@ Every line needs a yes, with the evidence written next to it. One "no" or "not s
 | 7 | The CLI is not older than mainnet | `sui client publish` in C2 shows no version warning |
 | 8 | USDC is the native coin, or unset | `npm run validate:env` with the mainnet settings |
 | 9 | The app can read mainnet. It uses Sui gRPC and GraphQL first, but its JSON-RPC fallback, `sui-rpc.publicnode.com`, has shut down | With the mainnet settings, a local build's dashboard loads with no failed reads |
-| 10 | The invite list and limits, and PR 300 (members can call a stop), were in Part B, and the audit is settled | `status` in B5; decision 3 |
+| 10 | The invite list, the limits and the members' stop vote were in Part B, and the audit is settled | `status` in B5; decision 3 |
 | 11 | Terms and risk texts are final and counsel has signed off | `docs/legal-drafts/` has no open placeholders |
 | 12 | Somebody is on call for 48 hours, and two signers are reachable | Names and hours written here |
 
@@ -291,7 +303,7 @@ member sees changes until C7.
 **C1. Prepare.** Clean checkout of the approved commit:
 
 ```bash
-bash move/scripts/switch-network.sh mainnet && sui client switch --env mainnet && npm run validate:move-network && node scripts/sync-package-lineage.mjs fresh-check mainnet
+bash move/scripts/switch-network.sh mainnet && sui client switch --env mainnet && npm run validate:move-network && node scripts/sync-package-lineage.mjs fresh-check mainnet && (cd move && sui move test)
 ```
 
 **C2. Publish.** `cd move && ./build_and_test.sh`. It asks you to type `publish to mainnet`. Answer
@@ -314,9 +326,8 @@ the oracle id, age limit and roles are copied from it.
 **C6. Hand over.** B7 with the mainnet ids. `holders --network mainnet --require-all` must pass. Then
 merge C3's pull request and run `node scripts/contract-monitor.mjs --network mainnet`: it must say `ok`.
 
-**C7. Point the app at mainnet.** Steps 9 to 13 of `docs/mainnet-publish-scope.md`, with
-`NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` and `NEXT_PUBLIC_GOAL_POOLS_ENABLED=true` set together with the
-package id.
+**C7. Point the app at mainnet.** Steps 9 to 13 of `docs/mainnet-publish-scope.md`. Set the eight flags
+from B9 to `true` in Vercel together with the package id.
 
 **C8. First money.** The owner's own small USDC circle, with people who know it is a test: one full
 round, then close it and get every deposit back. Only then invite anyone else.
@@ -335,14 +346,17 @@ A published package cannot be removed. Rolling back means not using it.
 | C7, before any member's deposit | Set `NEXT_PUBLIC_SUI_NETWORK` back to `testnet` and redeploy | Nothing |
 | **After any real deposit** | **Do not switch back to testnet.** Members' money stays on mainnet, and they would lose the screens to collect it or get it back. Keep the site on mainnet, stop inviting, tell members, and return funds with the planned close or the emergency stop. A contract fix is an upgrade signed by two people | Depends on the fault |
 
-No key, the multisig's included, can move money out of a circle. The emergency stop needs the circle's
-own admin to propose it and its members to vote (PR 300 would let members propose it), so make sure each pilot circle's admin can be reached.
+No key, the multisig's included, can move money out of a circle. The organizer, or
+any active member with a deposit who has not collected this lap, can propose the emergency stop, and a
+majority has to pass it. Without a majority the exit is the away period, which only starting the
+circle, a new round or a new lap restarts (`docs/incident-playbook.md`, "What members can do
+themselves").
 
 ## What was checked, and what was not
 
 Checked on 2026-12-27, with Sui CLI 1.85.2 and read-only chain queries:
 
-- With the new mainnet config, the contracts build and all 333 Move tests pass (with PRs 298 and 301 in).
+- With the new mainnet config, the contracts build and all 354 Move tests pass (PRs 298, 300 and 301 in).
 - The pin problem is real: in a scratch test, an upgrade key from an unrelated package was refused,
   and was accepted once its id was the pin.
 - The publish script, against a stand-in for the Sui CLI: it updates the right file, refuses the March
@@ -358,7 +372,6 @@ Not checked:
 
 - **Every command above that signs.** They follow the existing runbooks and the scripts' own options,
   but Part B is their first run.
-- PR 300, which is not merged. Re-read B9 when it is.
 
 Worth fixing before the publish, because it is compiled in: the SUI/USD price feed id in
 `njangi_price_validator.move` (`5450dc95…`) matches no Pyth feed; Pyth's is `23d73151…`. No deposit,
