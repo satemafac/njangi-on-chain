@@ -12,16 +12,16 @@
 // WHO PAYS
 // Two rules, chosen by what the transaction does (sponsorship-class.ts):
 //   - Money coming BACK to a member (collecting a payout, shares refunded,
-//     a security deposit returned): on testnet, sponsored in EVERY circle,
-//     whatever the organizer's plan (founder's decision, 2026-12-08), so a
+//     a security deposit returned, and the stop, votes and recovery that
+//     release deposits): sponsored in EVERY circle, whatever the
+//     organizer's plan (founder's decision, 2026-12-08 and 2026-12-27), so a
 //     member funded only with USDC can always get their money out.
-//   - Everything else (deposits, shares, round opens, votes, …) is a
+//   - Everything else (deposits, shares, round opens, …) is a
 //     PREMIUM benefit funded by the circle ADMIN's subscription: if the
 //     circle's on-chain admin holds a premium entitlement, that circle's
 //     members transact gas-free.
-// Mainnet keeps the Premium rule for every transaction until counsel
-// advises. Both rules stay inside the fair-use caps below. Anything not
-// sponsored falls back to self-paid gas: nothing is ever *blocked*, it just
+// Both rules hold on testnet and mainnet, inside the fair-use caps below.
+// Anything not sponsored falls back to self-paid gas: nothing is ever *blocked*, it just
 // costs the member the small Sui network fee. The fund-flow itself
 // (contribute/claim/withdraw/recover) is NEVER paywalled; sponsorship only
 // removes friction.
@@ -178,6 +178,14 @@ export const SPONSORABLE_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   'njangi_cycle_escrow::contribute_round',
   'njangi_cycle_escrow::contribute_round_with_attestation',
   'njangi_cycle_escrow::release_invalid_round',
+  // Shared goals: only the ways money leaves a goal. `release` pays the whole
+  // pot to the receiver fixed when the goal was opened, `claim_refund` pays
+  // the signer their own recorded contribution, and the two cancels move no
+  // coins and only open refunds. Opening a goal and chipping in stay unlisted.
+  'njangi_goal_pool::release',
+  'njangi_goal_pool::claim_refund',
+  'njangi_goal_pool::cancel',
+  'njangi_goal_pool::cancel_after_deadline',
 ]);
 
 /**
@@ -213,7 +221,7 @@ export interface SponsorshipAssessmentInput {
   sponsorshipClass?: SponsorshipClass;
   /**
    * The active network. Money back is sponsored in every circle on testnet
-   * only; missing means the stricter rule.
+   * and mainnet; missing means the stricter rule.
    */
   network?: string | null;
 }
@@ -235,8 +243,8 @@ export function assessSponsorship(input: SponsorshipAssessmentInput): Sponsorshi
   if (input.usesGasCoinForValue) {
     return { sponsor: false, reason: 'sui_value_from_gas_coin' };
   }
-  // Money back on testnet is sponsored whatever the admin's plan; every
-  // other transaction, and everything on mainnet, needs a Premium admin.
+  // Money back is sponsored whatever the admin's plan; every other
+  // transaction needs a Premium admin.
   if (!input.adminIsPremium && requiresPremiumAdmin(input.sponsorshipClass, input.network)) {
     return { sponsor: false, reason: 'admin_not_premium' };
   }

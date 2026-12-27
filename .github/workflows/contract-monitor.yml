@@ -14,15 +14,18 @@ name: contract-monitor
 # It also goes red when it cannot read the chain at all (exit 2): silence
 # must never look like "all clear".
 #
+# monitor-ticker.yml starts it every 10 minutes. The cron below is a backup
+# that GitHub runs hours late (docs/monitoring-schedule.md).
+#
 # Alerts, in the `alert` job:
 #   - a critical finding opens an issue titled "Contract monitor alert: <CODE>"
 #     (one per code while it stays open), which notifies everyone watching
 #     the repository;
 #   - any red run posts to Slack/Discord when CONTRACT_ALERT_WEBHOOK or
 #     UPTIME_ALERT_WEBHOOK is set;
-#   - GitHub also emails a failed scheduled run to the account that last
-#     edited this file's schedule, if that account has Actions notifications
-#     on. Do not rely on that alone.
+#   - "could not check" opens one too (CHECK_FAILED), and the `recovered` job
+#     closes it when a later check passes. GitHub emails nobody about a
+#     failed run that the ticker started, so the issue is the alert.
 #
 # The check itself needs no secret and installs nothing: Node runs the script
 # as is, with a read-only token. It reads only public chain data and one
@@ -100,8 +103,7 @@ jobs:
       CODE: ${{ needs.monitor.outputs.code }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Open an issue for a critical finding
-        if: ${{ needs.monitor.outputs.outcome == 'critical' || needs.monitor.outputs.outcome == 'invalid-list' }}
+      - name: Open an issue
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -116,7 +118,7 @@ jobs:
             exit 0
           fi
           body=$(printf '%s\n\n```\n%s\n```\n\n%s\n\n%s\n' \
-            "The contract monitor found something that does not match the approved contract list." \
+            "The contract monitor found something that does not match the approved contract list, or could not check it." \
             "${HEADLINE:-See the run.}" \
             "Run: ${RUN_URL}" \
             "What it means and what to do: docs/contract-monitor.md. Close this issue once it is resolved; the monitor opens a new one if the finding comes back.")
@@ -141,6 +143,30 @@ jobs:
           ')
           curl -sS -X POST -H 'Content-Type: application/json' --data "$payload" "$WEBHOOK" \
             || echo "webhook post failed (non-fatal)"
+
+  recovered:
+    name: Close the "could not check" issue
+    needs: monitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/monitor-issue.sh
+          sparse-checkout-cone-mode: false
+
+      # Only this one. A critical finding stays open until a person closes it.
+      - name: Close it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          scripts/monitor-issue.sh close 'Contract monitor alert: CHECK_FAILED'
 
   approved-list-changed:
     name: Announce a change to the approved list

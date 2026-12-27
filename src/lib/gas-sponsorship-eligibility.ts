@@ -10,7 +10,7 @@
 // ADMIN (the on-chain `admin` field, i.e. the person who signed up and pays)
 // holds a Premium entitlement. The contributing member need not be premium —
 // the admin's subscription funds the whole circle's gas. The exception is
-// money coming back to a member on testnet (sponsorship-class.ts): sponsored
+// money coming back to a member (sponsorship-class.ts): sponsored
 // in every circle, so the admin's plan is not looked up for it.
 
 import { shouldSponsor, type SponsorshipDecision } from './gas-sponsorship';
@@ -136,6 +136,8 @@ export async function resolveEscrowSponsorship(
   // not asked: a billing outage must not make a member pay to get their own
   // money back. The admin read above still runs, and must find one: it is
   // what proves the billed id is a real circle, so usage is attributed to it.
+  // A shared goal has no circle: its own pool id arrives here, and the pool's
+  // `admin` field answers the same read (goal-sponsorship.ts).
   const premiumRequired = requiresPremiumAdmin(input.sponsorshipClass, input.network);
   if (!premiumRequired && !adminAddress) {
     return { sponsor: false, reason: 'no_circle_admin', circleId };

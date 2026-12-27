@@ -1,10 +1,11 @@
 name: uptime
 
 # Self-owned external LIVENESS monitor for the production deployment.
-# Runs on GitHub's scheduler (every 5 min, the cron floor) from outside Vercel,
-# so it catches an outage the in-app crons never could (a down app can't report
-# itself). On failure the run goes red — GitHub emails the repo admins by
-# default — and, if UPTIME_ALERT_WEBHOOK is set, posts to Slack/Discord too.
+# Runs on GitHub, outside Vercel, so it catches an outage the in-app crons
+# never could (a down app can't report itself). monitor-ticker.yml starts it
+# every 5 min; the cron below is a backup that GitHub runs hours late
+# (docs/monitoring-schedule.md). On failure it opens one issue assigned to the
+# repository owner and, if UPTIME_ALERT_WEBHOOK is set, posts to Slack/Discord.
 #
 # This probes /api/health in LIVENESS mode (no ?deep) — "is the app serving?".
 # It deliberately does NOT check the database: a DB query every 5 min would
@@ -24,10 +25,11 @@ on:
 
 permissions:
   contents: read
+  issues: write # one issue per outage, see scripts/monitor-issue.sh
 
 concurrency:
   group: uptime
-  cancel-in-progress: true
+  cancel-in-progress: false # never cut off a probe that is about to alert
 
 jobs:
   healthcheck:
@@ -38,6 +40,7 @@ jobs:
       # Override by setting an Actions *variable* named HEALTHCHECK_URL.
       # Must be the LIVENESS URL (no ?deep) so this probe never wakes Neon.
       HEALTHCHECK_URL: ${{ vars.HEALTHCHECK_URL || 'https://njangionchain.com/api/health' }}
+      ISSUE_TITLE: 'Uptime alert: the site is down'
     steps:
       - name: Probe health endpoint (liveness)
         id: probe
@@ -72,6 +75,32 @@ jobs:
             sleep 10
           done
 
+      - uses: actions/checkout@v7
+        if: ${{ always() && steps.probe.outputs.healthy }}
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/monitor-issue.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Open an issue
+        if: ${{ failure() && steps.probe.outputs.healthy == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CODE: ${{ steps.probe.outputs.code }}
+        run: |
+          scripts/monitor-issue.sh open "$ISSUE_TITLE" \
+            "The site did not answer its health check (last HTTP $CODE) after 3 attempts. Response steps: docs/incident-playbook.md."
+
+      - name: Close the issue once it passes again
+        if: ${{ steps.probe.outputs.healthy == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/monitor-issue.sh close "$ISSUE_TITLE"
+
       - name: Alert webhook (optional)
         if: failure()
         env:
@@ -79,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${WEBHOOK:-}" ]; then
-            echo "UPTIME_ALERT_WEBHOOK not set — relying on GitHub's failed-run email."
+            echo "UPTIME_ALERT_WEBHOOK not set — the issue is the alert."
             exit 0
           fi
           # Slack- and Discord-compatible {"text"|"content"} payload.

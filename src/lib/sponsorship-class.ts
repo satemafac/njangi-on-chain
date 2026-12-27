@@ -1,21 +1,24 @@
 // sponsorship-class.ts — which sponsorship rule a transaction falls under,
 // read from the Move calls it actually makes.
 //
-// Two rules (founder's decision for the testnet pilot, 2026-12-08):
+// Two rules (founder's decision: testnet 2026-12-08, mainnet 2026-12-27):
 //   - MONEY BACK: money coming back to a member. Collecting a payout, a
 //     round's shares going back to the members who paid them, and a
-//     security deposit going back to its member. On testnet the sponsor
+//     security deposit going back to its member, including the stop, the
+//     votes and the recovery that release deposits. Also a shared goal's
+//     payout and refunds, and the cancel that opens them. The sponsor
 //     covers these in EVERY circle, whatever the organizer's plan, so a
 //     member funded only with USDC can always get their money out.
 //   - PREMIUM BENEFIT: everything else (deposits, shares, round opens,
-//     votes, the stand-alone advance). Covered only when the circle's admin
-//     holds Premium, as before.
-// Mainnet keeps the Premium rule for everything until counsel advises.
+//     removing a member, the stand-alone advance). Covered only when the
+//     circle's admin holds Premium, as before.
+// Counsel should confirm the mainnet half before mainnet goes live
+// (docs/cex-transfer-asset-strategy.md, "Who pays on mainnet").
 //
 // The class comes from the transaction, never from the action label the
 // client sends. A transaction counts as money back only when EVERY Move
-// call in it is a money-back call (or one of the few calls that ride along
-// with one and move nothing), at least one call really pays money back, and
+// call in it is a money-back or recovery call (or one of the few calls that
+// ride along with one and move nothing), at least one is not a ride-along, and
 // it does nothing else with coins: no split, merge or vector, and a
 // transfer only of a coin a money-back call just paid out, to the address
 // the escrow's own `recipient` read returned. Anything mixed in (a share, a
@@ -49,6 +52,30 @@ export const MONEY_BACK_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   // Security deposits back to their members.
   'njangi_circles::claim_own_refund',
   'njangi_circles::refund_asset',
+  // A shared goal: the pot to its fixed receiver, and a contributor's own
+  // money back from a cancelled one.
+  'njangi_goal_pool::release',
+  'njangi_goal_pool::claim_refund',
+]);
+
+/**
+ * How a circle is stopped early so its deposits can go back: the proposal and
+ * its votes, the recovery they unlock, and the auto-release when the organizer
+ * goes quiet; and the cancels that open a shared goal's refunds. Some of these
+ * move no coins, but without them a member holding no SUI could not get their
+ * money out, so they count as money back.
+ */
+export const RECOVERY_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
+  'njangi_circles::propose_emergency_stop',
+  'njangi_circles::vote_emergency_stop',
+  'njangi_circles::stop_for_recovery',
+  'njangi_circles::execute_recovery',
+  'njangi_circles::execute_recovery_asset',
+  'njangi_circles::stop_for_auto_release',
+  'njangi_circles::trigger_auto_release',
+  'njangi_circles::trigger_auto_release_asset',
+  'njangi_goal_pool::cancel',
+  'njangi_goal_pool::cancel_after_deadline',
 ]);
 
 /**
@@ -65,6 +92,7 @@ export const MONEY_BACK_COMPANION_FUNCTIONS: readonly string[] = Object.freeze([
 ]);
 
 const MONEY_BACK = new Set(MONEY_BACK_MOVE_FUNCTIONS);
+const RECOVERY = new Set(RECOVERY_MOVE_FUNCTIONS);
 const COMPANION = new Set(MONEY_BACK_COMPANION_FUNCTIONS);
 const RECIPIENT_READ = 'njangi_cycle_escrow::recipient';
 
@@ -96,12 +124,12 @@ export function sponsorshipClassOf(data: TransactionData): SponsorshipClass {
     return index === null ? null : (calls[index] ?? null);
   };
 
-  let paysMoneyBack = false;
+  let bringsMoneyBack = false;
   for (let i = 0; i < data.commands.length; i += 1) {
     const command = data.commands[i];
     const call = calls[i];
     if (call !== null) {
-      if (MONEY_BACK.has(call)) paysMoneyBack = true;
+      if (MONEY_BACK.has(call) || RECOVERY.has(call)) bringsMoneyBack = true;
       else if (!COMPANION.has(call)) return 'premium_benefit';
       continue;
     }
@@ -120,16 +148,15 @@ export function sponsorshipClassOf(data: TransactionData): SponsorshipClass {
     // SplitCoins, MergeCoins, MakeMoveVec: no money-back route builds them.
     return 'premium_benefit';
   }
-  return paysMoneyBack ? 'money_back' : 'premium_benefit';
+  return bringsMoneyBack ? 'money_back' : 'premium_benefit';
 }
 
 /**
- * The networks where money back is sponsored in every circle. Testnet only:
- * on mainnet who funds it is counsel's question, so mainnet keeps the
- * Premium rule for every transaction.
+ * The networks where money back is sponsored in every circle: testnet and
+ * mainnet. Anything else, or a missing network, takes the Premium rule.
  */
 export function moneyBackSponsoredInEveryCircle(network: string | null | undefined): boolean {
-  return network === 'testnet';
+  return network === 'testnet' || network === 'mainnet';
 }
 
 /**

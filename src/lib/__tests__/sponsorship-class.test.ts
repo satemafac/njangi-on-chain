@@ -1,8 +1,8 @@
 /**
- * W18 (founder's decision 2026-12-08, "App pays collects + refunds"): money
- * coming back to a member is sponsored in every circle on testnet, whatever
- * the organizer's plan. Deposits, shares, opens and everything else stay a
- * Premium benefit, and mainnet keeps the Premium rule for everything.
+ * W18 (founder's decision 2026-12-08, "App pays collects + refunds", extended
+ * to mainnet 2026-12-27): money coming back to a member is sponsored in every
+ * circle, whatever the organizer's plan. Deposits, shares, opens and
+ * everything else stay a Premium benefit.
  *
  * The rule is read from the Move calls in the transaction, never from the
  * action label the client sends, so these tests build each route with the
@@ -48,7 +48,14 @@ import {
   buildTriggerAutoReleaseAssetTx,
   type V11CircleAssetPolicy,
 } from '../v11-circle-tx';
-import { buildVoteEmergencyStopTx } from '../zklogin-tx-builders';
+import {
+  buildCancelAfterDeadlineTx,
+  buildCancelTx,
+  buildClaimRefundTx,
+  buildReleaseTx,
+} from '@/services/goal-pool-service';
+import { goalSponsorRequest } from '../goal-sponsorship';
+import { buildProposeEmergencyStopTx, buildVoteEmergencyStopTx } from '../zklogin-tx-builders';
 
 const ADDR = (b: string) => '0x' + b.repeat(64);
 const USDC = `${ADDR('c')}::usdc::USDC`;
@@ -73,6 +80,8 @@ const stubClient = {
 
 const escrowBase = { network: 'testnet' as const, coinType: USDC, escrowId: ESCROW, circleId: CIRCLE };
 const walletBase = { packageId: TESTNET_PKG, circleId: CIRCLE, walletId: WALLET, coinType: USDC };
+
+const goalBase = { network: 'testnet' as const, coinType: USDC, poolId: ADDR('2') };
 
 type Route = { name: string; tx: () => Promise<Transaction> };
 
@@ -149,6 +158,30 @@ const ACTIONS: Record<string, { moneyBack: boolean; routes: Route[] }> = {
       { name: 'planned close of the circle', tx: async () => buildCompleteCircleTx(walletBase) },
     ],
   },
+  recovery: {
+    moneyBack: true,
+    routes: [
+      {
+        name: 'propose an emergency stop',
+        tx: async () => buildProposeEmergencyStopTx({ packageId: TESTNET_PKG, circleId: CIRCLE }),
+      },
+      {
+        name: 'vote on an emergency stop',
+        tx: async () => buildVoteEmergencyStopTx({ packageId: TESTNET_PKG, circleId: CIRCLE, yesVote: true }),
+      },
+      { name: 'execute the recovery', tx: async () => buildExecuteRecoveryAssetTx(walletBase) },
+      { name: 'auto-release', tx: async () => buildTriggerAutoReleaseAssetTx(walletBase) },
+    ],
+  },
+  'shared goal': {
+    moneyBack: true,
+    routes: [
+      { name: 'pay the pot out', tx: fromBuildFn(buildReleaseTx(goalBase)) },
+      { name: 'take a contribution back', tx: fromBuildFn(buildClaimRefundTx(goalBase)) },
+      { name: 'cancel by its organizer', tx: fromBuildFn(buildCancelTx(goalBase)) },
+      { name: 'cancel after a missed deadline', tx: fromBuildFn(buildCancelAfterDeadlineTx(goalBase)) },
+    ],
+  },
   contribute: {
     moneyBack: false,
     routes: [{ name: 'pay a USDC share', tx: fromBuildFn(shareFn) }],
@@ -186,7 +219,7 @@ const MATRIX = Object.entries(ACTIONS).flatMap(([action, { moneyBack, routes }])
   routes.flatMap((route) =>
     (['premium', 'free'] as const).flatMap((plan) =>
       (['testnet', 'mainnet'] as const).map((network) => {
-        const sponsored = plan === 'premium' || (moneyBack && network === 'testnet');
+        const sponsored = plan === 'premium' || moneyBack;
         return { action, route, plan, network, moneyBack, sponsored };
       }),
     ),
@@ -218,12 +251,45 @@ describe('the sponsorship matrix: {premium, free} × action × {testnet, mainnet
     },
   );
 
-  it('covers every cell: 2 plans × 6 actions × 2 networks, for every route', () => {
+  it('covers every cell: 2 plans × 8 actions × 2 networks, for every route', () => {
     expect(new Set(MATRIX.map((c) => c.action))).toEqual(
-      new Set(['collect', 'share refund', 'deposit refund', 'contribute', 'deposit', 'open']),
+      new Set(['collect', 'share refund', 'deposit refund', 'recovery', 'shared goal', 'contribute', 'deposit', 'open']),
     );
     const routes = Object.values(ACTIONS).reduce((n, a) => n + a.routes.length, 0);
     expect(MATRIX).toHaveLength(routes * 2 * 2);
+  });
+});
+
+describe('shared goals', () => {
+  it.each(['open', 'open_with_gate', 'open_goal', 'contribute', 'contribute_with_attestation', 'contribute_to_goal'])(
+    '%s is never sponsored, even for a Premium organizer',
+    (fn) => {
+      const tx = new Transaction();
+      buildClaimRefundTx(goalBase)(tx);
+      tx.moveCall({ target: `${TESTNET_PKG}::njangi_goal_pool::${fn}`, typeArguments: [USDC] });
+      expect(judgeSponsorableKind(tx.getData(), ALLOWED)).toMatchObject({
+        sponsorable: false,
+        reason: 'target_not_allowed',
+      });
+    },
+  );
+
+  it('a goal refund with a circle share mixed in takes the Premium rule', async () => {
+    const tx = fromBuildFn(async (txb) => {
+      buildClaimRefundTx(goalBase)(txb);
+      await shareFn(txb);
+    });
+    expect(await judge({ name: 'goal refund + share', tx })).toBe('premium_benefit');
+  });
+
+  it('bills the pool, which prepare can find among the transaction inputs', async () => {
+    const { context } = goalSponsorRequest('claimGoalRefund', goalBase.poolId);
+    expect(context).toEqual({ circleId: goalBase.poolId });
+    for (const route of ACTIONS['shared goal'].routes) {
+      // Offline, a builder's object inputs are still unresolved ids.
+      const ids = (await route.tx()).getData().inputs.map((input) => input.UnresolvedObject?.objectId);
+      expect(ids).toContain(goalBase.poolId);
+    }
   });
 });
 
@@ -254,16 +320,10 @@ describe('the class comes from the Move calls, not from what the transaction is 
         return tx;
       },
     },
-    // Not on the founder's money-back list: they stay a Premium benefit.
-    { name: 'execute the recovery', tx: async () => buildExecuteRecoveryAssetTx(walletBase) },
-    { name: 'auto-release', tx: async () => buildTriggerAutoReleaseAssetTx(walletBase) },
+    // An organizer's housekeeping, not a member getting out.
     {
       name: "the admin's return deposit and remove member",
       tx: async () => buildAdminRemoveMemberAssetTx({ ...walletBase, memberAddress: MEMBER }),
-    },
-    {
-      name: 'vote on an emergency stop',
-      tx: async () => buildVoteEmergencyStopTx({ packageId: TESTNET_PKG, circleId: CIRCLE, yesVote: true }),
     },
   ];
 
@@ -305,6 +365,16 @@ describe('a transaction that mixes money back with anything else gets the strict
       }),
     },
     {
+      name: 'vote on a stop, then pay a share',
+      tx: fromBuildFn(async (txb) => {
+        txb.moveCall({
+          target: `${TESTNET_PKG}::njangi_circles::vote_emergency_stop`,
+          arguments: [txb.object(CIRCLE), txb.pure.bool(true), txb.object('0x6')],
+        });
+        await shareFn(txb);
+      }),
+    },
+    {
       name: 'claim a deposit back, then post a deposit',
       tx: fromBuildFn(async (txb) => {
         const refund = buildClaimOwnRefundTx(walletBase);
@@ -341,6 +411,21 @@ describe('a transaction that mixes money back with anything else gets the strict
       }),
     },
     {
+      name: 'cancel a stalled round and release its open-round marker',
+      tx: fromBuildFn((txb) => {
+        buildCancelUnfinalizedEscrowTx(escrowBase)(txb);
+        txb.moveCall({
+          target: `${TESTNET_PKG}::njangi_cycle_escrow::release_open_round`,
+          typeArguments: [USDC],
+          arguments: [txb.object(CIRCLE), txb.object(ESCROW)],
+        });
+      }),
+    },
+  ];
+
+  // Refund and recovery calls together are still only money coming back.
+  const allMoneyBack: Route[] = [
+    {
       name: 'refund an expired round, then vote on an emergency stop',
       tx: fromBuildFn((txb) => {
         buildRefundExpiredClaimTx(escrowBase)(txb);
@@ -365,18 +450,13 @@ describe('a transaction that mixes money back with anything else gets the strict
         });
       }),
     },
-    {
-      name: 'cancel a stalled round and release its open-round marker',
-      tx: fromBuildFn((txb) => {
-        buildCancelUnfinalizedEscrowTx(escrowBase)(txb);
-        txb.moveCall({
-          target: `${TESTNET_PKG}::njangi_cycle_escrow::release_open_round`,
-          typeArguments: [USDC],
-          arguments: [txb.object(CIRCLE), txb.object(ESCROW)],
-        });
-      }),
-    },
   ];
+
+  it.each(allMoneyBack.map((r) => [r.name, r] as const))('%s: covered for a free admin', async (_n, route) => {
+    const sponsorshipClass = await judge(route);
+    expect(sponsorshipClass).toBe('money_back');
+    expect(freeTestnet(sponsorshipClass)).toEqual({ sponsor: true, reason: 'eligible' });
+  });
 
   it.each(mixed.map((r) => [r.name, r] as const))('%s: Premium rule, declined for a free admin', async (_n, route) => {
     const sponsorshipClass = await judge(route);
@@ -474,16 +554,17 @@ describe('the class survives the bytes prepare actually reads', () => {
 });
 
 describe('the network rule', () => {
-  it('sponsors money back in every circle on testnet only', () => {
+  it('sponsors money back in every circle on testnet and mainnet only', () => {
     expect(moneyBackSponsoredInEveryCircle('testnet')).toBe(true);
-    expect(moneyBackSponsoredInEveryCircle('mainnet')).toBe(false);
+    expect(moneyBackSponsoredInEveryCircle('mainnet')).toBe(true);
     expect(moneyBackSponsoredInEveryCircle('devnet')).toBe(false);
     expect(moneyBackSponsoredInEveryCircle(undefined)).toBe(false);
   });
 
   it('a missing class or network takes the stricter rule', () => {
     expect(requiresPremiumAdmin('money_back', 'testnet')).toBe(false);
-    expect(requiresPremiumAdmin('money_back', 'mainnet')).toBe(true);
+    expect(requiresPremiumAdmin('money_back', 'mainnet')).toBe(false);
+    expect(requiresPremiumAdmin('premium_benefit', 'mainnet')).toBe(true);
     expect(requiresPremiumAdmin('money_back', undefined)).toBe(true);
     expect(requiresPremiumAdmin(undefined, 'testnet')).toBe(true);
     expect(requiresPremiumAdmin('premium_benefit', 'testnet')).toBe(true);

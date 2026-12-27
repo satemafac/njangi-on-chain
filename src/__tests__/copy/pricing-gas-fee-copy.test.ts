@@ -12,13 +12,13 @@
  * W18 (founder's decision 2026-12-08, "App pays collects + refunds"): on
  * testnet, money coming back to a member (collecting a payout, shares or a
  * deposit refunded) is sponsored in every circle, whatever the admin's plan;
- * Premium still covers deposits and shares paid in USDC, and mainnet keeps
- * the Premium rule for everything (sponsorship-class.ts). The FAQ answers
- * say so, scoped to the test network so they stay true on mainnet. Like the
+ * Premium still covers deposits and shares paid in USDC. Mainnet follows the
+ * same rule since 2026-12-27 (sponsorship-class.ts), but the FAQ answers stay
+ * scoped to the test network until mainnet goes live. Like the
  * FAQ cost answer (faq-cost-to-use-copy.test.ts), they say the fee "can be
  * covered … within fair-use limits" and fall back to the member paying, and
  * never that members never pay: caps run out, sponsorship can decline, and
- * some deposit returns (recovery, auto-release, removal) stay Premium.
+ * one deposit return (removing a member) stays Premium.
  *
  * No network, RPC, wallet or database is touched: assessSponsorship is the
  * pure policy core and DICTIONARIES is a plain object.
@@ -69,17 +69,17 @@ describe('pricing FAQ gas copy vs gas-sponsorship policy (NJA-2595)', () => {
   it('says collecting and refunds are covered in every circle on the test network, and that Premium covers paying in (W18)', () => {
     const free = { adminIsPremium: false, usesGasCoinForValue: false, packageId: PACKAGE_ID };
 
-    // What the code does: money back is covered for a free admin on testnet only...
+    // What the code does: money back is covered for a free admin...
     expect(assessSponsorship({ ...free, sponsorshipClass: 'money_back', network: 'testnet' })).toEqual({
       sponsor: true,
       reason: 'eligible',
     });
     expect(assessSponsorship({ ...free, sponsorshipClass: 'money_back', network: 'mainnet' })).toEqual({
-      sponsor: false,
-      reason: 'admin_not_premium',
+      sponsor: true,
+      reason: 'eligible',
     });
     expect(moneyBackSponsoredInEveryCircle('testnet')).toBe(true);
-    expect(moneyBackSponsoredInEveryCircle('mainnet')).toBe(false);
+    expect(moneyBackSponsoredInEveryCircle('mainnet')).toBe(true);
     // ...and paying in still needs a Premium admin, on any network.
     expect(assessSponsorship({ ...free, sponsorshipClass: 'premium_benefit', network: 'testnet' })).toEqual({
       sponsor: false,

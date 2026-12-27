@@ -81,18 +81,20 @@ Phase 1 ships three subsystems:
   (`src/lib/sponsored-first-signer.ts`), for opening a round (SUI or USDC,
   including the re-open after a refunded round), paying a USDC share,
   collecting, advancing and expired-claim refunds, and for how deposits come
-  back: the emergency stop (the admin's proposal, the members' votes), the
+  back: the emergency stop (the proposal and the votes), the
   recovery it unlocks, the auto-release, and the admin's Return Deposit &
   Remove Member (`src/lib/recovery-sponsorship.ts`). A SUI share is never
   sponsored: it is split from the gas coin, which under sponsorship is the
   sponsor's. Every decline falls back to the member's own gas; verify
   with gas owner != sender. Which rule applies is read from the PTB's Move
-  calls (`src/lib/sponsorship-class.ts`): on testnet, money coming BACK to
-  a member (collect, share refunds, deposit refunds and the planned close)
-  is sponsored in every circle; everything else needs the circle admin's
-  Premium, and a PTB mixing the two gets the Premium rule. Mainnet keeps
-  Premium-only until counsel advises. The plan is to launch on mainnet with
-  sponsorship billed to the admin's subscription, after counsel's advice.
+  calls (`src/lib/sponsorship-class.ts`): money coming BACK to
+  a member (collect, share refunds, deposit refunds, the planned close, and
+  the stop, votes, recovery and auto-release that release deposits), and a
+  shared goal's payout, refunds and cancels (`src/lib/goal-sponsorship.ts`,
+  billed to the pool's id), is sponsored in every circle; everything else needs the circle admin's
+  Premium, and a PTB mixing the two gets the Premium rule. Mainnet follows
+  the same two rules (founder's decision, 2026-12-27); counsel should
+  confirm before mainnet goes live.
   Everything else is paid by the user's own zkLogin account. The Enoki
   private key stays server-side: salt/zkProof behind `/api/zkLogin`,
   sponsorship behind `/api/sponsor/*`)
@@ -394,8 +396,9 @@ Practical consequences:
   on any id while that network's entry is `null`, as mainnet's is until the
   fresh lineage is listed), the scheduled monitor
   (`scripts/contract-monitor.mjs`, `.github/workflows/contract-monitor.yml`,
-  every 10 minutes from GitHub, no secrets) and the site (`/contract`,
-  `/api/contract-status`, `ContractChangeGate`).
+  started about every 10 minutes by `monitor-ticker.yml`, no secrets; GitHub's
+  own cron runs hours late, see `docs/monitoring-schedule.md`) and the site
+  (`/contract`, `/api/contract-status`, `ContractChangeGate`).
 - The monitor reads the lineage's UpgradeCap (newest package, version,
   holder) and the watched admin objects over Sui GraphQL, plus the package
   the live site reports. Exit 1 = act now, exit 2 = could not read the chain

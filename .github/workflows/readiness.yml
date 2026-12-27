@@ -16,6 +16,10 @@ name: readiness
 # consumed the whole month's allowance and the app was still locked out
 # 12 days later, since a spent quota is not refunded by reducing usage.
 #
+# monitor-ticker.yml starts it hourly; the cron below is a backup that GitHub
+# runs hours late (docs/monitoring-schedule.md). On failure it opens one issue
+# assigned to the repository owner.
+#
 # A DB outage is still caught within the hour, and app-level liveness
 # (uptime.yml, every 5 min, no DB) still catches app outages fast. On a paid
 # plan, tighten back to */30 or */15 for faster DB-outage detection.
@@ -27,10 +31,11 @@ on:
 
 permissions:
   contents: read
+  issues: write # one issue per outage, see scripts/monitor-issue.sh
 
 concurrency:
   group: readiness
-  cancel-in-progress: true
+  cancel-in-progress: false # never cut off a probe that is about to alert
 
 jobs:
   readiness:
@@ -41,6 +46,7 @@ jobs:
       # Override by setting an Actions *variable* named READINESS_URL.
       # Must include ?deep=1 so the endpoint actually runs the DB check.
       READINESS_URL: ${{ vars.READINESS_URL || 'https://njangionchain.com/api/health?deep=1' }}
+      ISSUE_TITLE: 'Readiness alert: the database is unreachable'
     steps:
       - name: Probe health endpoint (readiness)
         id: probe
@@ -76,6 +82,32 @@ jobs:
             sleep 10
           done
 
+      - uses: actions/checkout@v7
+        if: ${{ always() && steps.probe.outputs.ready }}
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/monitor-issue.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Open an issue
+        if: ${{ failure() && steps.probe.outputs.ready == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CODE: ${{ steps.probe.outputs.code }}
+        run: |
+          scripts/monitor-issue.sh open "$ISSUE_TITLE" \
+            "The site could not reach its database (last HTTP $CODE) after 3 attempts. Response steps: docs/incident-playbook.md."
+
+      - name: Close the issue once it passes again
+        if: ${{ steps.probe.outputs.ready == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/monitor-issue.sh close "$ISSUE_TITLE"
+
       - name: Alert webhook (optional)
         if: failure()
         env:
@@ -83,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${WEBHOOK:-}" ]; then
-            echo "UPTIME_ALERT_WEBHOOK not set — relying on GitHub's failed-run email."
+            echo "UPTIME_ALERT_WEBHOOK not set — the issue is the alert."
             exit 0
           fi
           msg="🟠 njangi-on-chain DB UNREACHABLE — $READINESS_URL readiness check failed (run ${{ github.run_id }})"

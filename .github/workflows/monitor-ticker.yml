@@ -1,0 +1,52 @@
+name: monitor-ticker
+
+# Starts the monitors on time. GitHub runs this repository's `schedule:`
+# triggers hours late (31 uptime runs in the week to 2026-12-27, where
+# "every 5 min" means 2,016), but it starts `workflow_dispatch` runs at once.
+# Each run of this workflow waits 5 minutes, starts every monitor that is
+# due, and queues the next run. See docs/monitoring-schedule.md.
+#
+# The wait is the wait timer of the `monitor-ticker` environment
+# (Settings > Environments), which holds no runner. Without the timer the run
+# goes red and does not queue another one.
+#
+# To stop it: disable this workflow in the Actions tab.
+
+on:
+  schedule:
+    # Only restarts the chain if it ever breaks; late is fine here.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One chain at a time: a scheduled start waits behind the running tick, and
+# the next queued tick replaces it.
+concurrency:
+  group: monitor-ticker
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    name: Start the monitors that are due
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: monitor-ticker
+      deployment: false # a timer, not a deployment
+    permissions:
+      contents: read
+      actions: write # start the monitors and the next tick
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/monitor-ticker.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Tick
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/monitor-ticker.mjs
