@@ -157,6 +157,26 @@ const MOVE_ABORT_COPY: readonly MoveAbortCopy[] = [
   },
   {
     moduleName: 'njangi_circles',
+    code: 63,
+    message: 'Only active members with a security deposit in this circle can take part in a stop vote.',
+  },
+  {
+    moduleName: 'njangi_circle_config',
+    code: 64,
+    message: 'A stop vote is already open in this circle. Refresh to see it.',
+  },
+  {
+    moduleName: 'njangi_circles',
+    code: 99,
+    message: 'You called a stop vote in the last 30 days. Another member can call one now.',
+  },
+  {
+    moduleName: 'njangi_circles',
+    code: 101,
+    message: 'You’ve had your turn at the pot this lap, so a member still waiting for theirs has to call the stop vote.',
+  },
+  {
+    moduleName: 'njangi_circles',
     code: 95,
     message: 'A round is still open. Settle it (or send its shares back) before closing the circle.',
   },

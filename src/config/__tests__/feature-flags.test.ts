@@ -15,6 +15,7 @@ import {
   isFinalizedEscrowCollectEnabled,
   isTimedEscrowEntriesEnabled,
   isCircleWindDownEnabled,
+  isMemberStopVoteEnabled,
   isGoalPoolsEnabled,
   disabledResponse,
 } from '@/config/feature-flags';
@@ -171,6 +172,36 @@ describe('planned-close flag', () => {
     for (const v of ['false', '1', 'yes', 'enabled', '']) {
       process.env[KEY] = v;
       expect(isCircleWindDownEnabled()).toBe(false);
+    }
+  });
+});
+
+describe('member stop-vote flag', () => {
+  // Packages through v13 refuse a member's stop vote (abort 7), so the button
+  // must stay off until the package that allows it is live.
+  const KEY = 'NEXT_PUBLIC_MEMBER_STOP_VOTE_ENABLED';
+  let original: string | undefined;
+
+  beforeEach(() => {
+    original = process.env[KEY];
+    delete process.env[KEY];
+  });
+
+  afterEach(() => {
+    if (original === undefined) delete process.env[KEY];
+    else process.env[KEY] = original;
+  });
+
+  it('defaults to OFF when unset', () => {
+    expect(isMemberStopVoteEnabled()).toBe(false);
+  });
+
+  it('enables only on an explicit true', () => {
+    process.env[KEY] = 'true';
+    expect(isMemberStopVoteEnabled()).toBe(true);
+    for (const v of ['false', '1', 'yes', 'enabled', '']) {
+      process.env[KEY] = v;
+      expect(isMemberStopVoteEnabled()).toBe(false);
     }
   });
 });

@@ -77,7 +77,7 @@ module njangi::njangi_launch_limits_tests {
             dollars * DOLLAR, deposit_dollars * DOLLAR,
             0, 0, 0, max_members, 0, vector[false, false],
             option::none(), option::none(), option::none(), option::none(),
-            false, false, 0, option::none(),
+            false, true, 5_184_000_000, option::some(BOB), // away protection (60 days), required
             &registry, clock, ts::ctx(scenario)
         );
         ts::return_shared(registry);

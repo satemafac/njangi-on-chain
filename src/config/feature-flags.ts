@@ -176,6 +176,17 @@ export function isCircleWindDownEnabled(): boolean {
 }
 
 /**
+ * A member's "Call a stop vote" on the circle page. Until the package with
+ * member-called votes is published, `propose_emergency_stop` accepts only the
+ * organizer (abort 7), so the button must stay off.
+ *
+ * Same rule as the flags above: flip it on together with that package id.
+ */
+export function isMemberStopVoteEnabled(): boolean {
+  return flagEnabled(process.env.NEXT_PUBLIC_MEMBER_STOP_VOTE_ENABLED);
+}
+
+/**
  * Launch limits: the invite list and per-coin amount limits the AssetRegistry
  * carries for a first launch (src/lib/launch-limits.ts). The CONTRACT enforces
  * them whatever this says; the flag only makes the app read them first, so a

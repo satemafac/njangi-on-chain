@@ -1,7 +1,7 @@
 // recovery-sponsorship.ts — what the recovery and deposit-return actions ask
 // the sponsor to cover.
 //
-// The emergency stop (the admin proposes it, the members vote), the recovery
+// The emergency stop (the admin or a member calls it, the members vote), the recovery
 // it unlocks, the auto-release when the admin goes quiet, and the admin's
 // "Return Deposit & Remove Member" are how deposits come back to members. A
 // member holding no SUI must be able to get theirs back, so each asks the

@@ -1,6 +1,5 @@
 /**
- * The away-period protection (on chain: auto-release) is on by default for
- * new circles, with a default long enough that a healthy circle never looks
+ * Every new circle has the away-period protection (on chain: auto-release), with a default long enough that a healthy circle never looks
  * abandoned: max(60 days, 2 × the payout interval + 14 days).
  *
  * Why the floor matters: opening a round did not restart the away clock, and
@@ -15,6 +14,7 @@ import path from 'path';
 import { extractUserFacingText } from '../../../scripts/lib/copy-guard';
 import {
   DEFAULT_AWAY_PERIOD_FLOOR_DAYS,
+  MAX_AWAY_PERIOD_DAYS,
   getDefaultAutoReleaseDelayMs,
   getDefaultAwayPeriodMs,
   getMinimumAutoReleaseDelayMs,
@@ -24,10 +24,8 @@ import {
 } from '@/lib/auto-release';
 import {
   AWAY_PROTECTION_COPY,
-  AWAY_PROTECTION_ON_BY_DEFAULT,
   DELEGATE_HEAD_START_HOURS,
   awayPeriodAfterCadenceChange,
-  awayPeriodAfterToggle,
   awayPeriodFloorBadge,
   awayPeriodHint,
   awayPeriodPresets,
@@ -93,19 +91,17 @@ describe('default away period', () => {
   });
 });
 
-describe('the create form starts with the protection on', () => {
-  it('is on by default with the default period', () => {
-    expect(AWAY_PROTECTION_ON_BY_DEFAULT).toBe(true);
+describe('the create form’s away period', () => {
+  it('starts at the default', () => {
     for (const cadence of CADENCES) {
       expect(initialAwayPeriod(cadence)).toEqual({
-        autoReleaseEnabled: true,
         autoReleaseDelayMs: getDefaultAwayPeriodMs(cadence),
       });
     }
   });
 
   it('follows the default when the cadence changes, and keeps a longer period', () => {
-    const weeklyDefault = { cycleLength: 'weekly' as const, autoReleaseEnabled: true, autoReleaseDelayMs: 60 * DAY };
+    const weeklyDefault = { cycleLength: 'weekly' as const, autoReleaseDelayMs: 60 * DAY };
     expect(awayPeriodAfterCadenceChange(weeklyDefault, 'monthly')).toBe(74 * DAY);
     expect(awayPeriodAfterCadenceChange(weeklyDefault, 'quarterly')).toBe(194 * DAY);
 
@@ -114,29 +110,34 @@ describe('the create form starts with the protection on', () => {
     // Too short for the new cadence: raised to its default.
     expect(awayPeriodAfterCadenceChange(lengthened, 'quarterly')).toBe(194 * DAY);
 
-    const off = { ...weeklyDefault, autoReleaseEnabled: false, autoReleaseDelayMs: 0 };
-    expect(awayPeriodAfterCadenceChange(off, 'monthly')).toBe(0);
-  });
-
-  it('switching it off clears the period; switching it on never goes below the default', () => {
-    expect(awayPeriodAfterToggle(false, 'monthly', 74 * DAY)).toBe(0);
-    expect(awayPeriodAfterToggle(true, 'monthly', 0)).toBe(74 * DAY);
-    expect(awayPeriodAfterToggle(true, 'monthly', 10 * DAY)).toBe(74 * DAY);
-    expect(awayPeriodAfterToggle(true, 'monthly', 100 * DAY)).toBe(100 * DAY);
+    // A draft saved while the protection could be switched off.
+    const off = { ...weeklyDefault, autoReleaseDelayMs: 0 };
+    expect(awayPeriodAfterCadenceChange(off, 'weekly')).toBe(60 * DAY);
   });
 
   it('refuses a period below the default and accepts the default or longer', () => {
     for (const cadence of CADENCES) {
-      const fields = { cycleLength: cadence, autoReleaseEnabled: true };
+      const fields = { cycleLength: cadence };
       const base = getDefaultAwayPeriodMs(cadence);
       expect(awayPeriodValidationError({ ...fields, autoReleaseDelayMs: base })).toBeNull();
       expect(awayPeriodValidationError({ ...fields, autoReleaseDelayMs: base + 30 * DAY })).toBeNull();
       expect(awayPeriodValidationError({ ...fields, autoReleaseDelayMs: base - DAY })).toBe(
         `The away period must be at least ${Math.round(base / DAY)} days for ${cadencePhrase(cadence)}.`,
       );
-      expect(
-        awayPeriodValidationError({ cycleLength: cadence, autoReleaseEnabled: false, autoReleaseDelayMs: 0 }),
-      ).toBeNull();
+      expect(awayPeriodValidationError({ ...fields, autoReleaseDelayMs: 0 })).not.toBeNull();
+    }
+  });
+
+  it('refuses a period over the contract’s ceiling, and every preset fits under it', () => {
+    const move = read('move/sources/njangi_circles.move');
+    const ceiling = Number(/MAX_AUTO_RELEASE_DELAY_MS: u64 = ([\d_]+);/.exec(move)![1].replace(/_/g, ''));
+    expect(MAX_AWAY_PERIOD_DAYS * DAY).toBe(ceiling);
+    for (const cadence of CADENCES) {
+      expect(awayPeriodValidationError({ cycleLength: cadence, autoReleaseDelayMs: ceiling })).toBeNull();
+      expect(awayPeriodValidationError({ cycleLength: cadence, autoReleaseDelayMs: ceiling + DAY })).toBe(
+        'The away period can be at most 365 days.',
+      );
+      for (const preset of awayPeriodPresets(cadence)) expect(preset.delayMs).toBeLessThanOrEqual(ceiling);
     }
   });
 
@@ -160,7 +161,7 @@ describe('the away section speaks plainly and matches the contract', () => {
       awayPeriodFloorBadge(cadence),
       cadencePhrase(cadence),
       ...awayPeriodPresets(cadence).map((preset) => preset.label),
-      awayPeriodValidationError({ cycleLength: cadence, autoReleaseEnabled: true, autoReleaseDelayMs: DAY }) ?? '',
+      awayPeriodValidationError({ cycleLength: cadence, autoReleaseDelayMs: DAY }) ?? '',
       ...awayProtectionSteps(getDefaultAwayPeriodMs(cadence)),
     ]),
   ];
@@ -170,7 +171,7 @@ describe('the away section speaks plainly and matches the contract', () => {
   });
 
   it('says opening a round restarts the away period', () => {
-    expect(awayProtectionSteps(60 * DAY)[0]).toMatch(/open a round/);
+    expect(awayProtectionSteps(60 * DAY)[0]).toMatch(/open a new round/);
     expect(awayProtectionSteps(60 * DAY)[0]).toMatch(/starts again/);
   });
 
@@ -187,8 +188,7 @@ describe('the away section speaks plainly and matches the contract', () => {
   });
 
   it('says it is fixed at creation and that a delegate is chosen before Start', () => {
-    expect(AWAY_PROTECTION_COPY.onBody).toMatch(/can’t switch this off or change the away period after you create/);
-    expect(AWAY_PROTECTION_COPY.offBody).toMatch(/can’t switch it on after you create/);
+    expect(AWAY_PROTECTION_COPY.onBody).toMatch(/can’t change the away period after you create/);
     expect(AWAY_PROTECTION_COPY.delegateNote).toMatch(/before you start the circle/);
     // The contract still has no way to change the setting after creation:
     // the config setter exists but nothing calls it.
@@ -207,13 +207,13 @@ describe('create-circle uses the new defaults', () => {
   it('starts the form from initialAwayPeriod and the away helpers', () => {
     expect(source).toContain('...initialAwayPeriod(');
     expect(source).toContain('awayPeriodAfterCadenceChange(prev, value)');
-    expect(source).toContain('awayPeriodAfterToggle(checked, prev.cycleLength, prev.autoReleaseDelayMs)');
     expect(source).toContain('awayPeriodValidationError(formData)');
-    expect(source).not.toMatch(/autoReleaseEnabled:\s*false/);
+    // The contract refuses a circle without it, so nothing here switches it off.
+    expect(source).not.toContain('autoReleaseEnabled');
   });
 
   it('keeps smart goals off whatever the form holds', () => {
-    expect(source).toContain('auto_release_enabled: isSmartGoal ? false : formData.autoReleaseEnabled');
+    expect(source).toContain('auto_release_enabled: !isSmartGoal');
     expect(source).toContain('auto_release_delay_ms: isSmartGoal ? 0 : formData.autoReleaseDelayMs');
   });
 

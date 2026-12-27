@@ -524,6 +524,17 @@ and `invite` (or `open-access` on testnet), then set
 `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` with the package id: until the
 limits are set nobody can create a circle.
 
+**Also waiting on that publish: member stop votes**: members can call the stop
+vote (`propose_emergency_stop`; cooldown abort 99, already paid this lap 101),
+`create_circle_with_asset` requires the away protection (102) of at most 365
+days (98), and only Start, a new lap and the first open of each round restart
+the away period. No repair entrypoint. Set
+`NEXT_PUBLIC_MEMBER_STOP_VOTE_ENABLED=true` together with the package id. On
+the testnet lineage an organizer can still call v13's
+`heartbeat_admin_liveness` directly (old versions stay callable), so there the
+member vote is the reliable exit; the fresh mainnet lineage has no older
+version.
+
 For any upgrade use the
 CLI: `suiup install sui@testnet -y` when it lags the network (v12 needed
 1.85.2 for protocol 144; v13 used 1.86.0), make sure the deployer that holds

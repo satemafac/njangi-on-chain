@@ -86,6 +86,18 @@ module njangi::njangi_circles {
     /// circle is stopped or refunded (an expired, unpassed vote is cleared
     /// first).
     const E_RECOVERY_NOT_ACTIVE: u64 = 96;
+    /// A new circle must carry the away protection (auto-release): it is the
+    /// members' exit when the organizer does nothing at all.
+    const E_AWAY_PROTECTION_REQUIRED: u64 = 102;
+    /// The away period is over `MAX_AUTO_RELEASE_DELAY_MS`. Without a ceiling
+    /// a period of centuries would switch the protection off in practice.
+    const E_AWAY_PERIOD_TOO_LONG: u64 = 98;
+    /// This member called a stop vote less than `MEMBER_STOP_VOTE_COOLDOWN_MS`
+    /// ago. Other members can still call one.
+    const E_STOP_VOTE_COOLDOWN: u64 = 99;
+    /// This member has had their turn at the pot this lap, so the vote is for
+    /// a member still waiting to call (see `propose_emergency_stop`).
+    const E_STOP_VOTE_AFTER_PAYOUT: u64 = 101;
     // More seats would let the circle hold more than the funds limit pinned
     // when it was created (`CircleFundsLimitKey`).
     const E_CIRCLE_FUNDS_OVER_LIMIT: u64 = 97;
@@ -99,6 +111,8 @@ module njangi::njangi_circles {
     const SEVEN_DAYS_MS: u64 = 604_800_000;    // 7 days in milliseconds
     const EMERGENCY_STOP_VOTING_WINDOW_MS: u64 = SEVEN_DAYS_MS;
     const AUTO_RELEASE_DELEGATE_GRACE_PERIOD_MS: u64 = 86_400_000; // 24 hours
+    const MAX_AUTO_RELEASE_DELAY_MS: u64 = 31_536_000_000; // 365 days
+    const MEMBER_STOP_VOTE_COOLDOWN_MS: u64 = THIRTY_DAYS_MS;
 
     const RECOVERY_TRIGGER_ROLE_VOTE_EXECUTION: u8 = 0;
     const RECOVERY_TRIGGER_ROLE_DELEGATE: u8 = 1;
@@ -732,6 +746,9 @@ module njangi::njangi_circles {
         clock: &Clock,
         ctx: &mut TxContext
     ) {
+        assert!(auto_release_enabled, E_AWAY_PROTECTION_REQUIRED);
+        assert!(auto_release_delay_ms <= MAX_AUTO_RELEASE_DELAY_MS, E_AWAY_PERIOD_TOO_LONG);
+
         let decimals = price_validator::assert_usable<T>(registry, price_validator::flag_settlement());
         let asset = core::coin_type_bytes<T>();
         let settles_in_sui = core::is_sui<T>();
@@ -821,7 +838,7 @@ module njangi::njangi_circles {
             settles_in_sui,
             auto_release_enabled,
             auto_release_delay_ms,
-            if (auto_release_enabled) { next_in_command } else { option::none() },
+            next_in_command,
             clock
         );
         config::attach_circle_config(&mut circle.id, circle_config);
@@ -1044,7 +1061,6 @@ module njangi::njangi_circles {
 
         // Update config using the config module
         config::toggle_auto_swap(&mut circle.id, enabled);
-        touch_admin_heartbeat(circle, clock);
         
         // Emit an event so frontend can track changes
         event::emit(AutoSwapToggled {
@@ -1138,7 +1154,6 @@ module njangi::njangi_circles {
             };
             option::none()
         };
-        touch_admin_heartbeat(circle, clock);
 
         event::emit(CircleAttestationRequirementChanged {
             circle_id: object::uid_to_inner(&circle.id),
@@ -1413,7 +1428,6 @@ module njangi::njangi_circles {
             ECircleNotPausedForConfigChange
         );
         set_rotation_position_internal(circle, member_addr, position);
-        touch_admin_heartbeat(circle, clock);
     }
     
     // ----------------------------------------------------------
@@ -1485,7 +1499,6 @@ module njangi::njangi_circles {
             sender,
             tx_context::epoch_timestamp_ms(ctx)
         );
-        touch_admin_heartbeat(circle, clock);
     }
     
     // ----------------------------------------------------------
@@ -1565,7 +1578,6 @@ module njangi::njangi_circles {
             circle.rotation_order,
             clock
         );
-        touch_admin_heartbeat(circle, clock);
 
         event::emit(MigrationStateDeclared {
             circle_id: object::uid_to_inner(&circle.id),
@@ -1626,7 +1638,6 @@ module njangi::njangi_circles {
         assert!(config::has_migration_ledger(&circle.id), EMigrationLedgerMissing);
 
         config::clear_migration_ledger(&mut circle.id);
-        touch_admin_heartbeat(circle, clock);
 
         event::emit(MigrationStateCleared {
             circle_id: object::uid_to_inner(&circle.id),
@@ -2046,6 +2057,11 @@ module njangi::njangi_circles {
         config::can_execute_recovery(&circle.id, clock)
     }
 
+    // Restarts the away period. Only steps that move the circle forward may
+    // call this: starting it, starting a new lap, and the first open of each
+    // new round (`heartbeat_admin_liveness`). None can be repeated at will, so
+    // an organizer cannot hold off the members' exit without running the
+    // circle. Settings, approvals, removals and seat changes do not count.
     fun touch_admin_heartbeat(circle: &mut Circle, clock: &Clock) {
         config::touch_admin_heartbeat(&mut circle.id, clock);
     }
@@ -2210,7 +2226,6 @@ module njangi::njangi_circles {
         
         // Add the member to the circle
         add_member(circle, member_addr, member);
-        touch_admin_heartbeat(circle, clock);
 
         // Mint the soulbound membership receipt for scalable discovery.
         issue_membership(object::uid_to_inner(&circle.id), member_addr, current_time, ctx);
@@ -2295,7 +2310,6 @@ module njangi::njangi_circles {
             i = i + 1;
         };
 
-        touch_admin_heartbeat(circle, clock);
     }
 
     // ----------------------------------------------------------
@@ -2341,7 +2355,6 @@ module njangi::njangi_circles {
                 deposit_amount: 0,
                 timestamp: clock::timestamp_ms(clock),
             });
-            touch_admin_heartbeat(circle, clock);
             return
         };
 
@@ -2363,7 +2376,6 @@ module njangi::njangi_circles {
             deposit_amount: 0,
             timestamp: clock::timestamp_ms(clock),
         });
-        touch_admin_heartbeat(circle, clock);
     }
 
     /// v11: removes a member from an inactive circle with pinned asset terms
@@ -2401,7 +2413,6 @@ module njangi::njangi_circles {
             deposit_amount: returned,
             timestamp: clock::timestamp_ms(clock),
         });
-        touch_admin_heartbeat(circle, clock);
     }
 
     // Drops the member's table entry and frees their rotation seat (the
@@ -2521,7 +2532,6 @@ module njangi::njangi_circles {
             dynamic_field::add(&mut circle.id, key, wallet_id);
         };
 
-        touch_admin_heartbeat(circle, clock);
     }
     
     // ----------------------------------------------------------
@@ -2591,7 +2601,6 @@ module njangi::njangi_circles {
         
         // Update the config
         config::set_max_members(&mut circle.id, new_max_members);
-        touch_admin_heartbeat(circle, clock);
         
         // Emit event
         event::emit(CircleMaxMembersUpdated {
@@ -2663,7 +2672,6 @@ module njangi::njangi_circles {
             cycle_day,
             tx_context::epoch_timestamp_ms(ctx)
         );
-        touch_admin_heartbeat(circle, clock);
 
         event::emit(CycleLimitsUpdated {
             circle_id: object::uid_to_inner(&circle.id),
@@ -2702,7 +2710,6 @@ module njangi::njangi_circles {
         };
 
         config::set_next_in_command(&mut circle.id, next_in_command);
-        touch_admin_heartbeat(circle, clock);
 
         event::emit(RecoveryDelegateUpdated {
             circle_id: object::uid_to_inner(&circle.id),
@@ -2712,12 +2719,35 @@ module njangi::njangi_circles {
         });
     }
 
+    /// The last round that restarted the away period.
+    public struct AwayClockRoundKey has copy, drop, store {}
+    public struct AwayClockRound has copy, drop, store { cycle_no: u64, position: u64 }
+
+    /// Restarts the away period for the round the circle has open, once per
+    /// round. The organizer's client chains it after the open. With no round
+    /// open, or for a round already counted (a repeat call, or a re-open
+    /// after a refund), it changes nothing: it must not abort, because that
+    /// would undo the open it rides with.
     public fun heartbeat_admin_liveness(
         circle: &mut Circle,
         clock: &Clock,
         ctx: &mut TxContext
     ) {
         assert!(tx_context::sender(ctx) == circle.admin, ENotAdmin);
+        if (!circle.is_active || option::is_none(&open_round(circle))) {
+            return
+        };
+        let round = AwayClockRound { cycle_no: circle.current_cycle, position: circle.current_position };
+        let key = AwayClockRoundKey {};
+        if (dynamic_field::exists_(&circle.id, key)) {
+            let counted = dynamic_field::borrow_mut<AwayClockRoundKey, AwayClockRound>(&mut circle.id, key);
+            if (*counted == round) {
+                return
+            };
+            *counted = round;
+        } else {
+            dynamic_field::add(&mut circle.id, key, round);
+        };
         touch_admin_heartbeat(circle, clock);
     }
 
@@ -3173,13 +3203,29 @@ module njangi::njangi_circles {
     // ----------------------------------------------------------
     // Emergency stop proposal and voting
     // ----------------------------------------------------------
+    /// When a member last called a stop vote (the organizer has no entry).
+    public struct MemberStopVoteKey has copy, drop, store { member: address }
+
+    /// Opens a stop vote. The organizer can, and so can any active member who
+    /// has a security deposit in the circle. A vote only stops the circle and
+    /// returns deposits to the members who paid them, and it still takes a
+    /// majority. For a member calling one:
+    /// - Someone who has had the pot this lap cannot call it, so members who
+    ///   were paid early cannot start the stop that spares them the rest of
+    ///   the lap. This lifts between laps, and once two payout periods pass
+    ///   with no organizer step, so nobody is locked in for good.
+    /// - One call per member per `MEMBER_STOP_VOTE_COOLDOWN_MS`, because an
+    ///   open vote blocks Start and delegate changes for up to seven days.
+    /// - It never restarts the away period.
     public fun propose_emergency_stop(
         circle: &mut Circle,
         clock: &Clock,
         ctx: &mut TxContext
     ) {
         let sender = tx_context::sender(ctx);
-        assert!(sender == circle.admin, ENotAdmin);
+        if (sender != circle.admin) {
+            assert_member_can_call_stop_vote(circle, sender, clock);
+        };
 
         clear_expired_recovery_proposal_if_needed(circle, clock);
 
@@ -3199,7 +3245,6 @@ module njangi::njangi_circles {
             deadline,
             clock
         );
-        touch_admin_heartbeat(circle, clock);
 
         event::emit(EmergencyStopProposed {
             circle_id: object::uid_to_inner(&circle.id),
@@ -3209,6 +3254,48 @@ module njangi::njangi_circles {
             deadline,
             timestamp: created_at,
         });
+    }
+
+    fun assert_member_can_call_stop_vote(circle: &mut Circle, member: address, clock: &Clock) {
+        assert!(
+            is_recovery_snapshot_eligible(circle, member) && has_deposit_at_stake(circle, member),
+            ERecoveryVoteNotEligible
+        );
+
+        let now = clock::timestamp_ms(clock);
+        let stalled_at = config::get_last_admin_heartbeat_at(&circle.id)
+            + 2 * config::get_min_auto_release_delay_ms_for_circle(&circle.id);
+        assert!(!has_had_turn_this_lap(circle, member) || now >= stalled_at, E_STOP_VOTE_AFTER_PAYOUT);
+
+        let key = MemberStopVoteKey { member };
+        if (dynamic_field::exists_(&circle.id, key)) {
+            let last = dynamic_field::borrow_mut<MemberStopVoteKey, u64>(&mut circle.id, key);
+            assert!(now >= *last + MEMBER_STOP_VOTE_COOLDOWN_MS, E_STOP_VOTE_COOLDOWN);
+            *last = now;
+        } else {
+            dynamic_field::add(&mut circle.id, key, now);
+        };
+    }
+
+    // True for a deposit in the v11 records, or on the member record of a
+    // circle that has not been converted yet.
+    fun has_deposit_at_stake(circle: &Circle, member: address): bool {
+        deposit_held(circle, member) > 0
+            || members::get_deposit_balance(table::borrow(&circle.members, member)) > 0
+    }
+
+    // Seats before the current one have collected this lap. The current seat
+    // counts too while its round is open: it can collect without advancing
+    // the circle, which would otherwise hide the payout.
+    fun has_had_turn_this_lap(circle: &Circle, member: address): bool {
+        if (!circle.is_active || circle.paused_after_cycle) {
+            return false
+        };
+        let (seated, seat) = vector::index_of(&circle.rotation_order, &member);
+        seated && (
+            seat < circle.current_position
+                || (seat == circle.current_position && option::is_some(&open_round(circle)))
+        )
     }
 
     public fun vote_emergency_stop(
@@ -3401,9 +3488,34 @@ module njangi::njangi_circles {
         !caller_is_admin && caller_is_snapshot_eligible
     }
 
+    // Who votes on a stop: the organizer and every active member with a
+    // recorded deposit. Not the payout order: the organizer sets that between
+    // laps, so it could leave depositors out, or add seats with nothing at
+    // stake to raise the majority. A circle not converted to v11 has no
+    // depositor list and still uses its payout order.
     fun snapshot_recovery_voters(circle: &Circle): vector<address> {
         let mut eligible_voters = vector::empty<address>();
-        let members_list = get_circle_members(circle);
+        let members_list = if (has_asset_policy(circle)) {
+            let mut stakeholders = vector[circle.admin];
+            let assets = &policy_ref(circle).assets;
+            let mut a = 0;
+            while (a < vector::length(assets)) {
+                let asset = vector::borrow(assets, a).asset;
+                let depositors = depositors_of(circle, asset);
+                let mut d = 0;
+                while (d < vector::length(&depositors)) {
+                    let depositor = *vector::borrow(&depositors, d);
+                    if (member_deposit_of(circle, depositor, asset) > 0) {
+                        vector::push_back(&mut stakeholders, depositor);
+                    };
+                    d = d + 1;
+                };
+                a = a + 1;
+            };
+            stakeholders
+        } else {
+            get_circle_members(circle)
+        };
         let mut i = 0;
         let member_count = vector::length(&members_list);
 

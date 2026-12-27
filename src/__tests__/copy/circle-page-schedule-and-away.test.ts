@@ -150,7 +150,7 @@ describe('the recovery card before Start', () => {
   it('says one thing: the organizer chooses a delegate before the circle starts', () => {
     const intro = organizerAwayIntro(74 * DAY, 'to-choose');
     expect(intro).toBe(
-      'If the organizer takes no organizer steps here for 74 days (the away period), the circle can be stopped ' +
+      'If the organizer doesn’t start the circle, open a new round or start a new lap for 74 days (the away period), the circle can be stopped ' +
         'and everyone given their security deposit back. The organizer chooses a delegate before the circle ' +
         'starts; the delegate gets the first 24 hours to do this, then any other member can.',
     );

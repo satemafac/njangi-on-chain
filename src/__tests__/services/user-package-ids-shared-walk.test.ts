@@ -1,5 +1,5 @@
 /**
- * The dashboard and the sign-in heartbeat both walk an account's history on
+ * Several readers on one page load can walk an account's history on
  * page load to find the packages it created circles with. On a phone the two
  * walks of the same pages at once (a few hundred kB each) took twice as
  * long, and the dashboard's circle scans waited on its walk. Callers asking

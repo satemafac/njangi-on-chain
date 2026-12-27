@@ -6211,7 +6211,7 @@ export default function ManageCircle() {
 
                       <div className="mt-5 grid gap-3 sm:grid-cols-2">
                         <div className={mutedPanelClass}>
-                          <p className={sectionEyebrowClass}>Your last organizer step</p>
+                          <p className={sectionEyebrowClass}>Away period last started</p>
                           <p className="mt-2 text-sm font-semibold text-slate-950">
                             {recoveryStatus?.autoReleaseEnabled ? formatDate(recoveryStatus.lastAdminHeartbeatAt) : 'Not set up'}
                           </p>
@@ -6231,8 +6231,8 @@ export default function ManageCircle() {
                           <p className="mt-1 text-xs text-slate-500">
                             {recoveryStatus?.autoReleaseEnabled
                               ? autoReleaseReady
-                                ? 'That time has come. Your next organizer step starts a new away period.'
-                                : `${formatRelativeDuration(autoReleaseRemainingMs)} from now, unless you take an organizer step first`
+                                ? 'That time has come. Opening a new round or lap starts a new away period.'
+                                : `${formatRelativeDuration(autoReleaseRemainingMs)} from now, unless you open a new round or lap first`
                               : 'This circle has no away period.'}
                           </p>
                         </div>
@@ -6258,7 +6258,7 @@ export default function ManageCircle() {
                             {!recoveryStatus
                               ? 'Checking…'
                               : recoveryStatus.autoReleaseEnabled
-                                ? 'Your organizer steps here start the away period again. You can’t use this stop yourself.'
+                                ? 'Starting the circle, a new round or a new lap starts the away period again. You can’t use this stop yourself.'
                                 : 'This circle has no away period, so there’s nothing to keep up here.'}
                           </p>
                         </div>
@@ -6287,14 +6287,14 @@ export default function ManageCircle() {
                                 : !recoveryStatus
                                   ? delegateCopy.summaryBody
                                   : !recoveryStatus.autoReleaseEnabled
-                                    ? 'Without a delegate, this circle can be stopped only if you call a stop vote and a majority of members vote yes. Nothing here needs you.'
+                                    ? 'Without a delegate, this circle can be stopped only by a stop vote, if a majority of members vote yes. Nothing here needs you.'
                                     : autoReleaseReady
                                       ? autoReleaseUi.delegateStatus === 'valid' && !autoReleaseUi.memberFallbackReady
-                                        ? 'Until you take an organizer step, your delegate can stop the circle and give everyone their security deposit back. They have the first 24 hours; after that, any other member can.'
-                                        : 'Until you take an organizer step, any other member can stop the circle and give everyone their security deposit back, without a vote.'
+                                        ? 'Until you open a new round or lap, your delegate can stop the circle and give everyone their security deposit back. They have the first 24 hours; after that, any other member can.'
+                                        : 'Until you open a new round or lap, any other member can stop the circle and give everyone their security deposit back, without a vote.'
                                       : autoReleaseUi.delegateStatus === 'valid'
-                                        ? 'Your next organizer step here starts the away period again. If it runs out, your delegate can step in without you doing anything.'
-                                        : 'Your next organizer step here starts the away period again. If it runs out, any other member can stop the circle.'}
+                                        ? 'The next round or lap you open starts the away period again. If it runs out, your delegate can step in without you doing anything.'
+                                        : 'The next round or lap you open starts the away period again. If it runs out, any other member can stop the circle.'}
                           </p>
                         </div>
 

@@ -137,7 +137,7 @@ contact" was the wrong shape; the corrected inventory:
 
 A dead member leaves a ghost seat: they stop contributing, the circle cannot fully fund, and
 §3.3 refuses to transfer the seat. The humane wind-down already exists **by composition**:
-the emergency-stop vote (any member can propose through the admin, members pass it) plus the
+the emergency-stop vote (through v13 only the admin can propose it; after that any member with a deposit can; members pass it) plus the
 active redirect delivers the family their share and deposit through the contact. When a claim
 goes active, the organizer's UI must say exactly that: "the circle can vote to close this
 round and everyone — including [name]'s family — receives their share."
