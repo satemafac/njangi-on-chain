@@ -1,7 +1,7 @@
 # Mainnet publish and key handover: the rehearsal
 
 **Status: the owner approved Parts A and B (testnet) on 2026-12-27, to run once PRs 298 and 299 are
-merged. Part C is not approved. Nothing here has been run.** No package has been
+merged. Part B also waits for the shared-goals limits. Part C is not approved. Nothing here has been run.** No package has been
 published, no key moved and no transaction sent, on any network, to write it.
 
 **Who runs it:** the owner and the multisig signers, at their own terminals. No script holds a key,
@@ -31,12 +31,11 @@ Tick these before each part. A tick for one part is not a tick for the next.
    Recommended: three people, three devices, at least one outside the company.
 2. **Attestor cap in the same multisig?** Recommended: yes at launch.
 3. **An outside audit before launch, or during a capped pilot.**
-4. **Leave the shared-goals contract (`njangi_goal_pool`) out of the first publish?** It has no invite
-   list or cap (`docs/launch-limits.md`, in PR 298). Recommended: yes, and before Part B, so the rehearsal
-   publishes exactly what launch day will.
 
 Already decided by the owner (2026-12-27): USDC only, $100 a contribution, $1,000 a circle, up to 15
-invited people. The contract enforces these once PR 298 is merged. This runbook leaves SUI switched
+invited people, and shared goals (`njangi_goal_pool`) are part of the launch. The contract enforces the
+circle limits once PR 298 is merged. Shared goals have no invite list or limit yet: **Part B waits for
+that change too**, so the rehearsal publishes exactly what launch day will. This runbook leaves SUI switched
 off in the registry, so the contracts refuse SUI circles; the create page must stop offering SUI too.
 
 ## Which USDC
@@ -249,8 +248,15 @@ Add `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` and your usual local sign-in settin
 - [ ] a second round left unpaid, and its paid share returned;
 - [ ] the emergency stop: every deposit comes back to its owner.
 
-Shared goals will not list here: their testnet package id is fixed in
-`src/lib/goal-pool-discovery.ts`. Mainnet has no such entry and uses the original id.
+- [ ] a shared goal: create it, pay in from two accounts, and get the money out by each way the app
+  offers; an account that is not invited, and an amount above the limit, are refused.
+
+For shared goals, first set `NEXT_PUBLIC_GOAL_POOLS_ENABLED=true` in the copy's `.env.local` and point
+the copy at the new package, or no goal will be listed. Mainnet has no such fixed id and needs no edit:
+
+```bash
+PKG="$PKG" perl -pi -e 's/0x5065df51[0-9a-f]+/$ENV{PKG}/' src/lib/goal-pool-discovery.ts
+```
 
 ### B10. Clean up
 
@@ -273,7 +279,7 @@ Every line needs a yes, with the evidence written next to it. One "no" or "not s
 | 7 | The CLI is not older than mainnet | `sui client publish` in C2 shows no version warning |
 | 8 | USDC is the native coin, or unset | `npm run validate:env` with the mainnet settings |
 | 9 | The app can read mainnet. It uses Sui gRPC and GraphQL first, but its JSON-RPC fallback, `sui-rpc.publicnode.com`, has shut down | With the mainnet settings, a local build's dashboard loads with no failed reads |
-| 10 | PR 298 (invite list and limits) is merged and was in Part B, PR 300 (members can call a stop) is merged or deliberately left out, and the audit is settled | `status` in B5; decision 3 |
+| 10 | The invite list and limits, for circles (PR 298) and for shared goals, are merged and were in Part B, PR 300 (members can call a stop) is merged or deliberately left out, and the audit is settled | `status` in B5; decision 3 |
 | 11 | Terms and risk texts are final and counsel has signed off | `docs/legal-drafts/` has no open placeholders |
 | 12 | Somebody is on call for 48 hours, and two signers are reachable | Names and hours written here |
 
@@ -309,7 +315,8 @@ the oracle id, age limit and roles are copied from it.
 merge C3's pull request and run `node scripts/contract-monitor.mjs --network mainnet`: it must say `ok`.
 
 **C7. Point the app at mainnet.** Steps 9 to 13 of `docs/mainnet-publish-scope.md`, with
-`NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` set together with the package id.
+`NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` and `NEXT_PUBLIC_GOAL_POOLS_ENABLED=true` set together with the
+package id.
 
 **C8. First money.** The owner's own small USDC circle, with people who know it is a test: one full
 round, then close it and get every deposit back. Only then invite anyone else.
@@ -351,7 +358,7 @@ Not checked:
 
 - **Every command above that signs.** They follow the existing runbooks and the scripts' own options,
   but Part B is their first run.
-- The steps that need PR 298, which is not merged. Re-read B5, B9 and C4 when it is.
+- The steps that need PR 298 or the shared-goals limits, which are not merged. Re-read B5, B9 and C4 when it is.
 
 Worth fixing before the publish, because it is compiled in: the SUI/USD price feed id in
 `njangi_price_validator.move` (`5450dc95…`) matches no Pyth feed; Pyth's is `23d73151…`. No deposit,
