@@ -29,11 +29,14 @@ Tick these before each part. A tick for one part is not a tick for the next.
 1. **The three signers**, and who holds each key (`docs/upgrade-key-multisig.md`, "Decisions").
    Recommended: three people, three devices, at least one outside the company.
 2. **Attestor cap in the same multisig?** Recommended: yes at launch.
-3. **SUI circles at launch, or USDC only?** The app offers both, and this runbook switches both on, as
-   testnet does. For USDC only, leave out `set-sui-flags`: the contracts then refuse SUI circles. The
-   create page still offers SUI, so it has to be hidden first.
-4. **An audit, or a capped invite-only pilot.** The code has neither an allowlist nor an amount limit
-   today (`docs/mainnet-publish-scope.md`, "Decisions you must make first").
+3. **An outside audit before launch, or during a capped pilot.**
+4. **Leave the shared-goals contract (`njangi_goal_pool`) out of the first publish?** It has no invite
+   list or cap (`docs/launch-limits.md`, in PR 298). Recommended: yes, and before Part B, so the rehearsal
+   publishes exactly what launch day will.
+
+Already decided by the owner (2026-12-27): USDC only, $100 a contribution, $1,000 a circle, up to 15
+invited people. The contract enforces these once PR 298 is merged. This runbook leaves SUI switched
+off in the registry, so the contracts refuse SUI circles; the create page must stop offering SUI too.
 
 ## Which USDC
 
@@ -120,10 +123,8 @@ export PUBLISHER=$(sui client active-address) && sui client gas
 cd move && sui move test && ./build_and_test.sh
 ```
 
-Answer `all`, then `y`, then Enter for the gas budget. Answer **`n`** to the bootstrap and to the
-function test: the bootstrap reads over JSON-RPC, and no free testnet JSON-RPC endpoint is left. (With a
-keyed endpoint in `NJANGI_BOOTSTRAP_RPC_URL`, answer `y` and skip B4. That is the better rehearsal,
-because mainnet uses the bootstrap.)
+Answer `all`, then `y`, then Enter for the gas budget. Answer **`y`** to the bootstrap, which creates the
+two registries and writes every id to `.env.local`, and `n` to the function test.
 
 Keep the printed output. Then, from `move/`:
 
@@ -134,27 +135,15 @@ export CAP=$(grep upgrade-capability Published.toml | cut -d'"' -f2) PKG=$(grep 
 **Pass:** the script printed `[lineage] src/lib/package-lineage.ts: testnet publishedAt …` with the new
 id, and `git diff src/lib/package-lineage.ts` shows all five testnet fields naming it.
 
-Copy two ids from "Created Objects" in the publish output: the `AttestorCap` and the `ComplianceConfig`.
+### B4. Load the new ids
 
 ```bash
-export ATTESTOR_CAP=0x… COMPLIANCE_CONFIG=0x…
+id() { grep "^NEXT_PUBLIC_TESTNET_$1=" .env.local | tail -1 | cut -d= -f2; }; export REGISTRY=$(id NJANGI_ASSET_REGISTRY_ID) ATTESTOR_CAP=$(id NJANGI_ATTESTOR_CAP_ID) COMPLIANCE_CONFIG=$(id NJANGI_COMPLIANCE_CONFIG_ID); echo "$REGISTRY $ATTESTOR_CAP $COMPLIANCE_CONFIG"
 ```
 
-### B4. Create the registries
-
-```bash
-sui client call --package "$PKG" --module njangi_price_validator --function init_registry
-```
-
-```bash
-sui client call --package "$PKG" --module whatsapp_integration --function init_registry
-```
-
-Copy the `AssetRegistry` id from the first output:
-
-```bash
-export REGISTRY=0x…
-```
+**Pass:** three ids, and the bootstrap ended with `patched … env entries`. If the bootstrap stopped on a
+failed read it signed nothing: run `npm run bootstrap:package -- "$PKG"` again. If it stopped after a
+`calling …` line, look the publisher up on an explorer first.
 
 ### B5. Set up the registry
 
@@ -166,14 +155,22 @@ npm run registry:setup -- bless --network testnet --package "$PKG" --registry "$
 ```
 
 ```bash
-npm run registry:setup -- set-sui-flags --network testnet --package "$PKG" --registry "$REGISTRY" --cap "$CAP"
-```
-
-```bash
 npm run registry:setup -- register-usdc --network testnet --package "$PKG" --registry "$REGISTRY" --cap "$CAP" --source-registry "$(jq -r '.networks.testnet.watched[] | select(.label == "Asset registry admin").id' "$REPO/src/config/approved-contracts.json")"
 ```
 
-**Pass:** this shows canonical `yes`, SUI with flags 3 and USDC with flags 7:
+The next two need PR 298. A new registry starts closed, and once the multisig is its admin every
+invitation takes two signatures, so invite the first group now. Use the three test accounts' addresses.
+
+```bash
+npm run registry:setup -- set-limits --max-contribution 100 --max-circle 1000 --network testnet --package "$PKG" --registry "$REGISTRY" --cap "$CAP"
+```
+
+```bash
+npm run registry:setup -- invite --accounts 0x…,0x…,0x… --network testnet --package "$PKG" --registry "$REGISTRY" --cap "$CAP"
+```
+
+**Pass:** this shows canonical `yes`, SUI with flags 0, USDC with flags 7, both limits, and
+`invite-only` with 3 invited:
 
 ```bash
 npm run registry:setup -- status --network testnet --package "$PKG" --registry "$REGISTRY" --cap "$CAP"
@@ -240,10 +237,12 @@ Then have the multisig call `bless_canonical` again (Stage 2 step 7), with `--pa
 
 ### B9. Use it
 
-With the testnet ids from B3 to B5 in the copy's `.env.local`, plus your usual local sign-in settings,
-`npm run dev`, and with three test accounts:
+Add `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` and your usual local sign-in settings to the copy's
+`.env.local`, run `npm run dev`, and with the three invited accounts:
 
-- [ ] create a USDC circle and a SUI circle, and invite two members;
+- [ ] an account that is not invited cannot create a circle, and neither can anyone above $100;
+- [ ] a SUI circle is refused;
+- [ ] create a USDC circle and invite two members;
 - [ ] all deposits held, circle started;
 - [ ] one round opened, paid by everyone and collected by the right person;
 - [ ] a second round left unpaid, and its paid share returned;
@@ -269,11 +268,11 @@ Every line needs a yes, with the evidence written next to it. One "no" or "not s
 | 3 | The publish may start | In step C1, `fresh-check mainnet` passes |
 | 4 | The three real signers have signed together, each from their own device | Part A with the real keys' recipe, on testnet |
 | 5 | The mainnet multisig address was computed separately by two signers and matches, and it has signed one 0.001 SUI transfer on mainnet | Stage 1 steps 2 and 4 |
-| 6 | The publisher holds 5 SUI and the multisig 3 | `sui client gas` |
+| 6 | The publisher holds 5 SUI and the multisig 3. The deployer held 1.46 on 2026-12-27 | `sui client gas` |
 | 7 | The CLI is not older than mainnet | `sui client publish` in C2 shows no version warning |
 | 8 | USDC is the native coin, or unset | `npm run validate:env` with the mainnet settings |
-| 9 | A mainnet JSON-RPC endpoint answers, for the bootstrap | `curl` `sui_getChainIdentifier` returns `35834a8a` |
-| 10 | Audit done, or the pilot's invite list and limits are enforced | Decision 4 |
+| 9 | The app can read mainnet. It uses Sui gRPC and GraphQL first, but its JSON-RPC fallback, `sui-rpc.publicnode.com`, has shut down | With the mainnet settings, a local build's dashboard loads with no failed reads |
+| 10 | PR 298 (invite list and limits) is merged and was in Part B, PR 300 (members can call a stop) is merged or deliberately left out, and the audit is settled | `status` in B5; decision 3 |
 | 11 | Terms and risk texts are final and counsel has signed off | `docs/legal-drafts/` has no open placeholders |
 | 12 | Somebody is on call for 48 hours, and two signers are reachable | Names and hours written here |
 
@@ -298,8 +297,8 @@ bash move/scripts/switch-network.sh mainnet && sui client switch --env mainnet &
 that says mainnet lists nothing. Restore the testnet manifest, and open the pull request. Do not merge yet. CI fails if the
 pin, `Published.toml`, the lineage table and the list disagree.
 
-**C4. Set up the registry.** B5 with `--network mainnet`: `bless`, `set-sui-flags`, `register-usdc`,
-`status`. For USDC, set `NEXT_PUBLIC_TESTNET_NJANGI_ASSET_REGISTRY_ID` to the live testnet registry;
+**C4. Set up the registry.** B5 with `--network mainnet`: `bless`, `register-usdc`,
+`set-limits`, `invite` (the real first group), `status`. For USDC, set `NEXT_PUBLIC_TESTNET_NJANGI_ASSET_REGISTRY_ID` to the live testnet registry;
 the oracle id, age limit and roles are copied from it.
 
 **C5. Prove the March key has no power.** B6 with the March key,
@@ -308,7 +307,8 @@ the oracle id, age limit and roles are copied from it.
 **C6. Hand over.** B7 with the mainnet ids. `holders --network mainnet --require-all` must pass. Then
 merge C3's pull request and run `node scripts/contract-monitor.mjs --network mainnet`: it must say `ok`.
 
-**C7. Point the app at mainnet.** Steps 9 to 13 of `docs/mainnet-publish-scope.md`.
+**C7. Point the app at mainnet.** Steps 9 to 13 of `docs/mainnet-publish-scope.md`, with
+`NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` set together with the package id.
 
 **C8. First money.** The owner's own small USDC circle, with people who know it is a test: one full
 round, then close it and get every deposit back. Only then invite anyone else.
@@ -328,22 +328,30 @@ A published package cannot be removed. Rolling back means not using it.
 | **After any real deposit** | **Do not switch back to testnet.** Members' money stays on mainnet, and they would lose the screens to collect it or get it back. Keep the site on mainnet, stop inviting, tell members, and return funds with the planned close or the emergency stop. A contract fix is an upgrade signed by two people | Depends on the fault |
 
 No key, the multisig's included, can move money out of a circle. The emergency stop needs the circle's
-own admin to propose it and its members to vote, so make sure each pilot circle's admin can be reached.
+own admin to propose it and its members to vote (PR 300 would let members propose it), so make sure each pilot circle's admin can be reached.
 
 ## What was checked, and what was not
 
-Checked on 2026-12-27, with Sui CLI 1.85.2:
+Checked on 2026-12-27, with Sui CLI 1.85.2 and read-only chain queries:
 
 - With the new mainnet config, the contracts build and all 290 Move tests pass.
 - The pin problem is real: in a scratch test, an upgrade key from an unrelated package was refused,
   and was accepted once its id was the pin.
 - The publish script, against a stand-in for the Sui CLI: it updates the right file, refuses the March
   pin, refuses without the typed confirmation, and stops after a failed publish.
+- The bootstrap's reads, against the live testnet contracts: it found every live object and asked to
+  sign nothing. It used to read over JSON-RPC, which mainnet no longer serves.
+- The live deployer, `0xdde1086c…`, holds all five testnet roles **and** the March mainnet upgrade key.
+- Nobody's money seen in the older mainnet packages: no object of the March package's own types was
+  found. The one before it, `0xcec9cfc2…`, has one inactive circle and seven empty wallets.
+- On chain, Circle's native coin reads as USDC with 6 decimals, and the USDC price feed matches Pyth's.
 
 Not checked:
 
-- **Every command above that talks to a network.** They follow the existing runbooks and the scripts'
-  own options, but Part B is their first run.
-- The March upgrade key's current holder, the live roles and the balances on chain.
-- The SUI/USD price feed id in `njangi_price_validator.move` against Pyth. No deposit, payment or
-  payout reads a price, so it is not a launch blocker.
+- **Every command above that signs.** They follow the existing runbooks and the scripts' own options,
+  but Part B is their first run.
+- The steps that need PR 298, which is not merged. Re-read B5, B9 and C4 when it is.
+
+Worth fixing before the publish, because it is compiled in: the SUI/USD price feed id in
+`njangi_price_validator.move` (`5450dc95…`) matches no Pyth feed; Pyth's is `23d73151…`. No deposit,
+payment or payout reads a price, so it is not a launch blocker.

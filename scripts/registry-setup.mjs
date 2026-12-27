@@ -4,7 +4,6 @@
 //
 //   node scripts/registry-setup.mjs status                [--network testnet|mainnet]
 //   node scripts/registry-setup.mjs bless                 [--yes]
-//   node scripts/registry-setup.mjs set-sui-flags         [--yes]
 //   node scripts/registry-setup.mjs register-usdc         [--coin <type>] [--yes]
 //   node scripts/registry-setup.mjs transfer-admin        --to <multisig> [--yes]
 //   node scripts/registry-setup.mjs transfer-upgrade-cap  --to <multisig> [--yes]
@@ -22,7 +21,7 @@
 // from; default testnet), --source-registry (that network's registry, when it is not the env's: a
 // rehearsal lineage on testnet copies from the live testnet registry), --to, --gas-budget, --graphql, --yes, --json.
 //
-// Mainnet order (see MAINNET_ORDER): status → bless → set-sui-flags → register-usdc → transfer-admin → transfer-upgrade-cap → status.
+// Mainnet order (see MAINNET_ORDER): status → bless → register-usdc → transfer-admin → transfer-upgrade-cap → status.
 
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,8 +31,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   DEFAULT_GAS_BUDGET, DEFAULT_USDC_COIN_TYPES, GRAPHQL_URLS, MAINNET_ORDER, canonicalCoinType, coinMetadataQuery, envGuard, flagNames, mainnetGuard, objectOwnerQuery,
-  parseCliOutcome, parseCoinMetadata, parseRegistry, parseUpgradeCap, planBless, planRegisterUsdc, planSetSuiFlags, planTransferAdmin, planTransferCap, prefixedCoinType, registryQuery,
-  SUI_CANONICAL, SUI_FLAGS, sameAddress, tableEntriesQuery, usdcEntryOf,
+  parseCliOutcome, parseCoinMetadata, parseRegistry, parseUpgradeCap, planBless, planRegisterUsdc, planTransferAdmin, planTransferCap, prefixedCoinType, registryQuery,
+  sameAddress, tableEntriesQuery, usdcEntryOf,
 } from './lib/registry-setup.ts';
 import { publishedValue } from './lib/registry-bootstrap.ts';
 
@@ -155,7 +154,7 @@ async function runPlan(name, plan, confirm) {
 
 // ---- commands -----------------------------------------------------------------------------------
 async function main() {
-  if (!command) fail('usage: registry-setup.mjs <status|bless|set-sui-flags|register-usdc|transfer-admin|transfer-upgrade-cap> [options]', 2);
+  if (!command) fail('usage: registry-setup.mjs <status|bless|register-usdc|transfer-admin|transfer-upgrade-cap> [options]', 2);
   if (!isId(registryId)) fail(`set NEXT_PUBLIC_${NET}_NJANGI_ASSET_REGISTRY_ID or pass --registry`, 2);
   if (!isId(packageId)) fail(`set NEXT_PUBLIC_${NET}_PACKAGE_ID or pass --package`, 2);
   const earlyGuard = mainnetGuard({ network, networkFromArgs, yes, signing: false });
@@ -179,11 +178,6 @@ async function main() {
   if (command === 'bless') {
     out = await runPlan('bless', planBless(status, cap, packageId, sender), async () => {
       const s = await readRegistry(graphqlUrl, registryId); return { ok: s.canonical, note: s.canonical ? 'registry is canonical' : 'registry still not canonical' };
-    });
-  } else if (command === 'set-sui-flags') {
-    out = await runPlan('set-sui-flags', planSetSuiFlags(status, packageId, sender), async () => {
-      const s = await readRegistry(graphqlUrl, registryId); const a = s.assets.find((x) => x.coinType === SUI_CANONICAL);
-      return { ok: a?.flags === SUI_FLAGS, note: `SUI flags are ${a?.flags}` };
     });
   } else if (command === 'register-usdc') {
     const want = canonicalCoinType(coinType);

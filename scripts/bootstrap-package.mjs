@@ -60,8 +60,8 @@
 //   NJANGI_BOOTSTRAP_NETWORK  testnet | mainnet (default: testnet)
 //   NJANGI_BOOTSTRAP_GAS_BUDGET  default 200000000
 //   NJANGI_BOOTSTRAP_ENV_FILE  override .env.local path
-//   NJANGI_BOOTSTRAP_RPC_URL  JSON-RPC endpoint for the reads (default: the
-//     env file's NEXT_PUBLIC_<NETWORK>_RPC_URL, else publicnode)
+//   NJANGI_BOOTSTRAP_RPC_URL  a JSON-RPC endpoint to read from instead of
+//     Sui GraphQL (graphql.<network>.sui.io), the default
 //   NJANGI_BOOTSTRAP_UPGRADE_CAP_ID  the UpgradeCap, read only when
 //     create_config must run (default: move/Published.toml's
 //     upgrade-capability for the network)
@@ -73,6 +73,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import process from 'node:process';
 import dotenv from 'dotenv';
+import { DEFAULT_GRAPHQL_URLS } from './lib/contract-guard.ts';
+import { graphqlRpcCall } from './lib/graphql-rpc.ts';
 import {
   definingType,
   isSuiObjectId,
@@ -209,19 +211,14 @@ async function activeAddress() {
   }
 }
 
-// fullnode.{testnet,mainnet}.sui.io answer every JSON-RPC method with
-// -32601, so use what the app uses: the env file's RPC URL, else the
-// publicnode defaults from src/config/public-env.ts.
-const DEFAULT_RPC_URLS = {
-  testnet: 'https://sui-testnet-rpc.publicnode.com',
-  mainnet: 'https://sui-rpc.publicnode.com',
-};
-const RPC_URL =
-  process.env.NJANGI_BOOTSTRAP_RPC_URL ||
-  (existsSync(ENV_FILE) && readEnv().map.get(`NEXT_PUBLIC_${NETWORK_UPPER}_RPC_URL`)) ||
-  DEFAULT_RPC_URLS[NETWORK];
+// Sui GraphQL by default: no free JSON-RPC endpoint is left on either network
+// (scripts/lib/graphql-rpc.ts). The env file's NEXT_PUBLIC_<NETWORK>_RPC_URL is
+// not used, because it may still name one of the retired ones.
+const JSON_RPC_URL = process.env.NJANGI_BOOTSTRAP_RPC_URL;
+const RPC_URL = JSON_RPC_URL || DEFAULT_GRAPHQL_URLS[NETWORK];
+const rpcCall = JSON_RPC_URL ? jsonRpcCall : graphqlRpcCall(RPC_URL);
 
-async function rpcCall(method, params) {
+async function jsonRpcCall(method, params) {
   const res = await fetch(RPC_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -234,7 +231,7 @@ async function rpcCall(method, params) {
 }
 
 async function getOwnedObject(owner, structType) {
-  // Sui CLI 1.69 dropped `--filter`, so query the fullnode RPC directly.
+  // Sui CLI 1.69 dropped `--filter`, so query the chain directly.
   const result = await rpcCall('suix_getOwnedObjects', [
     owner,
     { filter: { StructType: structType }, options: { showType: true } },
@@ -384,7 +381,7 @@ async function main() {
     for (const reason of stopped) log(reason);
     throw new Error(
       `stopped before signing anything; ${envLabel} is unchanged. Fix the cause above and re-run. ` +
-        'If a read failed, re-run when the RPC answers, or point NJANGI_BOOTSTRAP_RPC_URL at another JSON-RPC endpoint.',
+        'If a read failed, re-run when the endpoint answers, or point NJANGI_BOOTSTRAP_RPC_URL at a JSON-RPC endpoint.',
     );
   }
 

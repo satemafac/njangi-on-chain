@@ -23,7 +23,6 @@ import {
   parseUpgradeCap,
   planBless,
   planRegisterUsdc,
-  planSetSuiFlags,
   planTransferAdmin,
   planTransferCap,
   prefixedCoinType,
@@ -216,24 +215,5 @@ describe('guards', () => {
     expect(MAINNET_ORDER[MAINNET_ORDER.length - 1]).toBe('status');
     expect(MAINNET_ORDER.indexOf('bless')).toBeLessThan(MAINNET_ORDER.indexOf('register-usdc'));
     expect(MAINNET_ORDER.indexOf('register-usdc')).toBeLessThan(MAINNET_ORDER.indexOf('transfer-admin --to <multisig>'));
-  });
-});
-
-describe('planSetSuiFlags', () => {
-  const seeded = () => parseRegistry(registryAnswer({ flags: { [usdcKey]: 7 } }), tableAnswer);
-
-  it('gives a freshly seeded SUI its settlement and deposit roles', () => {
-    const plan = planSetSuiFlags(seeded(), V11, DEPLOYER);
-    expect(plan).toMatchObject({ action: 'run', signer: DEPLOYER });
-    const { ptb } = plan as { ptb: string[] };
-    expect(String.fromCharCode(...(JSON.parse(ptb[2]) as number[]))).toBe(suiKey);
-    expect(ptb.slice(-4)).toEqual([`${V11}::njangi_price_validator::set_asset_flags`, `@${REGISTRY}`, 'coin_type', '3u64']);
-  });
-
-  it('skips when set, and stops for another signer, a registry not blessed yet or other flags', () => {
-    expect(planSetSuiFlags(parseRegistry(registryAnswer(), tableAnswer), V11, DEPLOYER).action).toBe('skip');
-    expect(planSetSuiFlags(seeded(), V11, MULTISIG).action).toBe('stop');
-    expect(planSetSuiFlags({ ...seeded(), canonical: false }, V11, DEPLOYER).action).toBe('stop');
-    expect(planSetSuiFlags(parseRegistry(registryAnswer({ flags: { [suiKey]: 1, [usdcKey]: 7 } }), tableAnswer), V11, DEPLOYER).action).toBe('stop');
   });
 });
