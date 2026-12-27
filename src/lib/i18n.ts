@@ -531,6 +531,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.inviteOnlyCopied': 'Address copied',
     'create.launchLimits':
       'First-launch limits: up to ${contribution} per contribution, and up to ${circle} held in one circle at a time (all deposits plus one full round).',
+    'create.goalLimits':
+      'First-launch limits: up to ${contribution} each time someone chips in, and up to ${circle} held in one goal.',
     'create.doneTitle': '{name} is ready.',
     'create.doneTitleNoName': 'Your circle is ready.',
     'create.doneBody': 'Share this link with your group. Anyone who opens it can ask to join.',
@@ -1299,6 +1301,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.inviteOnlyCopied': 'Adresse copiée',
     'create.launchLimits':
       'Limites du premier lancement : jusqu’à {contribution} $ par contribution, et jusqu’à {circle} $ détenus à la fois dans un cercle (tous les dépôts plus un tour complet).',
+    'create.goalLimits':
+      'Limites du premier lancement : jusqu’à {contribution} $ par versement, et jusqu’à {circle} $ détenus dans un objectif.',
     'create.doneTitle': '{name} est prêt.',
     'create.doneTitleNoName': 'Votre cercle est prêt.',
     'create.doneBody': 'Partagez ce lien avec votre groupe. Toute personne qui l’ouvre peut demander à rejoindre.',

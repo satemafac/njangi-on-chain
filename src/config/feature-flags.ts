@@ -192,12 +192,11 @@ export function isLaunchLimitsEnabled(): boolean {
  * "saving toward one goal" door on /create-circle (`buildOpenGoalPoolTx`,
  * client-signed straight to RPC).
  *
- * OFF for the first mainnet cohort. Owner decision 2026-10-07, stated in the
- * counsel brief: the pool is not enabled for members without counsel's
- * advice, so the deployment has to enforce it rather than rely on the
- * Premium entitlement — with `NEXT_PUBLIC_BILLING_ENABLED=false` every
- * organizer is treated as Premium, which left the option live for everyone.
- * Testnet may set it true for pilot testing; mainnet leaves it unset.
+ * Default OFF like every flag here. Owner decision 2026-12-27: it is set true
+ * for the first mainnet launch, which replaces the 2026-10-07 decision to wait
+ * for counsel's advice. On mainnet it belongs with isLaunchLimitsEnabled(), so
+ * goals open through the entry points that enforce the invite list and the
+ * amount limits (docs/launch-limits.md, "Shared goals").
  *
  * Gates CREATION only. Pools that already exist stay readable and
  * operable (/pool/<id>, the dashboard's goal-pools section): a kill

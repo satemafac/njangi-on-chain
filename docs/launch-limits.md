@@ -15,6 +15,9 @@ both, so calling it without the app does not get around them.
 | One circle can hold at most the coin's limit | `create_circle_with_asset` | 116 |
 | Adding seats later cannot pass that limit | `admin_set_max_members` | 97 (56 above 20 members) |
 | A round opens only when every seat holds a deposit | every round open | 244 |
+| Only invited accounts open a shared goal, receive its pot, or pay into it | `open_goal`, `contribute_to_goal` | 113 |
+| One payment into a goal is at most the coin's contribution limit | `contribute_to_goal` | 115 |
+| One goal can hold at most the coin's circle limit | `open_goal`, `contribute_to_goal` | 116 |
 
 "Holds at most" means every security deposit plus one full round:
 `members x deposit + (members - 1) x contribution`.
@@ -26,6 +29,34 @@ The settings live on the AssetRegistry and only its admin (the multisig on
 Mainnet) can change them. A new registry starts closed: nobody invited, no coin
 allowed. **Payouts, refunds, recovery and payments into a running circle never
 read them**, so removing someone or lowering a cap cannot trap or redirect money.
+
+## Shared goals
+
+Decided by the owner on 2026-12-27: shared goals (`njangi_goal_pool`) are part of
+the first Mainnet launch and on from launch day (`NEXT_PUBLIC_GOAL_POOLS_ENABLED=true`).
+That replaces the 2026-10-07 decision to wait for counsel's advice.
+
+They use the same list and the same two numbers as circles, so there is nothing
+extra to set up: `set-limits` and `invite` cover both. Unlike a circle, a goal
+reads them on **every** payment in, because there is no deposit step where a member
+is checked once. Paying out, cancelling and refunding never read them.
+
+- The contribution limit is per payment, not per person. Someone can chip in $100
+  several times; the goal's own limit is what bounds the total.
+- Every goal ends by itself within 366 days. A goal with a target amount needs a
+  date: it either refunds everyone if the target is missed (anyone can open the
+  refunds, no organizer needed) or pays out what is there. A goal with only a date
+  pays out on it, and anyone can send the payout.
+- Nothing more can be paid in once a goal is reached or its date has passed.
+- The person receiving the pot is fixed when the goal opens. Requiring them to be
+  invited also catches a mistyped address, which would lose the whole pot.
+- Goals opened under the older entry points have no required end. Those exist only on
+  testnet. They still pay out and refund; new payments need the coin's limits set,
+  and `set-limits` covers USDC, so older SUI goals take no more payments.
+
+What the contract cannot check is the promise behind a goal. Whoever receives the pot
+can keep it, and can top up the last part of a target themselves to be paid out. The
+goal page says so before anyone pays: join only with people you know and trust.
 
 ## Starting values (chosen by the owner, 2026-12-27)
 
@@ -60,11 +91,7 @@ The list and its events are public on chain (addresses only, no names).
 
 ## What it does not cover
 
-- **Number of circles.** An invited person can create several, each capped.
-- **Goal pools** (`njangi_goal_pool`) take no registry, so they have no cap or
-  list. The app keeps them off, but anyone could call the contract directly.
-  Mainnet starts from a fresh package, so the clean fix is to leave that module out
-  of the first publish.
+- **Number of circles and goals.** An invited person can create several, each capped.
 - **Testnet.** Older package versions stay callable there, so the limits bind only
   clients on the new version. A fresh Mainnet package has no older version.
 - **Whoever holds the UpgradeCap or the registry admin role** can lift them.
