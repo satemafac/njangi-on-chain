@@ -1,7 +1,7 @@
 # Mainnet publish and key handover: the rehearsal
 
-**Status: the owner approved Parts A and B (testnet) on 2026-12-27, to run once PRs 298 and 299 are
-merged. Part B also waits for the shared-goals limits. Part C is not approved. Nothing here has been run.** No package has been
+**Status: the owner approved Parts A and B (testnet) on 2026-12-27, to run once PRs 298, 301 and 299
+are merged. Part C is not approved. Nothing here has been run.** No package has been
 published, no key moved and no transaction sent, on any network, to write it.
 
 **Who runs it:** the owner and the multisig signers, at their own terminals. No script holds a key,
@@ -33,10 +33,10 @@ Tick these before each part. A tick for one part is not a tick for the next.
 3. **An outside audit before launch, or during a capped pilot.**
 
 Already decided by the owner (2026-12-27): USDC only, $100 a contribution, $1,000 a circle, up to 15
-invited people, and shared goals (`njangi_goal_pool`) are part of the launch. The contract enforces the
-circle limits once PR 298 is merged. Shared goals have no invite list or limit yet: **Part B waits for
-that change too**, so the rehearsal publishes exactly what launch day will. This runbook leaves SUI switched
-off in the registry, so the contracts refuse SUI circles; the create page must stop offering SUI too.
+invited people, and shared goals (`njangi_goal_pool`) are on from launch day. The contract enforces the
+limits once PR 298 (circles) and PR 301 (shared goals, on top of 298) are merged. **Part B waits for
+both**, so the rehearsal publishes exactly what launch day will. This runbook leaves SUI switched off in
+the registry, so the contracts refuse SUI circles; the create page must stop offering SUI too.
 
 ## Which USDC
 
@@ -158,7 +158,7 @@ npm run registry:setup -- bless --network testnet --package "$PKG" --registry "$
 npm run registry:setup -- register-usdc --network testnet --package "$PKG" --registry "$REGISTRY" --cap "$CAP" --source-registry "$(jq -r '.networks.testnet.watched[] | select(.label == "Asset registry admin").id' "$REPO/src/config/approved-contracts.json")"
 ```
 
-The next two need PR 298. A new registry starts closed, and once the multisig is its admin every
+The next two need PR 298, and cover shared goals too once PR 301 is in. A new registry starts closed, and once the multisig is its admin every
 invitation takes two signatures, so invite the first group now. Use the three test accounts' addresses.
 
 ```bash
@@ -249,7 +249,8 @@ Add `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED=true` and your usual local sign-in settin
 - [ ] the emergency stop: every deposit comes back to its owner.
 
 - [ ] a shared goal: create it, pay in from two accounts, and get the money out by each way the app
-  offers; an account that is not invited, and an amount above the limit, are refused.
+  offers. An amount goal needs a date, and whoever receives the pot must be invited too. An account that
+  is not invited, and an amount above the limit, are refused.
 
 For shared goals, first set `NEXT_PUBLIC_GOAL_POOLS_ENABLED=true` in the copy's `.env.local` and point
 the copy at the new package, or no goal will be listed. Mainnet has no such fixed id and needs no edit:
@@ -279,7 +280,7 @@ Every line needs a yes, with the evidence written next to it. One "no" or "not s
 | 7 | The CLI is not older than mainnet | `sui client publish` in C2 shows no version warning |
 | 8 | USDC is the native coin, or unset | `npm run validate:env` with the mainnet settings |
 | 9 | The app can read mainnet. It uses Sui gRPC and GraphQL first, but its JSON-RPC fallback, `sui-rpc.publicnode.com`, has shut down | With the mainnet settings, a local build's dashboard loads with no failed reads |
-| 10 | The invite list and limits, for circles (PR 298) and for shared goals, are merged and were in Part B, PR 300 (members can call a stop) is merged or deliberately left out, and the audit is settled | `status` in B5; decision 3 |
+| 10 | The invite list and limits, for circles (PR 298) and for shared goals (PR 301), are merged and were in Part B, PR 300 (members can call a stop) is merged or deliberately left out, and the audit is settled | `status` in B5; decision 3 |
 | 11 | Terms and risk texts are final and counsel has signed off | `docs/legal-drafts/` has no open placeholders |
 | 12 | Somebody is on call for 48 hours, and two signers are reachable | Names and hours written here |
 
@@ -358,7 +359,7 @@ Not checked:
 
 - **Every command above that signs.** They follow the existing runbooks and the scripts' own options,
   but Part B is their first run.
-- The steps that need PR 298 or the shared-goals limits, which are not merged. Re-read B5, B9 and C4 when it is.
+- The steps that need PR 298 or PR 301, which are not merged. Re-read B5, B9 and C4 when it is.
 
 Worth fixing before the publish, because it is compiled in: the SUI/USD price feed id in
 `njangi_price_validator.move` (`5450dc95…`) matches no Pyth feed; Pyth's is `23d73151…`. No deposit,
