@@ -7,12 +7,12 @@
  * has to stay true to the contract (move/sources/njangi_circles.move and
  * njangi_circle_config.move):
  *
- * - Organizer steps in the circle (approving or removing members, setting the
- *   payout order, resuming, changing the delegate…) restart the clock
- *   (`touch_admin_heartbeat`). Opening a round restarts it too, but only
- *   because the organizer's open chains `heartbeat_admin_liveness` in the same
- *   transaction (buildOpenCycleTx's `restartAwayPeriod`); the open itself never
- *   touches it. The copy names examples instead of claiming "anything you do".
+ * - Only steps that move the circle forward restart the clock
+ *   (`touch_admin_heartbeat`): starting it, starting a new lap and opening a
+ *   new round. Opening restarts it only because the organizer's open chains
+ *   `heartbeat_admin_liveness` in the same transaction (buildOpenCycleTx's
+ *   `restartAwayPeriod`), and each round counts once. Approvals, removals and
+ *   settings do not count, so the copy names the steps that do.
  * - The away period is `auto_release_delay_ms`, fixed when the circle is
  *   created. When it runs out, the delegate alone may act for the first
  *   24 hours (AUTO_RELEASE_DELEGATE_GRACE_PERIOD_MS); after that, any active
@@ -135,8 +135,7 @@ export function organizerAwayIntroForOrganizer(
     (period
       ? `Your away period is ${period}.`
       : 'Your away period was set when you created the circle.') +
-    ' Each organizer step you take here, like opening a round, approving a member or changing ' +
-    'the payout order, starts it again.';
+    ' Starting the circle, opening a new round or starting a new lap starts it again.';
   const whoActs =
     delegate === 'valid'
       ? ` If it runs out, your delegate gets the first ${DELEGATE_FIRST_HOURS} hours to stop the ` +
@@ -157,7 +156,7 @@ export function organizerAwayIntro(
 ): string {
   const period = formatAwayPeriod(delayMs);
   const lead =
-    'If the organizer takes no organizer steps here ' +
+    'If the organizer doesn’t start the circle, open a new round or start a new lap ' +
     (period ? `for ${period} (the away period)` : 'for the away period set when the circle was created') +
     ', ';
   if (delegate === 'to-choose') {
@@ -191,7 +190,14 @@ export function organizerAwayIntro(
 
 /** The circle page's intro on a circle created without an away period. */
 export const NO_AWAY_PERIOD_INTRO =
-  'This circle has no away period. It can be stopped only if the organizer calls a stop vote and a majority of members vote yes.';
+  'This circle has no away period. It can be stopped only by a stop vote, if a majority of members vote yes.';
+
+/** A member's "Call a stop vote" (isMemberStopVoteEnabled), as the contract has it. */
+export const CALL_STOP_VOTE_LINE =
+  'The organizer and every member with a security deposit here can vote yes or no, once, within seven days. ' +
+  'If a majority votes yes, any member can then stop the circle.';
+export const CALL_STOP_VOTE_LIMITS =
+  'You can call one every 30 days. If you’ve already had the pot this lap, a member still waiting for theirs has to call it.';
 
 /** The circle page's intro before the circle's stop settings have been read. */
 export const AWAY_SETTINGS_LOADING = 'Checking how this circle can be stopped…';

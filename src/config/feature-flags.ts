@@ -176,6 +176,17 @@ export function isCircleWindDownEnabled(): boolean {
 }
 
 /**
+ * A member's "Call a stop vote" on the circle page. Until the package with
+ * member-called votes is published, `propose_emergency_stop` accepts only the
+ * organizer (abort 7), so the button must stay off.
+ *
+ * Same rule as the flags above: flip it on together with that package id.
+ */
+export function isMemberStopVoteEnabled(): boolean {
+  return flagEnabled(process.env.NEXT_PUBLIC_MEMBER_STOP_VOTE_ENABLED);
+}
+
+/**
  * Goal pools: the non-rotating `njangi_goal_pool::GoalPool<T>` minted by the
  * "saving toward one goal" door on /create-circle (`buildOpenGoalPoolTx`,
  * client-signed straight to RPC).

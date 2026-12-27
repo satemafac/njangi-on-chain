@@ -511,7 +511,16 @@ Heroku is retired: Vercel is the only deploy target. The `Procfile`,
 | 12 | `0xa6817276…` | commit `1f3346ed` (a round's due date is floored at open time + 7 days, `MIN_ROUND_WINDOW_MS`, so a late-opened round is never born cancellable; one member, one seat, `E_DUPLICATE_ROTATION_SEAT` 94, and `set_rotation_position` moves a seated member; the planned close `complete_circle`: admin, paused at the end of a lap, no open round, 57 / 95 / 93, records a `CircleCompletion` dynamic field and emits `CircleCompleted`, then `refund_asset<T>` / `claim_own_refund<T>` return every deposit); published 2026-12-08 15:10Z with `sui` 1.85.2, tx `EX1z5CFe…`, ~1.94 SUI; `complete_circle` verified by devInspect (abort 57 on a running circle; v11 has no such function); no repair entrypoint; the app's "Close the circle" (chains `refund_asset<T>`) needs `NEXT_PUBLIC_CIRCLE_WIND_DOWN_ENABLED=true` set together with the package id; defines new types and an event (`circleCompletionPackageId`); superseded by v13 |
 | 13 | `0x3ba09c3a…` | PR #238 (Start, `activate_circle`, requires an active recovery state, abort 96 `E_RECOVERY_NOT_ACTIVE`); published 2026-12-09 21:01Z with `sui` 1.86.0, tx `CNqkjwJc…`, ~1.94 SUI, gas paid from the deployer's address balance; abort 96 verified by devInspect; defines no new types or events; no repair entrypoint; all references point here |
 
-**No Move change is waiting on a publish.** For the next upgrade use the
+**One Move change is waiting on a publish**: members can call the stop vote
+(`propose_emergency_stop`; cooldown abort 99, already paid this lap 101),
+`create_circle_with_asset` requires the away protection (102) of at most 365
+days (98), and only Start, a new lap and the first open of each round restart
+the away period. No repair entrypoint. Set
+`NEXT_PUBLIC_MEMBER_STOP_VOTE_ENABLED=true` together with its package id. On
+the testnet lineage an organizer can still call v13's
+`heartbeat_admin_liveness` directly (old versions stay callable), so there the
+member vote is the reliable exit; the fresh mainnet lineage has no older
+version. For the next upgrade use the
 CLI: `suiup install sui@testnet -y` when it lags the network (v12 needed
 1.85.2 for protocol 144; v13 used 1.86.0), make sure the deployer that holds
 the UpgradeCap can pay (v12 and v13 each cost ~1.94 SUI; the `--dry-run`

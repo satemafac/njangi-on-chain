@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '../contexts/AuthContext';
 import * as Slider from '@radix-ui/react-slider';
-import * as Switch from '@radix-ui/react-switch';
 import * as Select from '@radix-ui/react-select';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { priceService } from '../services/price-service';
@@ -10,6 +9,7 @@ import { toast } from 'react-hot-toast';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { ZkLoginClient, ZkLoginError } from '../services/zkLoginClient';
 import {
+  MAX_AWAY_PERIOD_DAYS,
   autoReleaseDelayMsToDays,
   daysToAutoReleaseDelayMs,
   getDefaultAwayPeriodMs,
@@ -18,7 +18,6 @@ import {
 import {
   AWAY_PROTECTION_COPY,
   awayPeriodAfterCadenceChange,
-  awayPeriodAfterToggle,
   awayPeriodFloorBadge,
   awayPeriodHint,
   awayPeriodPresets,
@@ -196,7 +195,6 @@ interface CircleFormData {
    * Optional so a form saved before this choice existed restores as USDC.
    */
   settlementAsset?: CreateCircleCoin;
-  autoReleaseEnabled: boolean;
   autoReleaseDelayMs: number;
   smartGoal?: {
     goalType: 'amount' | 'date';
@@ -444,7 +442,7 @@ const prepareCircleCreationData = (formData: CircleFormData) => {
     target_amount_usd,
     target_date,
     verification_required: isSmartGoal ? false : (formData.smartGoal?.verificationRequired || false),
-    auto_release_enabled: isSmartGoal ? false : formData.autoReleaseEnabled,
+    auto_release_enabled: !isSmartGoal,
     auto_release_delay_ms: isSmartGoal ? 0 : formData.autoReleaseDelayMs,
     next_in_command: null,
     // Pinned by create_circle_with_asset: USDC at the peg, or the SUI
@@ -505,9 +503,7 @@ export default function CreateCircle() {
     securityDepositUSD: 0,
     securityDepositLocal: 0,
     settlementAsset: DEFAULT_CREATE_CIRCLE_COIN,
-    // On by default: only the organizer can call a stop vote, so without it
-    // an organizer who disappears strands the members' deposits
-    // (src/lib/away-period-form.ts).
+    // Every circle has the away protection (src/lib/away-period-form.ts).
     ...initialAwayPeriod('monthly'),
   });
   const [suiPrice, setSuiPrice] = useState<number | null>(null); // Changed to allow null
@@ -851,14 +847,6 @@ export default function CreateCircle() {
   const sgDaysToDate = sgTargetDateObj ? Math.max(0, Math.ceil((sgTargetDateObj.getTime() - Date.now()) / (24 * 3600 * 1000))) : null;
   const formatLocalAmount = (n: number) => `${sgCurrencySymbol}${Math.round(n).toLocaleString()}`;
 
-  const handleAutoReleaseToggle = (checked: boolean) => {
-    setFormData((prev) => ({
-      ...prev,
-      autoReleaseEnabled: checked,
-      autoReleaseDelayMs: awayPeriodAfterToggle(checked, prev.cycleLength, prev.autoReleaseDelayMs),
-    }));
-  };
-
   const handleAutoReleaseDelayDaysChange = (rawValue: string) => {
     const parsedValue = Number(rawValue);
     setFormData((prev) => ({
@@ -1141,15 +1129,17 @@ export default function CreateCircle() {
         // A draft saved while "Every 2 weeks" was offered comes back as
         // "Every week" (also keyed by weekday), with a note: the picker
         // no longer has a bi-weekly option to show selected.
+        // A draft saved while the away protection could be switched off holds
+        // no away period; it comes back with the default.
         const restored: CircleFormData = isOfferedFrequency(parsed.cycleLength)
-          ? parsed
+          ? { ...parsed, autoReleaseDelayMs: awayPeriodAfterCadenceChange(parsed, parsed.cycleLength) }
           : {
               ...parsed,
               cycleLength: 'weekly',
               cycleDay: typeof parsed.cycleDay === 'string' ? parsed.cycleDay : defaultCycleDay('weekly'),
               autoReleaseDelayMs: awayPeriodAfterCadenceChange(parsed, 'weekly'),
             };
-        if (restored !== parsed) setBiweeklyDraftMoved(true);
+        if (restored.cycleLength !== parsed.cycleLength) setBiweeklyDraftMoved(true);
         // A draft saved while goal pools were on (or on another network)
         // must not reopen the goal-pool path once they are off.
         setFormData(
@@ -2355,35 +2345,16 @@ The Njangi On-Chain Team`;
 
 
               <div className="space-y-4 rounded-[24px] border border-[#e6dccd] bg-[#fcfaf6] p-4 sm:p-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="max-w-2xl">
-                    <h3 className="text-sm font-medium text-gray-700">{AWAY_PROTECTION_COPY.title}</h3>
-                    <p className="mt-2 text-sm leading-6 text-gray-600">{AWAY_PROTECTION_COPY.intro}</p>
-                  </div>
-                  <Switch.Root
-                    checked={formData.autoReleaseEnabled}
-                    onCheckedChange={handleAutoReleaseToggle}
-                    className="h-7 w-12 shrink-0 rounded-full bg-gray-200 relative data-[state=checked]:bg-[#1d2533] transition-colors duration-200"
-                    aria-label={AWAY_PROTECTION_COPY.switchLabel}
-                  >
-                    <Switch.Thumb className="block h-6 w-6 rounded-full bg-white shadow-lg transition-transform duration-200 translate-x-0.5 data-[state=checked]:translate-x-[22px]" />
-                  </Switch.Root>
+                <div className="max-w-2xl">
+                  <h3 className="text-sm font-medium text-gray-700">{AWAY_PROTECTION_COPY.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-gray-600">{AWAY_PROTECTION_COPY.intro}</p>
                 </div>
 
-                <div className={`rounded-[20px] border p-4 ${
-                  formData.autoReleaseEnabled
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border-amber-200 bg-amber-50 text-amber-900'
-                }`}>
-                  <p className="text-sm font-semibold">
-                    {formData.autoReleaseEnabled ? AWAY_PROTECTION_COPY.onTitle : AWAY_PROTECTION_COPY.offTitle}
-                  </p>
-                  <p className="mt-2 text-sm leading-6">
-                    {formData.autoReleaseEnabled ? AWAY_PROTECTION_COPY.onBody : AWAY_PROTECTION_COPY.offBody}
-                  </p>
+                <div className="rounded-[20px] border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+                  <p className="text-sm font-semibold">{AWAY_PROTECTION_COPY.onTitle}</p>
+                  <p className="mt-2 text-sm leading-6">{AWAY_PROTECTION_COPY.onBody}</p>
                 </div>
 
-                {formData.autoReleaseEnabled && (
                   <div className="space-y-4">
                     <div className="space-y-3 rounded-[20px] border border-stone-200 bg-white p-4">
                       <div className="flex items-center justify-between gap-3">
@@ -2399,6 +2370,7 @@ The Njangi On-Chain Team`;
                           id="auto-release-delay-days"
                           type="number"
                           min={defaultAwayPeriodDays}
+                          max={MAX_AWAY_PERIOD_DAYS}
                           step={1}
                           value={selectedAutoReleaseDelayDays > 0 ? selectedAutoReleaseDelayDays : ''}
                           onChange={(e) => handleAutoReleaseDelayDaysChange(e.target.value)}
@@ -2445,7 +2417,6 @@ The Njangi On-Chain Team`;
                       <p className="mt-3 text-sm leading-6 text-[#51627b]">{AWAY_PROTECTION_COPY.delegateNote}</p>
                     </div>
                   </div>
-                )}
               </div>
               </div>
               )}

@@ -473,8 +473,8 @@ export async function getObjectTransactionPackageId(objectId: string): Promise<s
   return appTransactionPackageId(objectPackageId);
 }
 
-// One walk of an account's history at a time. The dashboard and the
-// sign-in heartbeat both ask on page load, and each walk reads up to ten
+// One walk of an account's history at a time. Several readers
+// can ask on one page load, and each walk reads up to ten
 // pages of a few hundred kB: on a phone two at once took twice as long.
 const userPackageIdsInFlight = new Map<string, Promise<string[]>>();
 

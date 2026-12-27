@@ -99,7 +99,7 @@ export default function FAQPage() {
         {
           id: "what-if-member-leaves",
           question: "What if a member wants to leave the circle?",
-          answer: "Before a circle starts, the admin can remove a member, and that member's security deposit is returned. Once the circle is running, the app has no way to leave it or hand your place to someone else, and nothing can force a member to keep paying; if someone stops, the rounds wait for them. If the whole group wants to stop, the admin can put it to a member vote, and a stopped circle returns each member's security deposit."
+          answer: "Before a circle starts, the admin can remove a member, and that member's security deposit is returned. Once the circle is running, the app has no way to leave it or hand your place to someone else, and nothing can force a member to keep paying; if someone stops, the rounds wait for them. If the group wants to stop, it can be put to a member vote, and a stopped circle returns each member's security deposit."
         },
         {
           id: "identity-verification",

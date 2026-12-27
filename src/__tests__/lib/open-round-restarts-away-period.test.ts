@@ -110,7 +110,7 @@ describe('the away wording says so', () => {
   it('tells the organizer that opening a round starts the away period again', () => {
     for (const delegate of ['valid', 'none', 'invalid', 'unknown'] as const) {
       expect(organizerAwayIntroForOrganizer(60 * 24 * 60 * 60 * 1000, delegate)).toMatch(
-        /like opening a round, .*starts it again/,
+        /opening a new round .*starts it again/,
       );
     }
   });
@@ -137,6 +137,14 @@ describe('the contract facts this relies on', () => {
     const body = fn.slice(0, fn.indexOf('\n    }\n'));
     expect(body).toContain('assert!(tx_context::sender(ctx) == circle.admin, ENotAdmin);');
     expect(body).toContain('touch_admin_heartbeat(circle, clock);');
+  });
+
+  it('only Start, a new lap and a new round restart it: no approval or setting does', () => {
+    const callers = circles
+      .split(/\n    (?=(?:public(?:\(package\))? )?fun )/)
+      .filter((fn) => fn.includes('        touch_admin_heartbeat(circle, clock);'))
+      .map((fn) => /fun (\w+)/.exec(fn)?.[1]);
+    expect(callers).toEqual(['activate_circle', 'heartbeat_admin_liveness', 'resume_cycle']);
   });
 
   it('the open never restarts the clock by itself', () => {

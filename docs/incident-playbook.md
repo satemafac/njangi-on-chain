@@ -1,6 +1,6 @@
 # Incident Playbook (internal)
 
-_Last updated: 2026-12-16. Owner: founder. Companions:
+_Last updated: 2026-12-27. Owner: founder. Companions:
 [sanctions-program.md](sanctions-program.md),
 [compliance-roadmap-cex-dex-non-kyc.md](compliance-roadmap-cex-dex-non-kyc.md)._
 
@@ -21,6 +21,35 @@ fact to state early and accurately in any of these:
    (ships in minutes).
 4. **WhatsApp/notification suspension** — separable from on-chain access.
 5. **Public pages stay up; app routes can be gated** — middleware.
+
+## What members can do themselves (the stop vote)
+
+Scenarios 3 and 4 send people here. Check which package is live first
+(CLAUDE.md, "Testnet package versions").
+
+**Through v13 a member CANNOT start a stop vote; only the organizer can.**
+Members can only vote on one the organizer called. If the organizer is
+unwilling or unreachable, their only other exit is the away period, and only
+on circles created with it. Do not tell a member to "start the vote" on these
+versions.
+
+**From the release after v13** (`NEXT_PUBLIC_MEMBER_STOP_VOTE_ENABLED=true`):
+
+- Any active member with a security deposit in the circle can call a stop
+  vote from the circle page. It passes with a majority of the organizer and
+  the members who have a deposit, within 7 days. Then anyone can stop the
+  circle and return every deposit to the member who paid it.
+- A member who has already had the pot this lap cannot call it; a member
+  still waiting can. This lifts between laps, and after two payout periods
+  with no round opened by the organizer.
+- Each member can call one every 30 days. An unpassed vote just expires.
+- Without a majority, the away period is the exit: it cannot be switched off
+  on new circles, and only starting the circle, a new round or a new lap
+  restarts it. When it runs out, the delegate, then any other member, can stop
+  the circle alone. Circles created earlier with it off have only the vote.
+- A stop returns security deposits, and lets anyone send back the shares in a
+  round that is still collecting. It does not return shares from rounds
+  already collected. Say so before a member calls a vote.
 
 ## Scenario 1 — Sanctions screen hit (blocked or retro-sweep row)
 
@@ -83,12 +112,13 @@ Steps:
 
 1. Triage: is it (a) a member dispute inside a circle, (b) an alleged
    scam circle, (c) a legal demand? For (a): the protocol's answer is the
-   member-initiated recovery vote — point them to it; we don't adjudicate.
+   stop vote — point them to it as described in "What members can do
+   themselves" above; we don't adjudicate.
 2. For (b)/(c): capture evidence (circle id, addresses, screenshots),
    check on-chain state, and apply proportionate levers: suspend WhatsApp
    suite for the circle, refuse further API service to the offending
    address(es). We cannot take the funds down — say so plainly and point
-   to the recovery mechanism members can trigger themselves.
+   to the exits in "What members can do themselves".
 3. Legal demand → counsel before compliance or refusal.
 4. Document in the log.
 
@@ -134,9 +164,10 @@ address and the user's funds stay at the old one, unreachable. See
    fail-open on fund access. Joining, creating and contributing are blocked
    until resolved.
 6. For a circle whose members are split across old and new addresses, the
-   protocol's answer is the member-initiated recovery vote, same as
-   Scenario 3(a): members can stop the circle and take back what they put
-   in. Point them to it; we cannot do it for them.
+   protocol's answer is the stop vote, same as Scenario 3(a): a majority can
+   stop the circle, and deposits go back to the addresses that paid them,
+   which for a drifted member is the OLD address. Point them to it; we cannot
+   do it for them.
 7. Record in the log below: first drift timestamp, count of affected
    identities, the suspected change, whether it was reverted, and the
    addresses involved.

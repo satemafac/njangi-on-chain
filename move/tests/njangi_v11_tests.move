@@ -36,6 +36,7 @@ module njangi::njangi_v11_tests {
     const STRANGER: address = @0x5A5A;
 
     const START_MS: u64 = 1_000_000;
+    const AWAY_MS: u64 = 5_184_000_000; // 60 days, the app's default for a weekly circle
     const WEEK_MS: u64 = 604_800_000;
 
     // Stablecoin circle: $10.00 rounds, $5.00 deposits.
@@ -114,9 +115,9 @@ module njangi::njangi_v11_tests {
             option::none(),
             option::none(),
             false,
-            false,
-            0,
-            option::none(),
+            true,                   // away protection, required
+            AWAY_MS,
+            option::some(BOB),
             &registry,
             clock,
             ts::ctx(scenario)
@@ -2068,5 +2069,387 @@ module njangi::njangi_v11_tests {
         assert!(circles::get_recovery_state(&circle) == 2, 1); // STOPPED
         circles::propose_emergency_stop(&mut circle, &clock, ts::ctx(&mut scenario));
         abort 0
+    }
+
+    // ==========================================================
+    // Getting deposits out without the organizer
+    //
+    // A member can call the stop vote; every new circle carries the away
+    // protection; and an organizer cannot restart the away period without
+    // moving the circle forward.
+    // ==========================================================
+
+    const DAY_MS: u64 = 86_400_000;
+
+    fun propose_as(scenario: &mut Scenario, who: address, clock: &Clock) {
+        ts::next_tx(scenario, who);
+        let mut circle = ts::take_shared<Circle>(scenario);
+        circles::propose_emergency_stop(&mut circle, clock, ts::ctx(scenario));
+        ts::return_shared(circle);
+    }
+
+    fun heartbeat(scenario: &mut Scenario, clock: &Clock) {
+        ts::next_tx(scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(scenario);
+        circles::heartbeat_admin_liveness(&mut circle, clock, ts::ctx(scenario));
+        ts::return_shared(circle);
+    }
+
+    fun last_step(scenario: &mut Scenario): u64 {
+        ts::next_tx(scenario, STRANGER);
+        let circle = ts::take_shared<Circle>(scenario);
+        let at = circles::get_last_admin_heartbeat_at(&circle);
+        ts::return_shared(circle);
+        at
+    }
+
+    fun auto_release_as(scenario: &mut Scenario, who: address, clock: &Clock) {
+        ts::next_tx(scenario, who);
+        let mut circle = ts::take_shared<Circle>(scenario);
+        circles::stop_for_auto_release(&mut circle, clock, ts::ctx(scenario));
+        ts::return_shared(circle);
+    }
+
+    fun assert_everyone_refunded(scenario: &mut Scenario, clock: &Clock) {
+        refund_asset_as<TESTUSDC>(scenario, STRANGER, clock);
+        assert_received<TESTUSDC>(scenario, ADMIN, USDC_DEPOSIT, 901);
+        assert_received<TESTUSDC>(scenario, BOB, USDC_DEPOSIT, 902);
+        assert_received<TESTUSDC>(scenario, CAROL, USDC_DEPOSIT, 903);
+        assert_received_nothing<TESTUSDC>(scenario, STRANGER, 904);
+    }
+
+    /// ADMIN (seat 0) is paid; BOB (seat 1) is next, CAROL (seat 2) waits.
+    fun settle_first_round(scenario: &mut Scenario, clock: &Clock) {
+        let round = open_round_as<TESTUSDC>(scenario, ADMIN, clock);
+        contribute_round_as<TESTUSDC>(scenario, BOB, round, USDC_CONTRIB, clock);
+        contribute_round_as<TESTUSDC>(scenario, CAROL, round, USDC_CONTRIB, clock);
+        collect_and_advance<TESTUSDC>(scenario, ADMIN, round, clock);
+    }
+
+    /// The first two rounds are paid out; CAROL alone still waits.
+    fun settle_two_rounds(scenario: &mut Scenario, clock: &Clock) {
+        settle_first_round(scenario, clock);
+        let round = open_round_as<TESTUSDC>(scenario, BOB, clock);
+        contribute_round_as<TESTUSDC>(scenario, ADMIN, round, USDC_CONTRIB, clock);
+        contribute_round_as<TESTUSDC>(scenario, CAROL, round, USDC_CONTRIB, clock);
+        collect_and_advance<TESTUSDC>(scenario, BOB, round, clock);
+    }
+
+    #[test]
+    fun test_members_stop_a_running_circle_without_the_organizer() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        propose_as(&mut scenario, CAROL, &clock);
+        vote_yes(&mut scenario, CAROL, &clock);
+        vote_yes(&mut scenario, BOB, &clock);
+        stop_as(&mut scenario, BOB, &clock);
+        assert_everyone_refunded(&mut scenario, &clock);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    fun test_members_stop_a_circle_that_never_started() {
+        let (mut scenario, clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        propose_as(&mut scenario, BOB, &clock);
+        vote_yes(&mut scenario, BOB, &clock);
+        vote_yes(&mut scenario, CAROL, &clock);
+        stop_as(&mut scenario, CAROL, &clock);
+        assert_everyone_refunded(&mut scenario, &clock);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    fun test_members_stop_an_older_circle_after_converting_it() {
+        let (mut scenario, clock) = start();
+        let wallet_id = legacy_usdc_circle_with_deposits(&mut scenario, &clock);
+        propose_as(&mut scenario, CAROL, &clock);
+        vote_yes(&mut scenario, CAROL, &clock);
+        vote_yes(&mut scenario, BOB, &clock);
+        adopt_as<TESTUSDC>(&mut scenario, CAROL, wallet_id, &clock);
+        stop_as(&mut scenario, CAROL, &clock);
+        assert_everyone_refunded(&mut scenario, &clock);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::ERecoveryExecutionNotReady, location = njangi::njangi_circles)]
+    fun test_one_member_cannot_stop_the_circle_alone() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        propose_as(&mut scenario, CAROL, &clock);
+        vote_yes(&mut scenario, CAROL, &clock);
+        stop_as(&mut scenario, CAROL, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::ERecoveryVoteNotEligible, location = njangi::njangi_circles)]
+    fun test_an_outsider_cannot_call_a_stop_vote() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        propose_as(&mut scenario, STRANGER, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::ERecoveryVoteNotEligible, location = njangi::njangi_circles)]
+    fun test_a_member_without_a_deposit_cannot_call_a_stop_vote() {
+        let (mut scenario, clock) = start();
+        setup_registry(&mut scenario);
+        create_usdc_circle(&mut scenario, &clock);
+        seat_bob_and_carol(&mut scenario, &clock);
+        post_as<TESTUSDC>(&mut scenario, BOB, USDC_DEPOSIT, &clock);
+        propose_as(&mut scenario, CAROL, &clock);
+        abort 0
+    }
+
+    // The first member to post a deposit cannot stop a gathering circle by
+    // being its only voter: the organizer always has a vote.
+    #[test]
+    #[expected_failure(abort_code = circles::ERecoveryExecutionNotReady, location = njangi::njangi_circles)]
+    fun test_a_lone_depositor_cannot_stop_a_gathering_circle() {
+        let (mut scenario, clock) = start();
+        setup_registry(&mut scenario);
+        create_usdc_circle(&mut scenario, &clock);
+        seat_bob_and_carol(&mut scenario, &clock);
+        post_as<TESTUSDC>(&mut scenario, BOB, USDC_DEPOSIT, &clock);
+        propose_as(&mut scenario, BOB, &clock);
+        vote_yes(&mut scenario, BOB, &clock);
+        stop_as(&mut scenario, BOB, &clock);
+        abort 0
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_STOP_VOTE_COOLDOWN, location = njangi::njangi_circles)]
+    fun test_a_member_cannot_keep_calling_stop_votes() {
+        let (mut scenario, mut clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        propose_as(&mut scenario, CAROL, &clock);
+        clock::increment_for_testing(&mut clock, 30 * DAY_MS - 1);
+        propose_as(&mut scenario, CAROL, &clock);
+        abort 0
+    }
+
+    #[test]
+    fun test_the_cooldown_is_per_member_and_ends() {
+        let (mut scenario, mut clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        propose_as(&mut scenario, CAROL, &clock);
+        clock::increment_for_testing(&mut clock, WEEK_MS + 1);
+        // CAROL's failed vote does not use up BOB's call.
+        propose_as(&mut scenario, BOB, &clock);
+        clock::increment_for_testing(&mut clock, 23 * DAY_MS);
+        propose_as(&mut scenario, CAROL, &clock);
+        // And a failed vote leaves Start open to the organizer.
+        clock::increment_for_testing(&mut clock, WEEK_MS + 1);
+        activate(&mut scenario, &clock);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_STOP_VOTE_AFTER_PAYOUT, location = njangi::njangi_circles)]
+    fun test_a_paid_member_cannot_call_a_stop_vote_mid_lap() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        settle_two_rounds(&mut scenario, &clock);
+        propose_as(&mut scenario, BOB, &clock);
+        abort 0
+    }
+
+    // Collecting without advancing the circle does not hide the payout.
+    #[test]
+    #[expected_failure(abort_code = circles::E_STOP_VOTE_AFTER_PAYOUT, location = njangi::njangi_circles)]
+    fun test_a_member_who_collected_but_did_not_advance_cannot_call_a_stop_vote() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        settle_first_round(&mut scenario, &clock);
+        let round_id = open_round_as<TESTUSDC>(&mut scenario, BOB, &clock);
+        contribute_round_as<TESTUSDC>(&mut scenario, ADMIN, round_id, USDC_CONTRIB, &clock);
+        contribute_round_as<TESTUSDC>(&mut scenario, CAROL, round_id, USDC_CONTRIB, &clock);
+        ts::next_tx(&mut scenario, BOB);
+        let mut round = ts::take_shared_by_id<CycleEscrow<TESTUSDC>>(&scenario, round_id);
+        escrow::finalize_and_redeem<TESTUSDC>(&mut round, &clock, ts::ctx(&mut scenario));
+        ts::return_shared(round);
+        propose_as(&mut scenario, BOB, &clock);
+        abort 0
+    }
+
+    #[test]
+    fun test_a_member_still_waiting_can_call_a_stop_vote_mid_lap() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        settle_two_rounds(&mut scenario, &clock);
+        propose_as(&mut scenario, CAROL, &clock);
+        finish(scenario, clock);
+    }
+
+    // Everyone but the absent organizer has been paid: the paid members are
+    // not locked in, they wait two payout periods.
+    #[test]
+    fun test_a_paid_member_can_call_a_stop_vote_once_the_circle_stalls() {
+        let (mut scenario, mut clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        settle_two_rounds(&mut scenario, &clock);
+        clock::increment_for_testing(&mut clock, 2 * WEEK_MS);
+        propose_as(&mut scenario, BOB, &clock);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    fun test_any_member_can_call_a_stop_vote_between_laps() {
+        let (mut scenario, clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        run_full_usdc_lap(&mut scenario, &clock);
+        propose_as(&mut scenario, BOB, &clock);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    fun test_the_organizer_cannot_rig_the_voters() {
+        let (mut scenario, clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        // Two extra accounts with nothing at stake take seats, and the
+        // members who paid deposits lose theirs.
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        circles::admin_approve_members(&mut circle, vector[DAVE, NEW_OPERATOR], &clock, ts::ctx(&mut scenario));
+        circles::reorder_rotation_positions(
+            &mut circle, vector[ADMIN, DAVE, NEW_OPERATOR], &clock, ts::ctx(&mut scenario)
+        );
+        ts::return_shared(circle);
+
+        propose_as(&mut scenario, BOB, &clock);
+        ts::next_tx(&mut scenario, STRANGER);
+        let circle = ts::take_shared<Circle>(&scenario);
+        assert!(circles::get_recovery_eligible_voters(&circle) == vector[ADMIN, BOB, CAROL], 1);
+        ts::return_shared(circle);
+        vote_yes(&mut scenario, BOB, &clock);
+        vote_yes(&mut scenario, CAROL, &clock);
+        stop_as(&mut scenario, BOB, &clock);
+        assert_everyone_refunded(&mut scenario, &clock);
+        finish(scenario, clock);
+    }
+
+    fun create_with_protection(enabled: bool, delay_ms: u64) {
+        let (mut scenario, clock) = start();
+        setup_registry(&mut scenario);
+        ts::next_tx(&mut scenario, ADMIN);
+        let registry = ts::take_shared<AssetRegistry>(&scenario);
+        circles::create_circle_with_asset<TESTUSDC>(
+            b"away", b"USD",
+            USD_CONTRIB_CENTS, USD_CONTRIB_CENTS, USD_DEPOSIT_CENTS, USD_DEPOSIT_CENTS,
+            USDC_CONTRIB, USDC_DEPOSIT,
+            0, 0, 0, 5, 0,
+            vector[false, false],
+            option::none(), option::none(), option::none(), option::none(),
+            false,
+            enabled, delay_ms, option::none(),
+            &registry, &clock, ts::ctx(&mut scenario)
+        );
+        ts::return_shared(registry);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_AWAY_PROTECTION_REQUIRED, location = njangi::njangi_circles)]
+    fun test_a_new_circle_cannot_switch_the_away_protection_off() {
+        create_with_protection(false, 0);
+    }
+
+    #[test]
+    #[expected_failure(abort_code = circles::E_AWAY_PERIOD_TOO_LONG, location = njangi::njangi_circles)]
+    fun test_a_new_circle_cannot_set_an_endless_away_period() {
+        create_with_protection(true, 365 * DAY_MS + 1);
+    }
+
+    #[test]
+    fun test_a_new_circle_can_set_the_longest_away_period() {
+        create_with_protection(true, 365 * DAY_MS);
+    }
+
+    // An organizer who runs every lever but never starts the circle does not
+    // hold off the members' exit.
+    #[test]
+    fun test_settings_and_heartbeats_do_not_restart_the_away_period() {
+        let (mut scenario, mut clock) = start();
+        inactive_circle_with_deposits(&mut scenario, &clock);
+        clock::increment_for_testing(&mut clock, AWAY_MS - 1);
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        let ctx = ts::ctx(&mut scenario);
+        circles::heartbeat_admin_liveness(&mut circle, &clock, ctx);
+        circles::toggle_auto_swap(&mut circle, false, &clock, ctx);
+        circles::admin_set_max_members(&mut circle, 4, &clock, ctx);
+        circles::update_next_in_command(&mut circle, option::some(CAROL), &clock, ctx);
+        circles::reorder_rotation_positions(&mut circle, vector[CAROL, BOB, ADMIN], &clock, ctx);
+        circles::admin_approve_member(&mut circle, DAVE, &clock, ctx);
+        ts::return_shared(circle);
+        ts::next_tx(&mut scenario, ADMIN);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        let mut wallet = ts::take_shared<CustodyWallet>(&scenario);
+        circles::admin_remove_member(&mut circle, DAVE, &mut wallet, &clock, ts::ctx(&mut scenario));
+        ts::return_shared(wallet);
+        ts::return_shared(circle);
+        assert!(last_step(&mut scenario) == START_MS, 1);
+
+        clock::increment_for_testing(&mut clock, 1);
+        auto_release_as(&mut scenario, CAROL, &clock);
+        assert_everyone_refunded(&mut scenario, &clock);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    fun test_a_round_restarts_the_away_period_once() {
+        let (mut scenario, mut clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        clock::increment_for_testing(&mut clock, DAY_MS);
+        // Running, but no round is open yet.
+        heartbeat(&mut scenario, &clock);
+        assert!(last_step(&mut scenario) == START_MS, 1);
+
+        let round_id = open_round_as<TESTUSDC>(&mut scenario, ADMIN, &clock);
+        heartbeat(&mut scenario, &clock);
+        assert!(last_step(&mut scenario) == START_MS + DAY_MS, 2);
+        contribute_round_as<TESTUSDC>(&mut scenario, BOB, round_id, USDC_CONTRIB, &clock);
+
+        // Cancelled past its grace, released and opened again: the same round.
+        clock::increment_for_testing(&mut clock, 30 * DAY_MS);
+        heartbeat(&mut scenario, &clock);
+        ts::next_tx(&mut scenario, STRANGER);
+        let mut circle = ts::take_shared<Circle>(&scenario);
+        let mut round = ts::take_shared_by_id<CycleEscrow<TESTUSDC>>(&scenario, round_id);
+        escrow::cancel_unfinalized_escrow<TESTUSDC>(&mut round, &clock, ts::ctx(&mut scenario));
+        escrow::release_open_round<TESTUSDC>(&mut circle, &round, &clock);
+        ts::return_shared(round);
+        ts::return_shared(circle);
+        let round_id = open_round_as<TESTUSDC>(&mut scenario, ADMIN, &clock);
+        heartbeat(&mut scenario, &clock);
+        assert!(last_step(&mut scenario) == START_MS + DAY_MS, 3);
+
+        // Paid out and moved on: the next round counts.
+        contribute_round_as<TESTUSDC>(&mut scenario, BOB, round_id, USDC_CONTRIB, &clock);
+        contribute_round_as<TESTUSDC>(&mut scenario, CAROL, round_id, USDC_CONTRIB, &clock);
+        collect_and_advance<TESTUSDC>(&mut scenario, ADMIN, round_id, &clock);
+        open_round_as<TESTUSDC>(&mut scenario, ADMIN, &clock);
+        heartbeat(&mut scenario, &clock);
+        assert!(last_step(&mut scenario) == START_MS + 31 * DAY_MS, 4);
+        finish(scenario, clock);
+    }
+
+    #[test]
+    fun test_calling_a_stop_vote_does_not_restart_the_away_period() {
+        let (mut scenario, mut clock) = start();
+        active_usdc_circle(&mut scenario, &clock);
+        clock::increment_for_testing(&mut clock, AWAY_MS - DAY_MS);
+        propose_as(&mut scenario, BOB, &clock);
+        assert!(last_step(&mut scenario) == START_MS, 1);
+        clock::increment_for_testing(&mut clock, WEEK_MS + DAY_MS);
+        propose_as(&mut scenario, ADMIN, &clock);
+        assert!(last_step(&mut scenario) == START_MS, 2);
+        // The open vote does not block the away exit either.
+        auto_release_as(&mut scenario, CAROL, &clock);
+        assert_everyone_refunded(&mut scenario, &clock);
+        finish(scenario, clock);
     }
 }

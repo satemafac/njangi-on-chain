@@ -37,6 +37,8 @@ import { safetyView } from '@/lib/safety-disclosure';
 import { SafetySummary } from '@/components/recovery/SafetySummary';
 import {
   AWAY_SETTINGS_LOADING,
+  CALL_STOP_VOTE_LIMITS,
+  CALL_STOP_VOTE_LINE,
   NO_AWAY_PERIOD_INTRO,
   ORGANIZER_AWAY_EYEBROW,
   STOP_PATH_LABEL,
@@ -87,6 +89,7 @@ import { ZkLoginClient, ZkLoginError } from '../../../services/zkLoginClient';
 import { getCurrentCoinTypes, getCurrentNetwork, getCurrentRpcUrl } from '../../../services/network-config';
 import { waitForTxIndexed } from '@/lib/wait-for-tx-indexed';
 import { humanizeErrorMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
+import { isMemberStopVoteEnabled } from '@/config/feature-flags';
 
 // Define a proper Circle type to fix linter errors
 interface Circle {
@@ -1200,6 +1203,12 @@ export default function CircleDetails() {
   const currentUserVote = recoveryProposalUi?.currentUserVote ?? null;
   const currentUserEligibleToVote = recoveryProposalUi?.currentUserEligibleToVote ?? false;
   const canVoteOnRecoveryProposal = recoveryProposalUi?.canVote ?? false;
+  // A vote that ran out without passing no longer blocks a new one.
+  const canCallStopVote =
+    isMemberStopVoteEnabled()
+    && !isAdmin
+    && viewerCanAutoReleaseFallback
+    && (recoveryStatus?.rawState === 0 || (recoveryStatus?.rawState === 1 && recoveryProposalFailed));
   const autoReleaseUi = getRecoveryAutoReleaseUiState({
     recoveryStatus,
     adminAddress: circle?.admin,
@@ -1293,6 +1302,55 @@ export default function CircleDetails() {
     'text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7a818e]';
   const pillBaseClass =
     'inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-medium';
+
+  // The contract decides who may call one (an active member with a deposit,
+  // who has not had the pot this lap); its refusals are in
+  // user-error-messages.ts.
+  const handleCallStopVote = () => {
+    if (!circle || !account) {
+      toast.error('Circle or account information is unavailable.');
+      return;
+    }
+    if (recoveryInFlightRef.current.vote) return;
+
+    setRecoveryConfirmation({
+      title: 'Call a stop vote?',
+      message: `${CALL_STOP_VOTE_LINE} ${STOP_REFUND_LINE}`,
+      confirmText: 'Call the vote',
+      confirmButtonVariant: 'warning',
+      onConfirm: async () => {
+        if (recoveryInFlightRef.current.vote) return;
+        recoveryInFlightRef.current.vote = true;
+        setIsSubmittingRecoveryVote(true);
+        const toastId = 'call-stop-vote';
+
+        try {
+          toast.loading('Calling the stop vote…', { id: toastId });
+          const { digest } = await ZkLoginClient.getInstance().proposeEmergencyStop(account, {
+            circleId: circle.id,
+            network: getCurrentNetwork(),
+          });
+          toast.success('The stop vote is open. Cast your own vote below.', { id: toastId });
+          await waitForTxIndexed(getReadingSuiClient(), digest);
+          await Promise.all([fetchCircleDetails(), fetchRecoveryStatus()]);
+        } catch (error) {
+          console.error('Details - Failed to call a stop vote:', error);
+          if (error instanceof ZkLoginError && error.requireRelogin) {
+            router.push('/');
+            return;
+          }
+          toast.error(
+            moveAbortUserMessage(error)
+              ?? humanizeErrorMessage(error instanceof Error ? error.message : '', 'Failed to call the stop vote'),
+            { id: toastId },
+          );
+        } finally {
+          recoveryInFlightRef.current.vote = false;
+          setIsSubmittingRecoveryVote(false);
+        }
+      },
+    });
+  };
 
   const handleVoteEmergencyStop = (yesVote: boolean) => {
     if (!circle || !account) {
@@ -1880,6 +1938,23 @@ export default function CircleDetails() {
                     </div>
                   </div>
 
+                  {canCallStopVote && (
+                    <div className={`${detailCardClass} mt-6 p-5`}>
+                      <p className={detailLabelClass}>Stop vote</p>
+                      <p className="mt-3 text-sm leading-6 text-[#5f6674]">{CALL_STOP_VOTE_LINE}</p>
+                      <p className="mt-1 text-sm leading-6 text-[#5f6674]">{CALL_STOP_VOTE_LIMITS}</p>
+                      <button
+                        type="button"
+                        onClick={handleCallStopVote}
+                        disabled={isSubmittingRecoveryVote || loadingRecoveryStatus}
+                        className="mt-4 inline-flex items-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3 text-sm font-semibold text-[#8f3f34] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <AlertTriangle className="h-4 w-4" />
+                        Call a stop vote
+                      </button>
+                    </div>
+                  )}
+
                   {recoveryProposal && recoveryProposalUi && (
                     <RecoveryProposalCard
                       eyebrow="Member vote"
@@ -2047,7 +2122,7 @@ export default function CircleDetails() {
                         <p className="mt-2 text-sm leading-6 text-[#5f6674]">
                           {recoveryStatus?.autoReleaseEnabled
                             ? 'When the away period runs out, the delegate gets the first 24 hours to stop the circle. If the delegate is no longer a member by then, or doesn’t act within 24 hours, any other member can.'
-                            : 'This circle was set up without a delegate, so stopping it needs the organizer to call a stop vote and a majority of members to vote yes.'}
+                            : 'This circle was set up without a delegate, so stopping it needs a stop vote and a majority of members to vote yes.'}
                         </p>
                       </div>
                       {canTriggerAutoRelease && (
@@ -2065,7 +2140,7 @@ export default function CircleDetails() {
 
                     <div className="mt-5 grid gap-3 sm:grid-cols-2">
                       <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
-                        <p className={detailLabelClass}>Organizer last active</p>
+                        <p className={detailLabelClass}>Away period last started</p>
                         <p className="mt-2 text-sm font-semibold text-[#171923]">
                           {recoveryStatus?.autoReleaseEnabled
                             ? formatDate(recoveryStatus.lastAdminHeartbeatAt, true)
@@ -2141,7 +2216,7 @@ export default function CircleDetails() {
                         <p className="mt-1 text-xs text-[#5f6674]">
                           {autoReleaseUi.viewerRole === 'admin'
                             ? recoveryStatus?.autoReleaseEnabled
-                              ? 'Your organizer steps here start the away period again. You can’t use this stop yourself.'
+                              ? 'Starting the circle, a new round or a new lap starts the away period again. You can’t use this stop yourself.'
                               : 'This circle has no away period, so there’s nothing to keep up here.'
                             : autoReleaseUi.viewerRole === 'delegate'
                               ? autoReleaseUi.ready

@@ -111,7 +111,6 @@ blockvision), so "both down" is one bad afternoon away, as today showed.
 | flow | where it runs | what it needs | when every JSON-RPC endpoint is down |
 |---|---|---|---|
 | Sign-in | server | epoch | **works** after `fix/login-epoch-graphql-fallback` (GraphQL) |
-| Post-login heartbeat refresh | browser | tx history, events, dynamic fields, then signing | fails quietly (fire-and-forget) |
 | **Every transaction**: deposit, contribute, collect, refund, recovery, open/resume/cancel round, admin edits, create circle, send tokens | browser | `Transaction.build` (gas price, `dryRunTransactionBlock`, `getCoins`, `multiGetObjects`, `getNormalizedMoveFunction`) then `executeTransactionBlock` | **fails**. Until this branch the five signing clients were single-endpoint, so they failed even when only the primary was down |
 | Round panel (`CycleEscrowPanel`), contribute, manage | browser | escrow history and open-round dynamic fields, escrow object, contributors table, chain clock, circle config | fails; mostly reported honestly ("couldn't reach the network", `loadError`) |
 | Dashboard | browser | membership receipts (`getOwnedObjects`), circles (`multiGetObjects`), balances, events, tx history | fails; the circles list says "We couldn't reach the network"; some sub-reads swallow (below) |

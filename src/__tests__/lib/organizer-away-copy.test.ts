@@ -12,6 +12,8 @@ import path from 'path';
 import { extractUserFacingText } from '../../../scripts/lib/copy-guard';
 import {
   AWAY_SETTINGS_LOADING,
+  CALL_STOP_VOTE_LIMITS,
+  CALL_STOP_VOTE_LINE,
   DELEGATE_FIRST_HOURS,
   NO_AWAY_PERIOD_INTRO,
   STOP_PATH_LABEL,
@@ -160,7 +162,7 @@ describe('pages that explain it show no jargon', () => {
     const manage = read('src/pages/circle/[id]/manage/index.tsx');
     expect(manage).toContain("'No away period for this circle.'");
     expect(manage).toContain(
-      "'Without a delegate, this circle can be stopped only if you call a stop vote and a majority of members vote yes. Nothing here needs you.'",
+      "'Without a delegate, this circle can be stopped only by a stop vote, if a majority of members vote yes. Nothing here needs you.'",
     );
     expect(manage).toContain("'This circle has no away period, so there’s nothing to keep up here.'");
     expect(read('src/pages/circle/[id]/index.tsx')).toContain(
@@ -231,7 +233,7 @@ describe('who goes first depends on the delegate', () => {
 
   it('tells circle-page readers when there is no away period, and does not guess while loading', () => {
     expect(NO_AWAY_PERIOD_INTRO).toBe(
-      'This circle has no away period. It can be stopped only if the organizer calls a stop vote and a majority of members vote yes.',
+      'This circle has no away period. It can be stopped only by a stop vote, if a majority of members vote yes.',
     );
     expect(NO_AWAY_PERIOD_INTRO).not.toMatch(/delegate|24 hours/);
     expect(AWAY_SETTINGS_LOADING).not.toMatch(/delegate|away period|24 hours/);
@@ -248,11 +250,24 @@ describe('who goes first depends on the delegate', () => {
   });
 });
 
-describe('a stop vote is the organizer’s to call', () => {
-  it('matches the contract: only the organizer can propose the stop, members vote', () => {
+describe('who can call a stop vote', () => {
+  it('matches the contract: the organizer or an eligible member can call it', () => {
     const move = read('move/sources/njangi_circles.move');
     const propose = move.slice(move.indexOf('public fun propose_emergency_stop('));
-    expect(propose.slice(0, 600)).toMatch(/assert!\(sender == circle\.admin, ENotAdmin\)/);
+    expect(propose.slice(0, 600)).toMatch(
+      /if \(sender != circle\.admin\) \{\s*assert_member_can_call_stop_vote\(circle, sender, clock\);/,
+    );
+  });
+
+  it('offers members the call only once the package that allows it is live', () => {
+    const page = read('src/pages/circle/[id]/index.tsx');
+    expect(page).toMatch(/const canCallStopVote =\s*isMemberStopVoteEnabled\(\)\s*&& !isAdmin/);
+    expect(page).toContain('{canCallStopVote && (');
+    const move = read('move/sources/njangi_circles.move');
+    expect(CALL_STOP_VOTE_LIMITS).toContain('every 30 days');
+    expect(move).toContain('const MEMBER_STOP_VOTE_COOLDOWN_MS: u64 = THIRTY_DAYS_MS;');
+    expect(CALL_STOP_VOTE_LINE).toContain('within seven days');
+    expect(move).toContain('const EMERGENCY_STOP_VOTING_WINDOW_MS: u64 = SEVEN_DAYS_MS;');
   });
 
   it('never tells members they can stop a circle without a delegate on their own', () => {
@@ -265,15 +280,14 @@ describe('a stop vote is the organizer’s to call', () => {
       circleIsActive: true,
     });
     expect(noDelegate.authorityModeHint).toBe(
-      'This circle can still be stopped if the organizer calls a stop vote and a majority of members vote yes.',
+      'This circle can still be stopped by a stop vote, if a majority of members vote yes.',
     );
-    expect(NO_AWAY_PERIOD_INTRO).toContain('the organizer calls a stop vote and a majority of members vote yes');
     expect(read('src/pages/circle/[id]/index.tsx')).toContain(
-      "'This circle was set up without a delegate, so stopping it needs the organizer to call a stop vote and a majority of members to vote yes.'",
+      "'This circle was set up without a delegate, so stopping it needs a stop vote and a majority of members to vote yes.'",
     );
   });
 
-  it('has no visible sentence saying members start, call or hold the stop vote on their own', () => {
+  it('says members can call one only next to the flagged button, never in a sentence shown on every version', () => {
     const MEMBERS_START_THE_VOTE = [
       /majority vote of its members/i,
       /member-majority vote can stop/i,
@@ -303,6 +317,6 @@ describe('a stop vote is the organizer’s to call', () => {
     expect(read('src/pages/circle/[id]/manage/index.tsx').replace(/\s+/g, ' ')).toContain(
       'You can ask the members to vote on stopping the circle. If a majority vote yes, the circle can be stopped',
     );
-    expect(read('src/pages/learn/index.tsx')).toContain("'Members decide any stop vote the organizer calls',");
+    expect(read('src/pages/learn/index.tsx')).toContain("'Members decide any stop vote',");
   });
 });

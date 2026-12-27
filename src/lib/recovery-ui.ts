@@ -82,7 +82,7 @@ export const getRecoveryDelegateCardCopy = ({
       delegateHint: body,
       authorityModeLabel: 'Members’ vote only',
       authorityModeHint:
-        'This circle can still be stopped if the organizer calls a stop vote and a majority of members vote yes.',
+        'This circle can still be stopped by a stop vote, if a majority of members vote yes.',
       formHint: body,
       summaryTitle: 'No delegate for this circle.',
       summaryBody: body,
@@ -132,7 +132,7 @@ export const getRecoveryDelegateCardCopy = ({
     formHint: 'Your delegate must stay a member of the circle, and can’t be you.',
     summaryTitle: 'Delegate is set.',
     summaryBody:
-      'Your delegate is ready if you’re ever away. Your next organizer step here starts the away period again.',
+      'Your delegate is ready if you’re ever away. The next round or lap you open starts the away period again.',
   };
 };
 

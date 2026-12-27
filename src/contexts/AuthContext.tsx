@@ -13,7 +13,6 @@ import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { getCurrentNetwork } from '@/services/network-config';
 import { getSigningSuiClient } from '@/lib/signing-sui-client';
 import { insufficientBalanceUserMessage } from '@/lib/user-error-messages';
-import { refreshAdminHeartbeatsAfterAuth } from '@/lib/admin-heartbeat-refresh';
 import { isDeleteCircleWalletFundsAbort } from '@/lib/custody-wallet-balance';
 import { endServerSession } from '@/lib/end-server-session';
 import {
@@ -176,11 +175,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setAccount(restoredAccount);
         setIsAuthenticated(true);
         setUserAddress(savedUserAddress);
-        void refreshAdminHeartbeatsAfterAuth({
-          account: restoredAccount,
-          heartbeatClient: zkLogin,
-          source: 'session_restore',
-        });
       }
     } catch (err) {
       console.warn('Failed to restore saved authentication state:', err);
@@ -316,12 +310,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // Reset idle timer after successful login
     resetIdleTimerWithLogging();
-
-    void refreshAdminHeartbeatsAfterAuth({
-      account: accountData,
-      heartbeatClient: zkLogin,
-      source: 'login_success',
-    });
 
     return accountData;
   };

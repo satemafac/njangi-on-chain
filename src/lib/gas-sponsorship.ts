@@ -137,9 +137,9 @@ export const SPONSORABLE_MOVE_FUNCTIONS: readonly string[] = Object.freeze([
   // group. It also rides in the same PTB as the deposit above, and Enoki
   // rejects the entire transaction if any single target is unlisted.
   'njangi_circles::acknowledge_migration_state',
-  // The emergency stop that unlocks execute_recovery below: only the admin
-  // can propose it and only the members snapshotted on the proposal can
-  // vote, once each. Neither moves coins.
+  // The emergency stop that unlocks execute_recovery below: the admin or
+  // an active member with a deposit calls it, and only the members
+  // snapshotted on the proposal can vote, once each. Neither moves coins.
   'njangi_circles::propose_emergency_stop',
   'njangi_circles::vote_emergency_stop',
   'njangi_circles::execute_recovery',
