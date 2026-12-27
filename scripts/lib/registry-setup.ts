@@ -112,6 +112,8 @@ export interface RegisteredAsset {
   enabled: boolean;
   flags: number; // 0 when no flag field exists (an asset registered before v11)
 }
+/** Launch limits of one asset, in base units. Strings: a u64 does not fit a JS number. */
+export interface AssetLimitsStatus { coinType: string; maxContribution: string; maxCircleFunds: string }
 export interface RegistryStatus {
   registryId: string;
   type: string; // defining package of AssetRegistry
@@ -120,6 +122,11 @@ export interface RegistryStatus {
   tableId: string;
   assetCount: number;
   assets: RegisteredAsset[];
+  /** Launch limits: false means only invited accounts may commit funds (the default). */
+  openAccess: boolean;
+  /** How many accounts the invite list holds; 0 when no one was ever invited. */
+  invitedCount: number;
+  limits: AssetLimitsStatus[];
 }
 export interface UpgradeCapStatus {
   id: string;
@@ -140,8 +147,17 @@ export function parseRegistry(registryAnswer: unknown, tableAnswer: unknown): Re
   if (!contents.type.repr.endsWith(`::${MODULE}::AssetRegistry`)) throw new Error(`object is a ${contents.type.repr}, not an AssetRegistry`);
   const flagsByType = new Map<string, number>();
   let canonical = false;
+  let openAccess = false;
+  let invitedCount = 0;
+  const limits: AssetLimitsStatus[] = [];
   for (const n of obj?.dynamicFields?.nodes ?? []) {
     if (n.name.type.repr.endsWith(`::${MODULE}::CanonicalKey`)) canonical = n.value.json === true;
+    if (n.name.type.repr.endsWith(`::${MODULE}::OpenAccessKey`)) openAccess = true;
+    if (n.name.type.repr.endsWith(`::${MODULE}::InviteListKey`)) invitedCount = Number((n.value.json as { size: string }).size);
+    if (n.name.type.repr.endsWith(`::${MODULE}::AssetLimitsKey`)) {
+      const v = n.value.json as { max_contribution: string; max_circle_funds: string };
+      limits.push({ coinType: b64ToAscii((n.name.json as { coin_type: string }).coin_type), maxContribution: String(v.max_contribution), maxCircleFunds: String(v.max_circle_funds) });
+    }
     if (n.name.type.repr.endsWith(`::${MODULE}::AssetFlagsKey`)) {
       const key = b64ToAscii((n.name.json as { coin_type: string }).coin_type);
       flagsByType.set(key, Number(n.value.json));
@@ -156,7 +172,7 @@ export function parseRegistry(registryAnswer: unknown, tableAnswer: unknown): Re
   });
   const size = Number(contents.json.assets.size);
   if (assets.length !== size) throw new Error(`the asset table says ${size} entries but ${assets.length} were read; refusing to plan on a partial read`);
-  return { registryId: contents.json.id, type: contents.type.repr, admin: contents.json.admin, canonical, tableId: contents.json.assets.id, assetCount: size, assets };
+  return { registryId: contents.json.id, type: contents.type.repr, admin: contents.json.admin, canonical, tableId: contents.json.assets.id, assetCount: size, assets, openAccess, invitedCount, limits };
 }
 
 export function parseUpgradeCap(answer: unknown): UpgradeCapStatus {
@@ -249,6 +265,73 @@ export function planRegisterUsdc(args: { status: RegistryStatus; packageId: stri
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Launch limits (njangi_price_validator "Launch limits"): invite list and amount limits.
+// ---------------------------------------------------------------------------------------------
+/** Whole dollars to a USD-pegged coin's base units. */
+export function dollarsToUnits(dollars: string | undefined, decimals: number): bigint | null {
+  return dollars && /^[1-9]\d{0,8}$/.test(dollars) ? BigInt(dollars) * 10n ** BigInt(decimals) : null;
+}
+const notAdmin = (status: RegistryStatus, sender: string): Plan | null => (sameAddress(status.admin, sender) ? null
+  : { action: 'stop', reason: `the registry admin is ${status.admin}, but the CLI's active address is ${sender}` });
+
+export function planSetLimits(args: { status: RegistryStatus; packageId: string; sender: string; coinType: string; maxContribution: string | undefined; maxCircle: string | undefined }): Plan {
+  const { status } = args;
+  const refused = notAdmin(status, args.sender);
+  if (refused) return refused;
+  const want = canonicalCoinType(args.coinType);
+  const asset = status.assets.find((a) => a.coinType === want);
+  if (!asset) return { action: 'stop', reason: `${want} is not registered; run register-usdc first` };
+  if (!(asset.flags & FLAG_USD_PEGGED)) return { action: 'stop', reason: `${want} is not USD-pegged, so a limit in dollars means nothing for it` };
+  const contribution = dollarsToUnits(args.maxContribution, asset.decimals);
+  const circle = dollarsToUnits(args.maxCircle, asset.decimals);
+  if (contribution === null || circle === null) return { action: 'stop', reason: 'pass --max-contribution <whole dollars> and --max-circle <whole dollars>' };
+  if (circle < contribution) return { action: 'stop', reason: 'the circle limit cannot be below the contribution limit (the contract aborts with E_INVALID_LIMITS)' };
+  const now = status.limits.find((l) => l.coinType === want);
+  if (now && now.maxContribution === String(contribution) && now.maxCircleFunds === String(circle)) return { action: 'skip', reason: 'those limits are already set' };
+  return {
+    action: 'run',
+    summary: `set_asset_limits for ${prefixedCoinType(want)}: $${args.maxContribution} per contribution, $${args.maxCircle} held by one circle`,
+    ptb: [
+      '--make-move-vec', '<u8>', `[${Array.from(Buffer.from(want)).join(',')}]`, '--assign', 'coin_type',
+      '--move-call', `${args.packageId}::${MODULE}::set_asset_limits`, `@${status.registryId}`, 'coin_type', `${contribution}u64`, `${circle}u64`,
+    ],
+    signer: status.admin,
+  };
+}
+
+/** `invite` / `uninvite`: a comma-separated list of full account addresses. */
+export function planInvites(status: RegistryStatus, packageId: string, sender: string, accounts: string | undefined, invited: boolean): Plan {
+  const refused = notAdmin(status, sender);
+  if (refused) return refused;
+  const list = (accounts ?? '').split(',').map((a) => a.trim()).filter(Boolean);
+  // Full length only: a truncated address is a valid, different account.
+  const bad = list.find((a) => !/^0x[0-9a-fA-F]{64}$/.test(a));
+  if (list.length === 0 || bad) return { action: 'stop', reason: bad ? `not a full account address: ${bad}` : 'pass --accounts <address,address,…>' };
+  return {
+    action: 'run',
+    summary: `${invited ? 'invite' : 'uninvite'} ${list.length} account(s): ${list.join(', ')}`,
+    ptb: [
+      '--make-move-vec', '<address>', `[${list.map((a) => `@${a}`).join(',')}]`, '--assign', 'accounts',
+      '--move-call', `${packageId}::${MODULE}::${invited ? 'invite_accounts' : 'uninvite_accounts'}`, `@${status.registryId}`, 'accounts',
+    ],
+    signer: status.admin,
+  };
+}
+
+/** `open-access` lifts the invite list for everyone; `invite-only` brings it back. */
+export function planAccess(status: RegistryStatus, packageId: string, sender: string, open: boolean): Plan {
+  const refused = notAdmin(status, sender);
+  if (refused) return refused;
+  if (status.openAccess === open) return { action: 'skip', reason: open ? 'access is already open to everyone' : 'the registry is already invite-only' };
+  return {
+    action: 'run',
+    summary: open ? 'set_open_access(true): ANY account may create circles and post deposits' : 'set_open_access(false): invited accounts only',
+    ptb: ['--move-call', `${packageId}::${MODULE}::set_open_access`, `@${status.registryId}`, String(open)],
+    signer: status.admin,
+  };
+}
+
 export function planTransferAdmin(status: RegistryStatus, packageId: string, sender: string, to: string | undefined): Plan {
   if (!to || !isAddress(to)) return { action: 'stop', reason: 'pass --to <address> (the multisig address)' };
   if (ZERO.test(to)) return { action: 'stop', reason: 'refusing to transfer the registry admin to 0x0 (the contract aborts with E_INVALID_ADMIN, and nobody could ever administer it)' };
@@ -305,4 +388,4 @@ export function parseCliOutcome(output: string | Record<string, unknown>): CliOu
 }
 
 /** The order the mainnet runbook runs these in, for the printed reminder. */
-export const MAINNET_ORDER = ['status', 'bless', 'register-usdc', 'transfer-admin --to <multisig>', 'transfer-upgrade-cap --to <multisig>', 'status'] as const;
+export const MAINNET_ORDER = ['status', 'bless', 'register-usdc', 'set-limits --max-contribution <$> --max-circle <$>', 'invite --accounts <a,b>', 'transfer-admin --to <multisig>', 'transfer-upgrade-cap --to <multisig>', 'status'] as const;

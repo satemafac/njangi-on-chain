@@ -26,7 +26,7 @@ import {
   awayProtectionSteps,
   initialAwayPeriod,
 } from '../lib/away-period-form';
-import { getCurrentPackageId, getCurrentRpcUrl, getCurrentNetwork } from '../services/network-config';
+import { getCurrentPackageId, getCurrentRpcUrl, getCurrentNetwork, getNetworkConfig } from '../services/network-config';
 
 // Add batch optimization imports
 import {
@@ -46,6 +46,19 @@ import {
   resolveNewCircleId,
 } from '@/lib/circle-creation-discovery';
 import BillingUpsellModal from '../components/BillingUpsellModal';
+import LaunchLimitsNotice from '../components/LaunchLimitsNotice';
+import {
+  goalBehavior,
+  goalDateInDays,
+  goalDateMs,
+  goalErrorMessage,
+  goalTerms,
+  MAX_GOAL_DAYS,
+  openGoalRefusal,
+} from '../lib/goal-limits';
+import { tryReadLaunchLimits } from '../lib/launch-limits';
+import { getAssetRegistryId } from '../lib/v11-circle-tx';
+import { moveAbortUserMessage } from '../lib/user-error-messages';
 import {
   preflightSanctionsCheck,
   SANCTIONS_BLOCKED_MESSAGE,
@@ -57,9 +70,6 @@ import { useZkLoginSigner } from '../hooks/useZkLoginSigner';
 import { isGoalPoolsEnabled } from '../config/feature-flags';
 import {
   buildOpenGoalPoolTx,
-  GOAL_KIND_AMOUNT,
-  GOAL_KIND_DATE,
-  GOAL_KIND_AMOUNT_BY_DATE,
 } from '../services/goal-pool-service';
 import { isValidSuiAddress } from '@mysten/sui/utils';
 import type { NetworkType } from '../services/whatsapp-registry-service';
@@ -204,7 +214,7 @@ interface CircleFormData {
     targetAmountUSD?: number; // NEW: USD amount (deprecated)
     targetAmountLocal?: number; // NEW: Amount in selected currency
     targetDate?: string;
-    byDate?: string; // amount goals: optional "reach it by this date"
+    byDate?: string; // amount goals: "reach it by this date"
     byDateBehavior?: 'release' | 'refund'; // what happens at byDate if target unmet
     verificationRequired: boolean;
   };
@@ -278,24 +288,8 @@ const validateFormData = (
     // Smart-goal pools accept flexible contributions toward a shared target —
     // no per-member contribution, no member count, no security deposit. They
     // only need a goal configured and (optionally) a valid beneficiary.
-    if (!formData.smartGoal) {
-      errors.push('Choose a goal: a target amount or a target date');
-    } else {
-      if (formData.smartGoal.goalType === 'amount' && (!formData.smartGoal.targetAmount || formData.smartGoal.targetAmount <= 0)) {
-        errors.push('Set a target amount greater than 0');
-      }
-      if (formData.smartGoal.goalType === 'date' && !formData.smartGoal.targetDate) {
-        errors.push('Pick a target date');
-      }
-      // Optional "reach it by a date" on amount goals.
-      if (formData.smartGoal.goalType === 'amount' && formData.smartGoal.byDate !== undefined) {
-        if (!formData.smartGoal.byDate) {
-          errors.push('Pick the date to reach your goal by (or untick "Reach it by a date")');
-        } else if (new Date(formData.smartGoal.byDate).getTime() <= Date.now()) {
-          errors.push('The "reach it by" date must be in the future');
-        }
-      }
-    }
+    const terms = goalTerms(formData.smartGoal);
+    if ('errors' in terms) errors.push(...terms.errors);
     const ben = (formData.goalBeneficiary || '').trim();
     if (ben && !isValidSuiAddress(ben)) {
       errors.push('Beneficiary must be a valid Sui address (or leave it blank to receive the pot yourself)');
@@ -468,8 +462,7 @@ export default function CreateCircle() {
   // A saved form that said "Every 2 weeks" (no longer offered) was moved to
   // "Every week"; say so until the organizer picks a cadence.
   const [biweeklyDraftMoved, setBiweeklyDraftMoved] = useState(false);
-  // Goal pools are OFF for the first mainnet cohort (owner decision
-  // 2026-10-07, per counsel). While off: the "saving toward one goal" door
+  // Goal pools have their own switch (feature-flags.ts). While off: the "saving toward one goal" door
   // and its upsell modal are not rendered, state is pinned to 'rotational'
   // (restored drafts included), and submit refuses the goal-pool path even
   // if state somehow holds 'smart-goal'. Existing pools stay readable on
@@ -847,7 +840,8 @@ export default function CreateCircle() {
   const sgCurrencySymbol = SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency;
   const sgGoalType = formData.smartGoal?.goalType || 'amount';
   const sgTargetLocal = formData.smartGoal?.targetAmountLocal || 0;
-  const sgTargetDateObj = formData.smartGoal?.targetDate ? new Date(formData.smartGoal.targetDate) : null;
+  const sgTargetDateMs = goalDateMs(formData.smartGoal?.targetDate);
+  const sgTargetDateObj = Number.isNaN(sgTargetDateMs) ? null : new Date(sgTargetDateMs);
   const sgDaysToDate = sgTargetDateObj ? Math.max(0, Math.ceil((sgTargetDateObj.getTime() - Date.now()) / (24 * 3600 * 1000))) : null;
   const formatLocalAmount = (n: number) => `${sgCurrencySymbol}${Math.round(n).toLocaleString()}`;
 
@@ -871,9 +865,9 @@ export default function CreateCircle() {
   };
 
   // Smart-goal creation now mints a non-rotating GoalPool (no deposit, no
-  // rotation, flexible contributions). Settled in SUI for v1.
+  // rotation, flexible contributions). Settled in USDC, so a dollar target
+  // needs no price and stays what it says.
   const handleCreateGoalPool = async () => {
-    const SUI_COIN_TYPE = '0x2::sui::SUI';
     if (!goalPoolsEnabled) {
       toast.error(GOAL_POOLS_DISABLED_MESSAGE);
       return;
@@ -882,46 +876,29 @@ export default function CreateCircle() {
       setError('Please sign in again to create your goal pool.');
       return;
     }
-    const sg = formData.smartGoal;
-    if (!sg) {
-      setValidationErrors(['Choose a goal: a target amount or a target date']);
+    const terms = goalTerms(formData.smartGoal);
+    if ('errors' in terms) {
+      setValidationErrors(terms.errors);
       return;
-    }
-    const isAmount = sg.goalType === 'amount';
-    if (isAmount && !isPriceAvailable) {
-      setValidationErrors(['SUI price is currently unavailable. Please try again later.']);
-      return;
-    }
-
-    // Encode the goal into the four supported on-chain shapes:
-    //   pure amount          -> AMOUNT
-    //   amount by date (keep)-> AMOUNT_BY_DATE + target_date (releases at the date)
-    //   amount by date (a/n) -> AMOUNT + deadline_ms (refund if not met by the date)
-    //   pure date            -> DATE + target_date
-    let goalKind = GOAL_KIND_AMOUNT;
-    let targetAmountMist = BigInt(0);
-    let targetDateMs = BigInt(0);
-    let deadlineMs = BigInt(0);
-    if (isAmount) {
-      targetAmountMist = sg.targetAmount ? BigInt(Math.round(sg.targetAmount * 1e9)) : BigInt(0);
-      const byMs = sg.byDate ? BigInt(new Date(sg.byDate).getTime()) : BigInt(0);
-      if (byMs > BigInt(0)) {
-        if (sg.byDateBehavior === 'refund') {
-          goalKind = GOAL_KIND_AMOUNT; // refund if target not met by the deadline
-          deadlineMs = byMs;
-        } else {
-          goalKind = GOAL_KIND_AMOUNT_BY_DATE; // release what's pooled at the date
-          targetDateMs = byMs;
-        }
-      }
-    } else {
-      goalKind = GOAL_KIND_DATE;
-      targetDateMs = sg.targetDate ? BigInt(new Date(sg.targetDate).getTime()) : BigInt(0);
     }
 
     const beneficiary = (formData.goalBeneficiary || '').trim() || userAddress;
     const name = formData.goalEmoji ? `${formData.goalEmoji} ${formData.name}`.trim() : formData.name;
     const network = getCurrentNetwork() as NetworkType;
+
+    const coinType = getNetworkConfig(network).coinTypes.USDC;
+
+    // Launch limits, in plain words before anyone signs (the contract enforces them).
+    const registryId = getAssetRegistryId(network);
+    if (registryId) {
+      const read = (account: string) => tryReadLaunchLimits({ registryId, account, coinType, network });
+      const [organizer, receiver] = await Promise.all([read(userAddress), read(beneficiary)]);
+      const refusal = openGoalRefusal({ organizer, beneficiary: receiver, targetAmount: terms.targetAmount });
+      if (refusal) {
+        setError(refusal);
+        return;
+      }
+    }
 
     // Goal pools sign client-side (straight to RPC), so the server choke
     // points never see this flow — courtesy OFAC preflight; the server
@@ -952,13 +929,10 @@ export default function CreateCircle() {
     try {
       const build = buildOpenGoalPoolTx({
         network,
-        coinType: SUI_COIN_TYPE,
+        coinType,
         name,
         beneficiary,
-        goalKind,
-        targetAmount: targetAmountMist,
-        targetDateMs,
-        deadlineMs,
+        ...terms,
         withComplianceGate: gated || undefined,
         complianceConfigId,
       });
@@ -976,7 +950,7 @@ export default function CreateCircle() {
       router.push(poolId ? `/pool/${poolId}` : '/dashboard');
     } catch (err) {
       console.error('Error creating goal pool:', err);
-      setError(err instanceof Error ? err.message : 'Failed to create goal pool. Please try again.');
+      setError(goalErrorMessage(err, 'Failed to create goal pool. Please try again.'));
     }
   };
 
@@ -1126,7 +1100,10 @@ export default function CreateCircle() {
         router.push('/dashboard');
         return;
       }
-      setError(err instanceof Error ? err.message : 'Failed to create circle. Please try again.');
+      setError(
+        moveAbortUserMessage(err)
+          ?? (err instanceof Error ? err.message : 'Failed to create circle. Please try again.'),
+      );
     } finally {
       setIsCreating(false);
     }
@@ -1583,6 +1560,8 @@ The Njangi On-Chain Team`;
                 </div>
               )}
 
+              <LaunchLimitsNotice account={userAddress} goal={formData.cycleType === 'smart-goal'} />
+
               {/* Error Display */}
               {error && (
                 <div className="rounded-[22px] border border-red-200 bg-red-50/90 p-4">
@@ -1631,7 +1610,7 @@ The Njangi On-Chain Team`;
                       </h3>
                       <p className="mt-1 text-sm leading-6 text-[#3f6b54]">
                         Everyone chips in toward one shared goal. Track every contribution as your pot
-                        fills up, round after round, and celebrate together the moment you hit it.
+                        fills up, and celebrate together the moment you hit it.
                       </p>
                     </div>
                   </div>
@@ -1741,60 +1720,46 @@ The Njangi On-Chain Team`;
                               onChange={async (e) => {
                                 const localAmount = parseFloat(e.target.value);
                                 if (!isNaN(localAmount)) {
-                                  let usdAmount = localAmount;
+                                  let usdAmount: number | undefined = localAmount;
                                   if (formData.selectedCurrency !== 'USD') {
                                     try {
                                       usdAmount = await priceService.convertToUSD(localAmount, formData.selectedCurrency);
                                     } catch (error) {
+                                      // No rate: leave the target unset. Reading 50,000 XAF
+                                      // as $50,000 would pin a goal nobody meant.
                                       console.error('Error converting to USD:', error);
-                                      usdAmount = localAmount;
+                                      usdAmount = undefined;
                                     }
                                   }
-                                  const suiAmount = await convertLocalToSUI(localAmount);
                                   setFormData((prev) => ({
                                     ...prev,
-                                    smartGoal: { ...prev.smartGoal!, targetAmountLocal: localAmount, targetAmountUSD: usdAmount, targetAmount: suiAmount },
+                                    smartGoal: { ...prev.smartGoal!, targetAmountLocal: localAmount, targetAmountUSD: usdAmount },
                                   }));
                                 }
                               }}
                               placeholder={`How much do you want to pool in ${formData.selectedCurrency}?`}
                               className="block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
                               min="0"
-                              step="100"
+                              step="1"
                             />
                             <span className="text-gray-500">{formData.selectedCurrency}</span>
                           </div>
-                          <p className="text-xs text-gray-500">≈ {formData.smartGoal?.targetAmount?.toFixed(2) || '0'} SUI at current price · pegged to {formData.selectedCurrency}</p>
+                          <p className="text-xs text-gray-500">{formData.smartGoal?.targetAmountUSD ? `= ${formData.smartGoal.targetAmountUSD.toFixed(2)} USDC. ` : ''}The goal is held and paid out in USDC.</p>
 
-                          {/* Optional: reach the amount by a date */}
-                          <div className="space-y-2 rounded-[14px] border border-[#e6dccd] bg-white/60 p-3">
-                            <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
-                              <input
-                                type="checkbox"
-                                checked={formData.smartGoal?.byDate !== undefined}
-                                onChange={(e) =>
-                                  setFormData((prev) => ({
-                                    ...prev,
-                                    smartGoal: {
-                                      ...prev.smartGoal!,
-                                      byDate: e.target.checked ? (prev.smartGoal?.byDate || '') : undefined,
-                                      byDateBehavior: prev.smartGoal?.byDateBehavior || 'release',
-                                    },
-                                  }))
-                                }
-                                className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                              />
-                              ⏳ Reach it by a date (optional)
-                            </label>
-                            {formData.smartGoal?.byDate !== undefined && (
-                              <div className="space-y-3 pl-6">
+                          {/* When the goal ends: every amount goal has a date */}
+                          <div className="space-y-3 rounded-[14px] border border-[#e6dccd] bg-white/60 p-3">
+                                <label htmlFor="goal-by-date" className="block text-sm font-medium text-gray-700">
+                                  Reach it by
+                                </label>
                                 <input
                                   type="date"
+                                  id="goal-by-date"
                                   value={formData.smartGoal?.byDate || ''}
                                   onChange={(e) =>
                                     setFormData((prev) => ({ ...prev, smartGoal: { ...prev.smartGoal!, byDate: e.target.value } }))
                                   }
-                                  min={new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0]}
+                                  min={goalDateInDays(1)}
+                                  max={goalDateInDays(MAX_GOAL_DAYS)}
                                   className="block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
                                 />
                                 <div className="space-y-2">
@@ -1803,29 +1768,27 @@ The Njangi On-Chain Team`;
                                     <input
                                       type="radio"
                                       name="byDateBehavior"
-                                      checked={(formData.smartGoal?.byDateBehavior || 'release') === 'release'}
+                                      checked={!!formData.smartGoal && goalBehavior(formData.smartGoal) === 'release'}
                                       onChange={() =>
                                         setFormData((prev) => ({ ...prev, smartGoal: { ...prev.smartGoal!, byDateBehavior: 'release' } }))
                                       }
                                       className="mt-1 border-gray-300 text-emerald-600 focus:ring-emerald-500"
                                     />
-                                    <span><strong>Release what&apos;s pooled</strong> to the beneficiary (keep what you raise)</span>
+                                    <span><strong>Pay out what&apos;s there</strong> to the person receiving the pot</span>
                                   </label>
                                   <label className="flex items-start gap-2 text-sm text-gray-700">
                                     <input
                                       type="radio"
                                       name="byDateBehavior"
-                                      checked={formData.smartGoal?.byDateBehavior === 'refund'}
+                                      checked={!formData.smartGoal || goalBehavior(formData.smartGoal) === 'refund'}
                                       onChange={() =>
                                         setFormData((prev) => ({ ...prev, smartGoal: { ...prev.smartGoal!, byDateBehavior: 'refund' } }))
                                       }
                                       className="mt-1 border-gray-300 text-emerald-600 focus:ring-emerald-500"
                                     />
-                                    <span><strong>Refund everyone</strong> (all-or-nothing)</span>
+                                    <span><strong>Refund everyone</strong> what they put in</span>
                                   </label>
                                 </div>
-                              </div>
-                            )}
                           </div>
                         </div>
                       ) : (
@@ -1837,11 +1800,12 @@ The Njangi On-Chain Team`;
                             onChange={(e) => {
                               setFormData((prev) => ({ ...prev, smartGoal: { ...prev.smartGoal!, targetDate: e.target.value } }));
                             }}
-                            min={new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]}
+                            min={goalDateInDays(7)}
+                            max={goalDateInDays(MAX_GOAL_DAYS)}
                             className="block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
                           />
                           {sgDaysToDate != null && (
-                            <p className="text-xs text-gray-500">{sgDaysToDate} days to go · keep the pot growing until then</p>
+                            <p className="text-xs text-gray-500">{sgDaysToDate} days to go</p>
                           )}
                         </div>
                       )}
@@ -1851,14 +1815,14 @@ The Njangi On-Chain Team`;
                         {sgGoalType === 'amount' ? (
                           sgTargetLocal > 0 ? (
                             <span>
-                              Friends chip in <strong>any amount</strong> toward <strong>{formatLocalAmount(sgTargetLocal)}</strong>. Watch the pot fill up — the moment it hits the goal, the whole pot is released to the beneficiary.
+                              Friends chip in <strong>any amount</strong> toward <strong>{formatLocalAmount(sgTargetLocal)}</strong>. Once it reaches the goal, anyone can send the whole pot to the person receiving it.
                             </span>
                           ) : (
                             <span>Set a target amount above. Friends can then chip in any amount toward it.</span>
                           )
                         ) : sgTargetDateObj ? (
                           <span>
-                            Friends chip in <strong>any amount</strong> until <strong>{sgTargetDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</strong>, then the pot is released to the beneficiary.
+                            Friends chip in <strong>any amount</strong> until <strong>{sgTargetDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</strong>. After that, anyone can send the whole pot to the person receiving it.
                           </span>
                         ) : (
                           <span>Pick a target date above. Friends can then chip in any amount until then.</span>
@@ -1888,7 +1852,7 @@ The Njangi On-Chain Team`;
                     <label htmlFor="goal-beneficiary" className="block text-sm font-medium text-gray-700">Who receives the pot?</label>
                     <InfoTooltip>
                       <p>The wallet that receives the whole pot once the goal is reached.</p>
-                      <p className="text-gray-300 text-xs mt-1">Defaults to you. Paste a friend&apos;s Sui address to collect on their behalf.</p>
+                      <p className="text-gray-300 text-xs mt-1">Defaults to you. Paste a friend&apos;s Njangi address to send it to them. It can&apos;t be changed later.</p>
                     </InfoTooltip>
                   </div>
                   <input
@@ -1906,8 +1870,11 @@ The Njangi On-Chain Team`;
                 <div className="flex items-start gap-2 rounded-[16px] border border-emerald-200/70 bg-emerald-50/60 px-3 py-2.5 text-xs leading-5 text-[#3f6b54]">
                   <span className="text-base leading-none">✨</span>
                   <span>
-                    <strong>No security deposit, no fixed rounds.</strong> Anyone with the link chips in any amount and watches the pot grow.
-                    When the goal is reached, the whole pot is released to the beneficiary; if it falls through, contributors are refunded.
+                    <strong>No security deposit, no fixed rounds.</strong> People you share the link with chip in what they want.
+                    {sgGoalType === 'amount' && (!formData.smartGoal || goalBehavior(formData.smartGoal) === 'refund')
+                      ? ' If the goal is missed, each person can take back what they put in.'
+                      : ' The pot is paid out on the date you pick, however much is in it.'}
+                    {' '}Until then only you can cancel, which lets everyone take their money back.
                   </span>
                 </div>
               </div>

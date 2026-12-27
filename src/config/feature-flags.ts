@@ -176,16 +176,27 @@ export function isCircleWindDownEnabled(): boolean {
 }
 
 /**
+ * Launch limits: the invite list and per-coin amount limits the AssetRegistry
+ * carries for a first launch (src/lib/launch-limits.ts). The CONTRACT enforces
+ * them whatever this says; the flag only makes the app read them first, so a
+ * member sees a plain sentence instead of a refused transaction. Turn it on
+ * once the package carrying them is published and `registry:setup` has set the
+ * limits: before that every account reads as not invited.
+ */
+export function isLaunchLimitsEnabled(): boolean {
+  return flagEnabled(process.env.NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED);
+}
+
+/**
  * Goal pools: the non-rotating `njangi_goal_pool::GoalPool<T>` minted by the
  * "saving toward one goal" door on /create-circle (`buildOpenGoalPoolTx`,
  * client-signed straight to RPC).
  *
- * OFF for the first mainnet cohort. Owner decision 2026-10-07, stated in the
- * counsel brief: the pool is not enabled for members without counsel's
- * advice, so the deployment has to enforce it rather than rely on the
- * Premium entitlement — with `NEXT_PUBLIC_BILLING_ENABLED=false` every
- * organizer is treated as Premium, which left the option live for everyone.
- * Testnet may set it true for pilot testing; mainnet leaves it unset.
+ * Default OFF like every flag here. Owner decision 2026-12-27: it is set true
+ * for the first mainnet launch, which replaces the 2026-10-07 decision to wait
+ * for counsel's advice. On mainnet it belongs with isLaunchLimitsEnabled(), so
+ * goals open through the entry points that enforce the invite list and the
+ * amount limits (docs/launch-limits.md, "Shared goals").
  *
  * Gates CREATION only. Pools that already exist stay readable and
  * operable (/pool/<id>, the dashboard's goal-pools section): a kill
