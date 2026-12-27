@@ -552,6 +552,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'join.requestsPaused': 'Requests paused',
     'join.contribution': 'Contribution',
     'join.securityDeposit': 'Security deposit',
+    'join.missedPaymentRisk':
+      'Join only with people you know and trust. A member can collect and then stop paying, and Njangi does not make up missed payments. In a full circle, the most you could lose this way in one rotation is {amount}, if you collect last. The earlier you collect, the less you could lose.',
     'join.paysIn': 'Pays in {coin}',
     'join.requestToJoin': 'Request to join circle',
     'join.submitting': 'Submitting request...',
@@ -1318,6 +1320,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'join.requestsPaused': 'Demandes en pause',
     'join.contribution': 'Versement',
     'join.securityDeposit': 'Dépôt de garantie',
+    'join.missedPaymentRisk':
+      'Ne rejoignez que des personnes que vous connaissez et en qui vous avez confiance. Un membre peut recevoir la cagnotte puis cesser de payer, et Njangi ne compense pas les paiements manqués. Dans un cercle complet, le maximum que vous pourriez perdre ainsi sur une rotation est de {amount}, si vous êtes le dernier à recevoir la cagnotte. Plus vous la recevez tôt, moins vous pouvez perdre.',
     'join.paysIn': 'Paiements en {coin}',
     'join.requestToJoin': 'Demander à rejoindre le cercle',
     'join.submitting': 'Envoi de la demande...',

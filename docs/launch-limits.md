@@ -87,9 +87,16 @@ five people at $100, $600 for seven.
 
 | Option | Effect | Cost |
 |---|---|---|
-| **1. Keep the rule, manage it by hand (recommended for launch)** | Only groups who know each other; the most trusted collect first; the risk stated in dollars before joining | No contract change. The loss stays possible |
+| **1. Keep the rule, manage it by hand (chosen for launch)** | Only groups who know each other; the most trusted collect first; the risk stated in dollars before joining | No contract change. The loss stays possible |
 | 2. Use the deposit for a missed payment | After the due date and a grace period, the missing share moves from the defaulter's deposit into the round | At today's minimum it covers half of one payment. Needs deposits of one or more full contributions, and counsel: a deposit would no longer be only refundable to its owner |
 | 3. Hold back part of an early payout | An early collector gets part now and the rest as they keep paying | Covers most of the loss without large deposits, but removes much of the reason to collect early, and is the largest change |
 | 4. Require a deposit that covers everything still owed | Full cover together with option 2 | The first collector would lock up as much as they receive |
 
-No rule was changed here. Options 2 to 4 need the owner's decision and counsel first.
+**Decided 2026-12-27 by the owner: option 1 for launch.** No contract rule changed. The
+join page states the most a member could lose, in dollars
+(`(max members - 1) x contribution`, for whoever collects last). The operator's part:
+
+- invite only groups whose members already know each other;
+- have the organizer put the most trusted members first in the rotation order.
+
+Options 2 to 4 would need a new decision from the owner, and counsel, first.
