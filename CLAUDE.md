@@ -81,7 +81,7 @@ Phase 1 ships three subsystems:
   (`src/lib/sponsored-first-signer.ts`), for opening a round (SUI or USDC,
   including the re-open after a refunded round), paying a USDC share,
   collecting, advancing and expired-claim refunds, and for how deposits come
-  back: the emergency stop (the admin's proposal, the members' votes), the
+  back: the emergency stop (the proposal and the votes), the
   recovery it unlocks, the auto-release, and the admin's Return Deposit &
   Remove Member (`src/lib/recovery-sponsorship.ts`). A SUI share is never
   sponsored: it is split from the gas coin, which under sponsorship is the
