@@ -79,8 +79,9 @@ The previous deployment keeps serving.
 
 ### 3. The scheduled monitor
 
-GitHub runs it every 10 minutes from outside Vercel. It needs no secret and
-installs nothing. Per network with an approved contract it reads the
+GitHub runs it from outside Vercel, about every 10 minutes once the ticker is
+set up (`docs/monitoring-schedule.md`). Without the ticker, GitHub starts it
+only every few hours. It needs no secret and installs nothing. Per network with an approved contract it reads the
 `UpgradeCap` and each watched object over Sui GraphQL, then asks the live
 site which package it calls (`/api/contract-status`).
 
@@ -106,9 +107,11 @@ endpoint does not raise a false alarm.
 - To also post to Slack or Discord, add an Actions secret named
   `CONTRACT_ALERT_WEBHOOK` (it falls back to `UPTIME_ALERT_WEBHOOK`). The
   webhook fires on every red run, including "could not check".
-- GitHub emails a failed scheduled run to the account that last edited the
-  workflow's schedule, if that account has Actions notifications turned on
-  (GitHub → Settings → Notifications → Actions). Treat this as a backup.
+- "Could not check" opens an issue too, `Contract monitor alert:
+  CHECK_FAILED`. It closes by itself when a later check passes. A critical
+  issue never closes by itself.
+- GitHub emails nobody about a failed run that the ticker started, so make
+  sure you are notified of new issues in this repository.
 
 The repository is public, so the runs and these issues are public too. They
 contain only what is already public on chain.
@@ -211,8 +214,8 @@ holds each of these objects right now, next to what the list expects.
 ## What this does not stop
 
 - **A hostile upgrade by whoever holds the upgrade key.** They do not need
-  our site. Detection here takes up to 10 minutes; prevention is the custody
-  of the key (layer 0).
+  our site. Detection here takes about 10 minutes when the ticker
+  runs, hours without it; prevention is the custody of the key (layer 0).
 - **A site whose own code was replaced.** Someone who controls the hosting
   account or can merge to `main` can change the page, the dialog and what
   `/api/contract-status` reports. The explorer links, the repository's

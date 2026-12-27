@@ -459,14 +459,15 @@ autosuspend keeps the compute awake 24/7 and burns the free-tier quota — the
 
 It is public (no deployment protection) so external probes can hit it directly.
 
-**Baseline (self-owned, always on):** two GitHub workflows probe from GitHub's
-scheduler, external to Vercel:
+**Baseline (self-owned, always on):** two GitHub workflows probe from outside
+Vercel, started by `monitor-ticker.yml` (setup and limits:
+`docs/monitoring-schedule.md`):
 - `.github/workflows/uptime.yml` — liveness every 5 min ("is the app up?").
-- `.github/workflows/readiness.yml` — readiness (`?deep=1`) every 30 min ("is
+- `.github/workflows/readiness.yml` — readiness (`?deep=1`) hourly ("is
   Neon reachable?"), slow on purpose so the DB isn't pinned awake.
-A sustained failure (3 retries) turns the run red and GitHub emails the repo
-admins. Optional richer alerting: set the repo secret `UPTIME_ALERT_WEBHOOK` to
-a Slack/Discord incoming-webhook URL. Override the targets with the Actions
+A sustained failure (3 retries) turns the run red and opens one issue assigned
+to the repository owner, which closes by itself on recovery. Optional richer
+alerting: set the repo secret `UPTIME_ALERT_WEBHOOK` to a Slack/Discord incoming-webhook URL. Override the targets with the Actions
 variables `HEALTHCHECK_URL` (liveness) / `READINESS_URL` (readiness, keep the
 `?deep=1`). A DB-down-but-app-up state shows GREEN on uptime and RED on
 readiness — the intended signal.

@@ -394,8 +394,9 @@ Practical consequences:
   on any id while that network's entry is `null`, as mainnet's is until the
   fresh lineage is listed), the scheduled monitor
   (`scripts/contract-monitor.mjs`, `.github/workflows/contract-monitor.yml`,
-  every 10 minutes from GitHub, no secrets) and the site (`/contract`,
-  `/api/contract-status`, `ContractChangeGate`).
+  started about every 10 minutes by `monitor-ticker.yml`, no secrets; GitHub's
+  own cron runs hours late, see `docs/monitoring-schedule.md`) and the site
+  (`/contract`, `/api/contract-status`, `ContractChangeGate`).
 - The monitor reads the lineage's UpgradeCap (newest package, version,
   holder) and the watched admin objects over Sui GraphQL, plus the package
   the live site reports. Exit 1 = act now, exit 2 = could not read the chain
