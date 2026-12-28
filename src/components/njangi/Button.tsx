@@ -26,7 +26,7 @@ export function buttonClass({ tone = 'quiet', size = 'md', full = false, onNight
   return [
     'inline-flex items-center justify-center gap-2 rounded-full py-2 text-center font-semibold leading-tight',
     'transition-[background-color,border-color,transform] duration-150 active:scale-[0.98]',
-    'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
+    'disabled:cursor-not-allowed disabled:opacity-70 disabled:saturate-50 disabled:active:scale-100',
     'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2',
     onNight ? 'focus-visible:ring-offset-night' : 'focus-visible:ring-offset-paper',
     tone === 'text' ? sizes.replace(/px-\d/, 'px-1') : sizes,

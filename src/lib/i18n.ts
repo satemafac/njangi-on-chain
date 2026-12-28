@@ -71,7 +71,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.signInAs.cancel': 'Sign in again to cancel the round and send the shares back as this account.',
     'escrow.signInAs.advance': 'Sign in again to move the circle on to the next member as this account.',
     'escrow.signInAs.open': 'Sign in again to open the round as this account.',
-    'escrow.loading': "Looking up this round's pot on the blockchain…",
+    'escrow.loading': "Looking up this round's pot…",
     'escrow.loadFailed':
       "We couldn't reach the network to check this round. It may already be open — retry in a moment.",
     'escrow.notOpen':
@@ -507,9 +507,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'create.membersLabel': 'How many people',
     'create.membersHint': 'Counting you. Between {min} and {max}; you can change it before the circle starts.',
     'create.depositAuto':
-      'Each member also puts down a security deposit of {amount}, half of one contribution. It comes back to them when the organizer closes the circle after everyone has had their turn. It also comes back if the organizer removes the member before the circle starts, or if the circle is stopped or recovered. Adjust it under More settings.',
+      'Each member also puts down a security deposit of {amount}, half of one contribution. It comes back to them when the organizer closes the circle after everyone has had their turn. It also comes back if the organizer removes the member before the circle starts, or if the circle is stopped or recovered. You can change it under More settings on the last step.',
     'create.depositAutoEmpty':
-      'Each member also puts down a security deposit, half of one contribution. It comes back to them when the organizer closes the circle after everyone has had their turn. It also comes back if the organizer removes the member before the circle starts, or if the circle is stopped or recovered. Adjust it under More settings.',
+      'Each member also puts down a security deposit, half of one contribution. It comes back to them when the organizer closes the circle after everyone has had their turn. It also comes back if the organizer removes the member before the circle starts, or if the circle is stopped or recovered. You can change it under More settings on the last step.',
     'create.moreSettings': 'More settings',
     'create.lessSettings': 'Fewer settings',
     'create.submit': 'Create circle',
@@ -580,8 +580,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'contribute.blurb.ended': 'This circle has ended. Here’s what happened to your money.',
     // Dashboard chrome
     'dashboard.eyebrow': 'Your home page',
-    'dashboard.welcome': 'Welcome back{name}.',
-    'dashboard.welcomeFirst': 'Welcome{name}.',
+    'dashboard.welcome': 'Welcome back{name}',
+    'dashboard.welcomeFirst': 'Welcome{name}',
     'dashboard.blurb':
       'See what each circle needs from you, pay your share, and collect when it is your turn.',
     'dashboard.refreshCircles': 'Refresh circles',
@@ -1347,8 +1347,8 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'contribute.blurb.ended': 'Ce cercle est terminé. Voici ce qu’est devenu votre argent.',
     // Habillage du tableau de bord
     'dashboard.eyebrow': "Votre page d'accueil",
-    'dashboard.welcome': 'Bon retour{name}.',
-    'dashboard.welcomeFirst': 'Bienvenue{name}.',
+    'dashboard.welcome': 'Bon retour{name}',
+    'dashboard.welcomeFirst': 'Bienvenue{name}',
     'dashboard.blurb':
       "Voyez ce que chaque cercle attend de vous, payez votre part et recevez la cagnotte quand c'est votre tour.",
     'dashboard.refreshCircles': 'Actualiser les cercles',

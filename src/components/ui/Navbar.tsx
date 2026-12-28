@@ -430,6 +430,12 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
+      <a
+        href="#content"
+        className="sr-only rounded-full focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] focus:bg-gold focus:px-4 focus:py-2 focus:text-[15px] focus:font-semibold focus:text-soot"
+      >
+        Skip to content
+      </a>
       <header className="sticky top-0 z-40 bg-night text-mist">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-6">
@@ -584,7 +590,7 @@ export const Navbar: React.FC = () => {
                       >
                         <Icon aria-hidden className="h-[22px] w-[22px]" strokeWidth={current ? 2.4 : 1.9} />
                       </span>
-                      <span className={`max-w-full truncate px-1 text-[13px] leading-none ${current ? 'font-bold text-mist' : 'font-medium text-mist-2'}`}>
+                      <span className={`max-w-full truncate px-1 text-[14px] leading-none ${current ? 'font-bold text-mist' : 'font-medium text-mist-2'}`}>
                         {label}
                       </span>
                     </Link>
@@ -606,7 +612,7 @@ export const Navbar: React.FC = () => {
                   >
                     {avatar('h-6 w-6')}
                   </span>
-                  <span className={`max-w-full truncate px-1 text-[13px] leading-none ${sheet === 'account' ? 'font-bold text-mist' : 'font-medium text-mist-2'}`}>
+                  <span className={`max-w-full truncate px-1 text-[14px] leading-none ${sheet === 'account' ? 'font-bold text-mist' : 'font-medium text-mist-2'}`}>
                     Account
                   </span>
                 </button>

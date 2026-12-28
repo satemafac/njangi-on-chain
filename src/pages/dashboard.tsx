@@ -6461,7 +6461,25 @@ export default function Dashboard() {
             </div>
           </div>
         ) : (
-          <p className="max-w-prose text-[17px] leading-relaxed text-mist-2">{t('dashboard.blurb')}</p>
+          // No circles yet: the two ways in are the next step, so they sit
+          // here in the stage, on the first screen of a phone.
+          <div>
+            <p className="max-w-prose text-[17px] leading-relaxed text-mist-2">{t('dashboard.emptyBody')}</p>
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <Button
+                tone="gold"
+                onClick={() => {
+                  invalidateCirclesCache();
+                  router.push('/create-circle');
+                }}
+              >
+                {t('dashboard.emptyCreate')}
+              </Button>
+              <Button onNight onClick={() => setIsJoinDialogOpen(true)}>
+                {t('dashboard.emptyJoin')}
+              </Button>
+            </div>
+          </div>
         )}
         {sentJoinRequests.waiting.length > 0 ? (
           <ul className="mt-6 divide-y divide-white/10 border-t border-white/10" aria-label="Join requests you sent">
@@ -7056,27 +7074,8 @@ export default function Dashboard() {
                 <EmptyState
                   art={<OpenChairsRing />}
                   title={t('dashboard.emptyTitle')}
-                  action={
-                    <>
-                      {/* Create first: on a phone the buttons stack, and the
-                          primary action should be the one the eye lands on. */}
-                      <Button
-                        tone="gold"
-                        onClick={() => {
-                          invalidateCirclesCache();
-                          router.push('/create-circle');
-                        }}
-                      >
-                        {t('dashboard.emptyCreate')}
-                      </Button>
-                      <Button onClick={() => setIsJoinDialogOpen(true)}>
-                        {t('dashboard.emptyJoin')}
-                      </Button>
-                    </>
-                  }
                 >
-                  <p>{t('dashboard.emptyBody')}</p>
-                  <p className="mt-2">
+                  <p>
                     Start one and you get a link to send to your people. Join one and its
                     organizer lets you in. You see what you will owe before anything is paid.
                   </p>

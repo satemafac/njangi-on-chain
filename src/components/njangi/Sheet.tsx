@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 /**
  * The app's one dialog: a sheet from the bottom edge on a phone, where a thumb
@@ -17,6 +17,15 @@ export function Sheet({ open, onClose, title, description, children, footer, dis
   /** false while something that must not be interrupted is running. */
   dismissible?: boolean;
 }) {
+  // The sheet has no Radix trigger, so remember what had focus when it opened
+  // and hand focus back there on close (a keyboard user stays where they were).
+  const openerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (open && typeof document !== 'undefined') {
+      const active = document.activeElement;
+      openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    }
+  }, [open]);
   const block = (e: Event) => {
     if (!dismissible) e.preventDefault();
   };
@@ -32,6 +41,14 @@ export function Sheet({ open, onClose, title, description, children, footer, dis
             e.preventDefault();
             (e.currentTarget as HTMLElement | null)?.focus();
           }}
+          onCloseAutoFocus={(e) => {
+            const opener = openerRef.current;
+            if (opener && opener.isConnected) {
+              e.preventDefault();
+              opener.focus();
+            }
+          }}
+          aria-modal="true"
           tabIndex={-1}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className="sheet-up fixed inset-x-0 bottom-0 z-[81] flex max-h-[92dvh] flex-col rounded-t-[28px] bg-paper text-soot shadow-2xl focus:outline-none sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[86dvh] sm:max-w-lg sm:rounded-[28px]"

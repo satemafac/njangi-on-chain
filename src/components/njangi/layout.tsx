@@ -10,7 +10,7 @@ import { WovenBand } from './WovenBand';
 export function Screen({ stage, children, width = 'normal' }: { stage?: ReactNode; children?: ReactNode; width?: 'narrow' | 'normal' | 'wide' }) {
   const max = { narrow: 'max-w-xl', normal: 'max-w-3xl', wide: 'max-w-6xl' }[width];
   return (
-    <main className="min-h-screen bg-paper pb-[calc(var(--tabbar)+3rem)] text-soot">
+    <main id="content" tabIndex={-1} className="focus:outline-none min-h-screen bg-paper pb-[calc(var(--tabbar)+3rem)] text-soot">
       {stage && (
         <div className="bg-night text-mist">
           <div className={`mx-auto ${max} px-5 pb-8 pt-5 sm:px-8 sm:pb-10 sm:pt-7`}>{stage}</div>

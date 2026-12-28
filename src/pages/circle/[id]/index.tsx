@@ -1327,6 +1327,7 @@ export default function CircleDetails() {
         isActive: circle.isActive,
         started: circle.started,
         recoveryRawState: recoveryStatus?.rawState,
+        pausedAfterCycle: circle.pausedAfterCycle,
         closedByOrganizer: completionRecord !== null ? true : completionReadFailed ? null : false,
       })
     : null;
@@ -1965,7 +1966,9 @@ export default function CircleDetails() {
                 <div className="order-2 md:order-1">
                   <p className="text-[19px] font-semibold leading-snug text-mist">{nextPayout?.headline}</p>
                   {nextPayout?.detail ? (
-                    <p className="mt-1.5 text-base leading-relaxed text-mist-2">{nextPayout.detail}</p>
+                    <p className="mt-1.5 text-base leading-relaxed text-mist-2">
+                      {isAdmin && lapDone ? 'The next round opens once you start the next lap.' : nextPayout.detail}
+                    </p>
                   ) : null}
                   <div className="mt-5 border-t border-white/10 pt-5" data-testid="circle-next-step">
                     <p className="text-[17px] leading-relaxed text-mist">{nextStep.sentence}</p>
@@ -2003,6 +2006,24 @@ export default function CircleDetails() {
                         </ButtonLink>
                       </div>
                     ) : null}
+                    {/* The round's page and the organizer's page stay one tap
+                        away in every state, also when nothing is due. */}
+                    <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
+                      {[
+                        { href: contributeHref, label: 'This round and payments' },
+                        ...(isAdmin ? [{ href: manageHref, label: 'Manage circle' }] : []),
+                      ]
+                        .filter(
+                          (link) =>
+                            !(nextStep.action?.kind === 'link' && nextStep.action.href === link.href) &&
+                            nextStep.secondary?.href !== link.href,
+                        )
+                        .map((link) => (
+                          <ButtonLink key={link.href} href={link.href} tone="text" onNight>
+                            {link.label}
+                          </ButtonLink>
+                        ))}
+                    </div>
                   </div>
                 </div>
               </div>
