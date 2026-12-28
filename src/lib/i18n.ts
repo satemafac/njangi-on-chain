@@ -57,7 +57,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.refresh': 'Refresh status',
     'escrow.refreshing': 'Checking…',
     'escrow.signInHint':
-      'Please sign in again to pay into the pot or collect a payout. Your wallet session needs to be active so your phone can sign the transaction — nothing is ever sent to our server.',
+      'Please sign in again to pay into the pot or collect a payout. Your money and your circles are untouched.',
     // Beside a money button when this tab has no signer (money-press.ts).
     'escrow.signInTo.pay': 'Sign in again to pay your share.',
     'escrow.signInTo.collect': 'Sign in again to collect your payout.',
@@ -75,7 +75,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.loadFailed':
       "We couldn't reach the network to check this round. It may already be open — retry in a moment.",
     'escrow.notOpen':
-      "This round hasn't been opened yet. Once the circle admin opens it, members can pay their share and the first person on the list will be ready to collect.",
+      "This round hasn't been opened yet. Once the organizer opens it, members can pay their share and the first person on the list will be ready to collect.",
     'escrow.openRound': 'Open this round',
     'escrow.openingRound': 'Opening round…',
     'escrow.confirmingRound': 'Confirming the round opened…',
@@ -86,14 +86,14 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.roundAlreadyOpen':
       'A pot for this round is already open on the blockchain. Refreshing so you can see it.',
     'escrow.refunded':
-      'Round {round} was cancelled and every contribution went back to the member who paid it. The circle admin can open this round again.',
+      'Round {round} was cancelled and every contribution went back to the member who paid it. The organizer can open this round again.',
     'escrow.refunded.noNumber':
-      "This round was cancelled and every contribution went back to the member who paid it. The circle admin can open this round again.",
+      "This round was cancelled and every contribution went back to the member who paid it. The organizer can open this round again.",
     'escrow.reopenRound': 'Open this round again',
     'escrow.refundedExpired':
-      "Round {round}'s payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The circle admin can open this round again.",
+      "Round {round}'s payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The organizer can open this round again.",
     'escrow.refundedExpired.noNumber':
-      "This round's payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The circle admin can open this round again.",
+      "This round's payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The organizer can open this round again.",
     'escrow.claimExpired':
       "The window to collect round {round}'s payout closed on {date}, so it can no longer be collected. Sending the contributions back gives each member back the share they paid in.",
     'escrow.claimExpired.noNumber':
@@ -103,9 +103,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.sendBack.membershipUnknown':
       "We couldn't check whether you're a member of this round, so sending the contributions back isn't offered here yet. Refresh to try again.",
     'escrow.stalled':
-      "Round {round} is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the circle admin can open the round again. Shares can still be paid in until someone does.",
+      "Round {round} is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the organizer can open the round again. Shares can still be paid in until someone does.",
     'escrow.stalled.noNumber':
-      "This round is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the circle admin can open the round again. Shares can still be paid in until someone does.",
+      "This round is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the organizer can open the round again. Shares can still be paid in until someone does.",
     'escrow.stalled.stopped':
       "Round {round}'s circle was stopped by its members, so the round can be cancelled right away: every share goes back to the member who paid it.",
     'escrow.stalled.stopped.noNumber':
@@ -122,7 +122,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.coin.openUnconfigured':
       "This circle's coin isn't set up for this network, so the round can't be opened. Please contact support.",
     'coin.unsupported': 'unsupported coin',
-    'escrow.onlyAdminOpens': 'Only the circle admin can open the round.',
+    'escrow.onlyAdminOpens': 'Only the organizer can open the round.',
     'escrow.yourShare': 'Your share this round',
     // The recipient pays nothing into their own round (round-panel-labels.ts).
     'escrow.yourShare.nothingToPay': 'Nothing to pay',
@@ -255,17 +255,17 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.prompt.someoneElseCollects':
       'The pot is full. {recipient} can collect their payout now.',
     'escrow.completed.openNextRound':
-      '✓ Round {round} complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.',
+      '✓ Round {round} complete. {recipient} has collected the payout. The organizer can open the next round whenever everyone is ready.',
     'escrow.completed.openNextRound.noNumber':
-      "✓ This round is complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.",
+      "✓ This round is complete. {recipient} has collected the payout. The organizer can open the next round whenever everyone is ready.",
     'escrow.completed.resumeCycle':
-      '✓ Round {round} complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
+      '✓ Round {round} complete. {recipient} has collected the payout, and that was the last member of this lap, so everyone in it has now been paid once. To continue, the organizer needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
     'escrow.completed.resumeCycle.noNumber':
-      "✓ This round is complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.",
+      "✓ This round is complete. {recipient} has collected the payout, and that was the last member of this lap, so everyone in it has now been paid once. To continue, the organizer needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.",
     'escrow.completed.advanceRotation':
-      '✓ Round {round} complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The circle admin needs to advance the rotation before the next round can open.',
+      '✓ Round {round} complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The organizer needs to advance the rotation before the next round can open.',
     'escrow.completed.advanceRotation.noNumber':
-      "✓ This round is complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The circle admin needs to advance the rotation before the next round can open.",
+      "✓ This round is complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The organizer needs to advance the rotation before the next round can open.",
     'escrow.completed.unknown':
       "✓ Round {round} complete. {recipient} has collected the payout. We couldn't confirm this circle's next step, so none is shown yet.",
     'escrow.completed.unknown.noNumber':
@@ -336,7 +336,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Members contribute on schedule, each takes the pot in turn. Njangi On-Chain keeps that exact rhythm: each contribution is held by the circle's escrow contract until the member whose turn it is collects it, and each member signs their own transactions — no treasurer holding the cash, no seed phrase to start. Our FAQ explains how the escrow contract works and who holds its upgrade key.",
     'landing.heroCardTitle': 'Start with a familiar identity',
     'landing.heroCardBody':
-      'Sign in with a social account. Wallet creation happens in the background so members can start with less operational friction.',
+      'Sign in with an account you already have. Your wallet is set up for you in the background.',
     'landing.noSeedPhrase': 'No seed phrase required to begin',
     'landing.builtForCircles': 'Built for member-run circles, not generic accounts',
     'landing.exploreHowItWorks': 'Explore how it works',
@@ -417,7 +417,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'The point is not novelty. The point is clarity. On-chain records make contributions, payout order, and settlement easier to verify, especially when members are distributed across cities or countries.',
     'landing.faq.q3': 'Do members need deep crypto experience?',
     'landing.faq.a3':
-      'No. zkLogin lowers the onboarding burden by letting members start with a familiar social account while still receiving a wallet tied to the selected network.',
+      'No. You sign in with the Google, Apple or Facebook account you already have, and your wallet is set up for you. There is no app to install and no recovery phrase to write down.',
     'landing.faq.q4': 'What happens when I switch between testnet and mainnet?',
     'landing.faq.a4':
       'Your wallet address changes because each network has its own state. The app clears the current session so the selected environment stays clean and consistent.',
@@ -429,16 +429,16 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'Built on Sui with zkLogin for low-friction community access.',
     'landing.footer.rights': '© {year} Njangi On-Chain. All rights reserved.',
     // Auth page
-    'auth.title': 'Account Authentication',
-    'auth.checking': 'Checking authentication status...',
-    'auth.pleaseAuthenticate': 'Please authenticate your account',
-    'auth.alreadyAuthenticated': 'You are already authenticated!',
-    'auth.successTitle': 'Authentication Successful!',
-    'auth.redirecting': 'Authentication successful! Redirecting...',
-    'auth.chooseMethod': 'Choose your preferred login method:',
+    'auth.title': 'Sign in',
+    'auth.checking': 'Checking if you are signed in...',
+    'auth.pleaseAuthenticate': 'Sign in to see your circles',
+    'auth.alreadyAuthenticated': 'You are already signed in.',
+    'auth.successTitle': 'You are signed in',
+    'auth.redirecting': 'You are signed in. Taking you to your circles...',
+    'auth.chooseMethod': 'Use an account you already have:',
     'auth.goToDashboard': 'Go to Dashboard',
     'auth.closePage': 'Close Page',
-    'auth.poweredByZkLogin': 'Secure authentication powered by zkLogin',
+    'auth.poweredByZkLogin': 'No new password to remember. We never see your Google, Facebook or Apple password.',
     'auth.startingProvider': 'Opening {provider}…',
     'auth.startFailed.suiNetwork':
       "Sign-in can't start right now because the Sui network isn't responding. Please try again in a few minutes.",
@@ -548,7 +548,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // Join / discovery
     'join.eyebrow': 'Join circle',
     'join.reviewTerms':
-      'Review the contribution terms, send a join request, and wait for approval from the organizer before you participate.',
+      'You have been invited to this savings circle. Check the amounts, then ask the organizer to let you in.',
     'join.members': '{current} of {max} members',
     'join.requestsOpen': 'Requests open',
     'join.requestsPaused': 'Requests paused',
@@ -557,19 +557,19 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'join.missedPaymentRisk':
       'Join only with people you know and trust. A member can collect and then stop paying, and Njangi does not make up missed payments. In a full circle, the most you could lose this way in one rotation is {amount}, if you collect last. The earlier you collect, the less you could lose.',
     'join.paysIn': 'Pays in {coin}',
-    'join.requestToJoin': 'Request to join circle',
-    'join.submitting': 'Submitting request...',
+    'join.requestToJoin': 'Ask to join this circle',
+    'join.submitting': 'Sending your request...',
     'join.alreadyMember': 'Already a member',
-    'join.signInToRequest': 'Sign in to request access',
+    'join.signInToRequest': 'Sign in to ask to join',
     'join.signInBody':
-      'Use your preferred provider to continue. The app will return you to this circle after login.',
+      'Use an account you already have. You will come straight back to this circle.',
     'join.backToDashboard': 'Back to dashboard',
     'join.backToHome': 'Back to home',
     // Contribute page chrome
     'contribute.backToDashboard': 'Back to Dashboard',
-    'contribute.eyebrow': 'Circle Payment',
+    'contribute.eyebrow': 'Your circle',
     'contribute.title': 'Contribute',
-    'contribute.workspaceEyebrow': 'Contribution Workspace',
+    'contribute.workspaceEyebrow': 'Pay and collect',
     'contribute.headingWithCircle': 'Contribute to {circle}',
     'contribute.heading': 'Contribute to Circle',
     // Under the contribute page's heading, for every member: true for the
@@ -579,11 +579,11 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // An ended circle (stopped or closed): nothing is left to pay in.
     'contribute.blurb.ended': 'This circle has ended. Here’s what happened to your money.',
     // Dashboard chrome
-    'dashboard.eyebrow': 'Njangi On-Chain Dashboard',
+    'dashboard.eyebrow': 'Your home page',
     'dashboard.welcome': 'Welcome back{name}.',
     'dashboard.welcomeFirst': 'Welcome{name}.',
     'dashboard.blurb':
-      'Keep your circles, contributions, and cash movement organized in one quiet workspace.',
+      'See what each circle needs from you, pay your share, and collect when it is your turn.',
     'dashboard.refreshCircles': 'Refresh circles',
     'dashboard.joinCircle': 'Join circle',
     'dashboard.newCircle': 'New circle',
@@ -601,7 +601,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "You're signed in with Apple. Each sign-in option opens its own wallet. If you started or joined your circles with Google or Facebook, sign out and sign in with that one.",
     'dashboard.loadMore': 'Load more circles',
     'dashboard.loadingMore': 'Loading circles...',
-    'dashboard.roleAdmin': 'Admin',
+    'dashboard.roleAdmin': 'Organizer',
     'dashboard.roleMember': 'Member',
     // Pricing page
     'pricing.eyebrow': 'Pricing',
@@ -657,7 +657,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'pricing.free.feature.members': 'Up to {count} members per circle',
     'pricing.free.feature.escrow': 'Core escrow rounds — contribute and collect on rotation',
     'pricing.free.feature.recovery': 'Emergency stop by member vote, always included',
-    'pricing.free.feature.zklogin': 'zkLogin sign-in with self-custodied wallets',
+    'pricing.free.feature.zklogin': 'Sign in with Google, Apple or Facebook. Your wallet stays yours.',
     'pricing.premium.feature.members': 'Up to {count} members per circle',
     'pricing.premium.feature.circles': 'Run up to {count} circles at once',
     // WhatsApp copy here and in billing.whatsappSuite.* names only updates
@@ -1112,7 +1112,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Les membres cotisent selon un calendrier, chacun reçoit la cagnotte à son tour. Njangi On-Chain conserve ce rythme exact : chaque cotisation est gardée par le contrat de séquestre du cercle jusqu'à ce que le membre dont c'est le tour la récupère, et chaque membre signe ses propres transactions — aucun trésorier ne détient l'argent, aucune phrase secrète pour démarrer. Notre FAQ explique le fonctionnement du contrat de séquestre et qui détient sa clé de mise à jour.",
     'landing.heroCardTitle': 'Commencez avec une identité familière',
     'landing.heroCardBody':
-      "Connectez-vous avec un compte social. La création du portefeuille se fait en arrière-plan, pour démarrer avec moins de friction.",
+      'Connectez-vous avec un compte que vous avez déjà. Votre portefeuille est créé pour vous en arrière-plan.',
     'landing.noSeedPhrase': 'Aucune phrase secrète requise pour commencer',
     'landing.builtForCircles': 'Conçu pour des cercles gérés par leurs membres, pas des comptes génériques',
     'landing.exploreHowItWorks': 'Découvrir le fonctionnement',
@@ -1191,7 +1191,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Le but n'est pas la nouveauté, mais la clarté. Les enregistrements on-chain rendent les cotisations, l'ordre des versements et les règlements plus faciles à vérifier, surtout lorsque les membres sont répartis dans plusieurs villes ou pays.",
     'landing.faq.q3': 'Les membres doivent-ils bien connaître la crypto ?',
     'landing.faq.a3':
-      "Non. zkLogin allège l'intégration en permettant aux membres de commencer avec un compte social familier, tout en recevant un portefeuille lié au réseau sélectionné.",
+      'Non. Vous vous connectez avec le compte Google, Apple ou Facebook que vous avez déjà, et votre portefeuille est créé pour vous. Aucune application à installer, aucune phrase de récupération à noter.',
     'landing.faq.q4': 'Que se passe-t-il quand je passe du testnet au mainnet ?',
     'landing.faq.a4':
       "Votre adresse de portefeuille change car chaque réseau a son propre état. L'application efface la session en cours pour que l'environnement sélectionné reste propre et cohérent.",
@@ -1203,16 +1203,16 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Bâti sur Sui avec zkLogin pour un accès communautaire sans friction.",
     'landing.footer.rights': '© {year} Njangi On-Chain. Tous droits réservés.',
     // Page d'authentification
-    'auth.title': 'Authentification du compte',
-    'auth.checking': "Vérification du statut d'authentification...",
-    'auth.pleaseAuthenticate': 'Veuillez authentifier votre compte',
-    'auth.alreadyAuthenticated': 'Vous êtes déjà authentifié !',
-    'auth.successTitle': 'Authentification réussie !',
-    'auth.redirecting': 'Authentification réussie ! Redirection...',
-    'auth.chooseMethod': 'Choisissez votre méthode de connexion préférée :',
+    'auth.title': 'Connexion',
+    'auth.checking': 'Vérification de votre connexion...',
+    'auth.pleaseAuthenticate': 'Connectez-vous pour voir vos cercles',
+    'auth.alreadyAuthenticated': 'Vous êtes déjà connecté.',
+    'auth.successTitle': 'Vous êtes connecté',
+    'auth.redirecting': 'Vous êtes connecté. Ouverture de vos cercles...',
+    'auth.chooseMethod': 'Utilisez un compte que vous avez déjà :',
     'auth.goToDashboard': 'Aller au tableau de bord',
     'auth.closePage': 'Fermer la page',
-    'auth.poweredByZkLogin': 'Authentification sécurisée propulsée par zkLogin',
+    'auth.poweredByZkLogin': 'Aucun nouveau mot de passe à retenir. Nous ne voyons jamais votre mot de passe Google, Facebook ou Apple.',
     'auth.startingProvider': 'Ouverture de {provider}…',
     'auth.startFailed.suiNetwork':
       "La connexion ne peut pas démarrer pour l'instant, car le réseau Sui ne répond pas. Réessayez dans quelques minutes.",
@@ -1318,7 +1318,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     // Adhésion / découverte
     'join.eyebrow': 'Rejoindre le cercle',
     'join.reviewTerms':
-      "Examinez les conditions de versement, envoyez une demande d'adhésion et attendez l'approbation de l'organisateur avant de participer.",
+      "Vous êtes invité à ce cercle d'épargne. Vérifiez les montants, puis demandez à l'organisateur de vous accepter.",
     'join.members': '{current} membres sur {max}',
     'join.requestsOpen': 'Demandes ouvertes',
     'join.requestsPaused': 'Demandes en pause',
@@ -1327,30 +1327,30 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'join.missedPaymentRisk':
       'Ne rejoignez que des personnes que vous connaissez et en qui vous avez confiance. Un membre peut recevoir la cagnotte puis cesser de payer, et Njangi ne compense pas les paiements manqués. Dans un cercle complet, le maximum que vous pourriez perdre ainsi sur une rotation est de {amount}, si vous êtes le dernier à recevoir la cagnotte. Plus vous la recevez tôt, moins vous pouvez perdre.',
     'join.paysIn': 'Paiements en {coin}',
-    'join.requestToJoin': 'Demander à rejoindre le cercle',
-    'join.submitting': 'Envoi de la demande...',
+    'join.requestToJoin': 'Demander à rejoindre ce cercle',
+    'join.submitting': 'Envoi de votre demande...',
     'join.alreadyMember': 'Déjà membre',
-    'join.signInToRequest': "Connectez-vous pour demander l'accès",
+    'join.signInToRequest': 'Connectez-vous pour demander à rejoindre',
     'join.signInBody':
-      "Utilisez votre fournisseur préféré pour continuer. L'application vous ramènera à ce cercle après la connexion.",
+      'Utilisez un compte que vous avez déjà. Vous reviendrez directement à ce cercle.',
     'join.backToDashboard': 'Retour au tableau de bord',
     'join.backToHome': "Retour à l'accueil",
     // Habillage de la page de versement
     'contribute.backToDashboard': 'Retour au tableau de bord',
-    'contribute.eyebrow': 'Paiement du cercle',
+    'contribute.eyebrow': 'Votre cercle',
     'contribute.title': 'Verser',
-    'contribute.workspaceEyebrow': 'Espace de versement',
+    'contribute.workspaceEyebrow': 'Payer et recevoir',
     'contribute.headingWithCircle': 'Verser à {circle}',
     'contribute.heading': 'Verser au cercle',
     'contribute.blurb':
       "Versez ici votre dépôt de garantie et vos parts, voyez qui a payé ce tour, et récupérez la cagnotte quand c'est votre tour.",
     'contribute.blurb.ended': 'Ce cercle est terminé. Voici ce qu’est devenu votre argent.',
     // Habillage du tableau de bord
-    'dashboard.eyebrow': 'Tableau de bord Njangi On-Chain',
+    'dashboard.eyebrow': "Votre page d'accueil",
     'dashboard.welcome': 'Bon retour{name}.',
     'dashboard.welcomeFirst': 'Bienvenue{name}.',
     'dashboard.blurb':
-      "Gardez vos cercles, vos versements et vos mouvements d'argent organisés dans un espace de travail apaisé.",
+      "Voyez ce que chaque cercle attend de vous, payez votre part et recevez la cagnotte quand c'est votre tour.",
     'dashboard.refreshCircles': 'Actualiser les cercles',
     'dashboard.joinCircle': 'Rejoindre un cercle',
     'dashboard.newCircle': 'Nouveau cercle',
@@ -1423,7 +1423,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'pricing.free.feature.members': "Jusqu'à {count} membres par cercle",
     'pricing.free.feature.escrow': 'Tours de séquestre essentiels — verser et recevoir à tour de rôle',
     'pricing.free.feature.recovery': "Arrêt d'urgence par vote des membres, toujours inclus",
-    'pricing.free.feature.zklogin': 'Connexion zkLogin avec portefeuilles en autodétention',
+    'pricing.free.feature.zklogin': 'Connexion avec Google, Apple ou Facebook. Votre portefeuille reste le vôtre.',
     'pricing.premium.feature.members': "Jusqu'à {count} membres par cercle",
     'pricing.premium.feature.circles': "Gérez jusqu'à {count} cercles à la fois",
     'pricing.premium.feature.whatsapp': 'Mises à jour du cercle sur WhatsApp, envoyées au numéro que vous reliez',

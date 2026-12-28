@@ -1237,7 +1237,7 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
         )) {
           // Show a more user-friendly message
           toast.error(
-            'Your membership needs to be activated by the circle admin before you can deposit. Please contact the admin to activate your membership.',
+            'Your membership needs to be activated by the organizer before you can deposit. Please ask them to activate your membership.',
             { id: 'deposit-step', duration: 8000 }
           );
           setDepositProcessing(false);

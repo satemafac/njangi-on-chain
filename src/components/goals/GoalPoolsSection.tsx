@@ -154,7 +154,7 @@ function buildView(
 
   return {
     poolId: summary.poolId,
-    name: summary.name || 'Goal pool',
+    name: summary.name || 'Shared goal',
     goalKind: isDate ? 'date' : 'amount',
     percent,
     achieved: released || (goalMet && !cancelled),
@@ -292,10 +292,10 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-700/80">
-                Smart Goals
+                Shared goals
               </p>
               <h3 className={`${goalDisplayFont.className} mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl`}>
-                Your goal pools
+                Your shared goals
               </h3>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
                 Shared goals you opened, chipped in to, or receive the pot from. Open one to pay in, pay it out, or take a refund.
@@ -326,7 +326,7 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
 
           {filtered.length === 0 ? (
             <p className="rounded-[20px] border border-dashed border-stone-200 bg-stone-50/60 px-5 py-8 text-center text-sm text-slate-500">
-              No {filter === 'all' ? '' : `${filter} `}goal pools.
+              No {filter === 'all' ? '' : `${filter} `}shared goals.
             </p>
           ) : (
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -336,7 +336,7 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
                 <Link
                   key={view.poolId}
                   href={`/pool/${view.poolId}`}
-                  aria-label={`Open goal pool ${view.name}`}
+                  aria-label={`Open shared goal ${view.name}`}
                   className="group flex flex-col items-center rounded-[24px] border border-[#e7dfd4] bg-[#fbfaf7] p-5 text-center transition duration-150 hover:-translate-y-0.5 hover:border-[#d8cdba] hover:bg-white hover:shadow-[0_18px_40px_-28px_rgba(15,23,42,0.4)] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
                 >
                   <div className="flex w-full items-center justify-between gap-2">

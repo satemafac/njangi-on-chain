@@ -27,7 +27,7 @@ describe('the contribute page on an ended circle', () => {
 
   it('the wallet card asks to confirm the balance only while the circle runs', () => {
     expect(page).toContain(
-      '{!circleEnded ? (\n                        <p className="mt-2 text-sm leading-6 text-slate-500">\n                          Confirm available balance and the connected address before you submit a deposit or contribution.',
+      '{!circleEnded ? (\n                        <p className="mt-2 text-sm leading-6 text-slate-500">\n                          Check that you have enough before you pay your deposit or your share.',
     );
   });
 

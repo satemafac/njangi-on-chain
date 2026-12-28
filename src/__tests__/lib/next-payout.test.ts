@@ -108,7 +108,7 @@ describe('nextPayoutView: what each round state says', () => {
   it('a paid-out round: the next round is not open yet', () => {
     expect(nextPayoutView(active(round({ finalized: true, claimed: true, roundNumber: 2 })))).toEqual({
       headline: 'Next round not open yet',
-      detail: 'Round 2 was paid out. The circle admin opens the next round.',
+      detail: 'Round 2 was paid out. The organizer opens the next round.',
     });
   });
 
@@ -154,7 +154,7 @@ describe('nextPayoutView: the lifecycle answers first', () => {
       nextPayoutView({ isActive: true, pausedAfterCycle: true, started: 'started', round: { status: 'unknown' } }),
     ).toEqual({
       headline: 'Everyone has been paid once',
-      detail: 'The next round opens after the circle admin resumes the cycle.',
+      detail: 'The next round opens once the organizer starts the next lap.',
     });
   });
 

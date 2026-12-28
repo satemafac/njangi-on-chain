@@ -222,7 +222,7 @@ export function formatBaseAmount(
 // ---------------------------------------------------------------------------
 
 const MILESTONE_ABORT_MESSAGES: Record<number, string> = {
-  400: 'Only the circle admin can do that.',
+  400: 'Only the organizer can do that.',
   401: 'That round belongs to a different circle.',
   402: 'That milestone does not exist.',
   403: 'The milestone plan is locked — progress has already been recorded.',
@@ -234,8 +234,8 @@ const MILESTONE_ABORT_MESSAGES: Record<number, string> = {
   409: 'That round has already been counted toward the goal.',
   410: 'Milestones complete in order — celebrate the earlier one first.',
   411: 'The milestone target has not been reached yet.',
-  412: 'The admin needs to confirm this milestone before it can complete.',
-  413: 'This milestone has already been confirmed by the admin.',
+  412: 'The organizer needs to confirm this milestone before it can complete.',
+  413: 'This milestone has already been confirmed by the organizer.',
   414: 'This milestone completes automatically — no admin confirmation needed.',
   415: 'This milestone is already completed.',
   416: 'Only circle members can submit proof for a milestone.',

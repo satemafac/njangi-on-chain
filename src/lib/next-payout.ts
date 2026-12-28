@@ -149,14 +149,14 @@ export function nextPayoutView(input: NextPayoutInput): NextPayoutView {
   if (pausedAfterCycle === true) {
     return {
       headline: 'Everyone has been paid once',
-      detail: 'The next round opens after the circle admin resumes the cycle.',
+      detail: 'The next round opens once the organizer starts the next lap.',
     };
   }
 
   if (round === 'loading') return { headline: 'Checking the current round…', detail: null };
   if (round.status === 'unknown') return { headline: "Couldn't read the current round", detail: REFRESH };
   if (round.status === 'none') {
-    return { headline: 'No round open yet', detail: 'The circle admin opens the next round.' };
+    return { headline: 'No round open yet', detail: 'The organizer opens the next round.' };
   }
 
   const facts = round.round;
@@ -165,13 +165,13 @@ export function nextPayoutView(input: NextPayoutInput): NextPayoutView {
   if (facts.refunded) {
     return {
       headline: `${name} closed without a payout`,
-      detail: 'Its payments go back to the members who paid in. The circle admin can open the round again.',
+      detail: 'Its payments go back to the members who paid in. The organizer can open the round again.',
     };
   }
   if (facts.claimed) {
     return {
       headline: 'Next round not open yet',
-      detail: `${name} was paid out. The circle admin opens the next round.`,
+      detail: `${name} was paid out. The organizer opens the next round.`,
     };
   }
   if (facts.finalized) {

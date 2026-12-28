@@ -78,7 +78,7 @@ export function MilestonesManageCard({
     if (!summary) {
       return isAdmin
         ? 'This is a smart-goal circle, but its milestones haven’t been defined yet. Set them on the goals page before the first round settles.'
-        : 'This is a smart-goal circle. The admin hasn’t defined its milestones yet.';
+        : 'This is a smart-goal circle. The organizer hasn’t defined its milestones yet.';
     }
     if (state) {
       if (state.goalAchieved) {

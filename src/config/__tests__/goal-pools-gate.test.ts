@@ -53,7 +53,7 @@ describe('the create page gates goal pools on isGoalPoolsEnabled()', () => {
 
   it('names the refusal in plain words', () => {
     expect(page).toContain(
-      "'Goal pools are not available yet. Create a rotating circle instead.'",
+      "'Shared goals are not available yet. Create a rotating circle instead.'",
     );
   });
 });

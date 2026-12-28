@@ -1670,14 +1670,14 @@ export default function CircleDetails() {
                 <div className="border-b border-[#e7dfd4] bg-[linear-gradient(135deg,rgba(243,246,251,0.95),rgba(251,250,247,0.9))] px-6 py-6 sm:px-8 sm:py-8">
                   <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
                     <div className="max-w-2xl">
-                      <span className={detailLabelClass}>Circle overview</span>
+                      <span className={detailLabelClass}>Your circle</span>
                       <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.4rem]">
                         {circle.name}
                       </h1>
                       <p className="mt-3 max-w-xl text-sm leading-7 text-[#5f6674] sm:text-base">
                         {isAdmin
                           ? 'You manage this circle.'
-                          : 'You are viewing this circle as a member.'}{' '}
+                          : 'You are a member of this circle.'}{' '}
                         {schedule?.sentence}
                       </p>
 
@@ -1715,6 +1715,27 @@ export default function CircleDetails() {
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  {/* On a phone the side column lands below everything else, so
+                      the two things a member comes here to do sit right here. */}
+                  <div className="mt-6 flex flex-col gap-3 sm:flex-row xl:hidden">
+                    <button
+                      onClick={() => router.push(`/circle/${circle.id}/contribute`)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1d2533] px-4 py-3.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#101723]"
+                    >
+                      Pay or collect
+                      <ArrowUpRight className="h-4 w-4" />
+                    </button>
+                    {isAdmin && (
+                      <button
+                        onClick={() => router.push(`/circle/${circle.id}/manage`)}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3.5 text-sm font-semibold text-[#334155] transition-colors duration-200 hover:bg-[#fbfaf7]"
+                      >
+                        Manage circle
+                        <ArrowUpRight className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -2398,10 +2419,41 @@ export default function CircleDetails() {
 
             <aside className="space-y-6">
               <div className={`${pageSurfaceClass} p-6`}>
-                <p className={detailLabelClass}>Circle access</p>
+                <p className={detailLabelClass}>What you can do</p>
+                <h2 className="mt-3 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
+                  {isAdmin ? 'Run this circle' : 'Pay in and collect'}
+                </h2>
+                <p className="mt-3 text-sm leading-6 text-[#5f6674]">
+                  {isAdmin
+                    ? 'Pay your share or collect your payout. As the organizer you also approve members and open each round.'
+                    : 'Pay your share, see who has paid, and collect the pot when it is your turn.'}
+                </p>
+
+                <div className="mt-6 space-y-3">
+                  <button
+                    onClick={() => router.push(`/circle/${circle.id}/contribute`)}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1d2533] px-4 py-3.5 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#101723]"
+                  >
+                    Pay or collect
+                    <ArrowUpRight className="h-4 w-4" />
+                  </button>
+
+                  {isAdmin && (
+                    <button
+                      onClick={() => router.push(`/circle/${circle.id}/manage`)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3.5 text-sm font-semibold text-[#334155] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7]"
+                    >
+                      Manage circle
+                      <ArrowUpRight className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className={`${pageSurfaceClass} p-6`}>
+                <p className={detailLabelClass}>Circle details</p>
                 <div className="mt-5 space-y-4">
                   <div className={`${detailCardClass} p-4`}>
-                    <p className={detailLabelClass}>Circle ID</p>
+                    <p className={detailLabelClass}>Circle number</p>
                     <div className="mt-3 flex items-center justify-between gap-3">
                       <p className="text-sm font-semibold text-[#171923]">
                         {shortenId(circle.id)}
@@ -2421,9 +2473,9 @@ export default function CircleDetails() {
                   </div>
 
                   <div className={`${detailCardClass} p-4`}>
-                    <p className={detailLabelClass}>Admin wallet</p>
+                    <p className={detailLabelClass}>Organizer&apos;s account</p>
                     <p className="mt-3 break-all text-sm font-medium leading-6 text-[#334155]">
-                      {circle.admin}
+                      {shortenId(circle.admin)}
                     </p>
                   </div>
 
@@ -2439,41 +2491,6 @@ export default function CircleDetails() {
                 </div>
               </div>
 
-              <div className={`${pageSurfaceClass} p-6`}>
-                <p className={detailLabelClass}>Actions</p>
-                <h2 className="mt-3 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
-                  {isAdmin ? 'Run this circle' : 'Stay current on your turn'}
-                </h2>
-                <p className="mt-3 text-sm leading-6 text-[#5f6674]">
-                  Move into the contribution flow, and if you are the admin,
-                  step directly into circle management from here.
-                </p>
-
-                <div className="mt-6 space-y-3">
-                  <button
-                    onClick={() => router.push(`/circle/${circle.id}/contribute`)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1d2533] px-4 py-3.5 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#101723]"
-                  >
-                    Contribute
-                    <ArrowUpRight className="h-4 w-4" />
-                  </button>
-
-                  {isAdmin && (
-                    <button
-                      onClick={() => router.push(`/circle/${circle.id}/manage`)}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3.5 text-sm font-semibold text-[#334155] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7]"
-                    >
-                      Manage circle
-                      <ArrowUpRight className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-
-                <p className="mt-4 text-xs leading-5 text-[#7a818e]">
-                  Contributions, balances, and payouts remain tied to the
-                  network selected in your current session.
-                </p>
-              </div>
             </aside>
           </div>
         ) : loadError ? (

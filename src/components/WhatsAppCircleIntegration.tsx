@@ -588,7 +588,7 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
               </div>
 
               <div className="rounded-[16px] bg-blue-50 p-3 text-xs text-blue-700 space-y-1">
-                <p>💡 <strong>Tip:</strong> Circle admins will receive WhatsApp notifications for circle events.</p>
+                <p>💡 <strong>Tip:</strong> Organizers will receive WhatsApp notifications for circle events.</p>
               </div>
 
               <div className="flex flex-col-reverse gap-2 sm:flex-row">

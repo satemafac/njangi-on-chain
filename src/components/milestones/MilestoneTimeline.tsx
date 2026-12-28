@@ -237,7 +237,7 @@ export function MilestoneTimeline({
           {awaitingVerification ? (
             <div className="mt-3 rounded-[14px] border border-amber-200 bg-amber-50/70 p-3">
               <p className="text-xs leading-5 text-amber-900">
-                This milestone needs the admin&rsquo;s one-time confirmation before
+                This milestone needs the organizer&rsquo;s one-time confirmation before
                 it can complete.
                 {milestone.proofCount > 0
                   ? ` ${milestone.proofCount} proof${milestone.proofCount === 1 ? '' : 's'} submitted so far.`
@@ -265,7 +265,7 @@ export function MilestoneTimeline({
                     onChange={(e) =>
                       setProofDrafts((prev) => ({ ...prev, [index]: e.target.value }))
                     }
-                    placeholder="Link or reference the admin can check (e.g. a document hash)"
+                    placeholder="Link or reference the organizer can check (e.g. a document hash)"
                     maxLength={512}
                     className="w-full rounded-full border border-stone-300 bg-white px-4 py-2 text-xs text-slate-900 placeholder:text-stone-400 focus:border-stone-400 focus:outline-none"
                   />

@@ -936,7 +936,7 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
           <LogIn className="h-5 w-5 text-[#5f6b7f]" />
         </div>
         <div>
-          <span className={eyebrowClass}>Authentication</span>
+          <span className={eyebrowClass}>Last step</span>
           <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
             {t('join.signInToRequest')}
           </h3>
@@ -1124,7 +1124,7 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
                         {invitePreview.cycleLength !== null && inviteTerms && inviteTerms.cycleDay !== null ? (
                           <div className="flex items-start justify-between gap-4">
                             <dt className="text-sm font-medium text-[#667085]">
-                              Contribution cadence
+                              How often
                             </dt>
                             <dd className="text-right text-sm font-semibold text-[#171923]">
                               {formatCycleInfo(invitePreview.cycleLength, inviteTerms.cycleDay)}
@@ -1267,7 +1267,7 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
                       </div>
                       <div className="flex items-start justify-between gap-4">
                         <dt className="text-sm font-medium text-[#667085]">
-                          Contribution cadence
+                          How often
                         </dt>
                         <dd className="text-right text-sm font-semibold text-[#171923]">
                           {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
@@ -1277,127 +1277,73 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
                   </div>
                 </div>
 
+                {/* On a phone the terms, the risk and the button come before the
+                    explainer: an invited member should not scroll past it to act. */}
                 <div className="grid gap-6 px-6 py-8 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_360px]">
-                  <div className="space-y-6">
+                  <div className="order-2 space-y-6 lg:order-1">
                     <section className={sectionCardClass}>
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <span className={eyebrowClass}>Circle details</span>
-                          <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                            Contribution structure
-                          </h2>
-                        </div>
-                        <div className="self-start rounded-full border border-[#ddd4c5] bg-white px-4 py-2 text-sm font-semibold text-[#455468]">
-                          {circle.currentMembers}/{circle.maxMembers} active spots filled
-                        </div>
-                      </div>
-
-                      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                        <div className={nestedCardClass}>
-                          <p className={eyebrowClass}>Contribution amount</p>
-                          <CurrencyDisplay
-                            usd={circle.contributionAmountUsd}
-                            sui={circle.contributionAmount}
-                            usdc={circle.contributionUsdc}
-                            coin={circle.coin}
-                            currencyType={circle.currencyType}
-                            className="mt-4"
-                          />
-                        </div>
-                        <div className={nestedCardClass}>
-                          <p className={eyebrowClass}>Security deposit</p>
-                          <CurrencyDisplay
-                            usd={circle.securityDepositUsd}
-                            sui={circle.securityDeposit}
-                            usdc={circle.securityDepositUsdc}
-                            coin={circle.coin}
-                            currencyType={circle.currencyType}
-                            className="mt-4"
-                          />
-                        </div>
-                        <div className={nestedCardClass}>
-                          <p className={eyebrowClass}>Contribution schedule</p>
-                          <p className="mt-4 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
-                            {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
-                          </p>
-                        </div>
-                        <div className={nestedCardClass}>
-                          <p className={eyebrowClass}>Membership</p>
-                          <p className="mt-4 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
-                            {circle.currentMembers} members active
-                          </p>
-                          <p className="mt-2 text-sm leading-6 text-[#667085]">
-                            Maximum capacity is {circle.maxMembers} members for this
-                            circle.
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-
-                    <section className={sectionCardClass}>
-                      <span className={eyebrowClass}>Process</span>
+                      <span className={eyebrowClass}>How joining works</span>
                       <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                        What happens after you request access
+                        What happens next
                       </h2>
 
                       <div className="mt-6 grid gap-4 sm:grid-cols-3">
                         <div className={nestedCardClass}>
                           <p className="text-sm font-semibold text-[#455468]">01</p>
                           <p className="mt-4 text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                            Review the terms
+                            Check the amounts
                           </p>
                           <p className="mt-3 text-sm leading-6 text-[#667085]">
-                            Confirm the contribution amount, cadence, and the security
-                            deposit before you continue.
+                            Make sure the contribution, how often you pay and the
+                            security deposit work for you.
                           </p>
                         </div>
                         <div className={nestedCardClass}>
                           <p className="text-sm font-semibold text-[#455468]">02</p>
                           <p className="mt-4 text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                            Send your request
+                            Ask to join
                           </p>
                           <p className="mt-3 text-sm leading-6 text-[#667085]">
-                            Your request goes to the organizer to review. No contribution
-                            is taken at this stage.
+                            The organizer gets your request. You pay nothing yet.
                           </p>
                         </div>
                         <div className={nestedCardClass}>
                           <p className="text-sm font-semibold text-[#455468]">03</p>
                           <p className="mt-4 text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                            Join after approval
+                            Pay once you are approved
                           </p>
                           <p className="mt-3 text-sm leading-6 text-[#667085]">
-                            Once approved, you can enter the circle flow and manage your
-                            contributions from the app.
+                            When the organizer says yes, the circle shows on your home
+                            page and tells you what to pay and when.
                           </p>
                         </div>
                       </div>
                     </section>
                   </div>
 
-                  <aside className="space-y-6">
+                  <aside className="order-1 space-y-6 lg:order-2">
                     <section className={sectionCardClass}>
-                      <span className={eyebrowClass}>Request access</span>
+                      <span className={eyebrowClass}>Before you join</span>
                       <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                        Review the terms
+                        What you are agreeing to
                       </h2>
                       <p className="mt-4 text-base leading-8 text-[#5f6b7f]">
-                        By requesting access, you&apos;re agreeing to contribute{' '}
+                        By asking to join, you agree to contribute{' '}
                         {formatCurrency(
                           circle.contributionAmountUsd,
                           circle.currencyType,
                         )}{' '}
-                        on a{' '}
+                        each time (
                         {formatCycleInfo(
                           circle.cycleLength,
                           circle.cycleDay,
-                        ).toLowerCase()}{' '}
-                        basis and to hold a security deposit of{' '}
+                        ).toLowerCase()}
+                        ) and to put down a security deposit of{' '}
                         {formatCurrency(
                           circle.securityDepositUsd,
                           circle.currencyType,
-                        )}{' '}
-                        under the circle rules.
+                        )}
+                        . The deposit comes back to you when the circle is closed or stopped.
                       </p>
                       {circle.contributionAmountUsd > 0 && circle.maxMembers > 1 && (
                         <p className="mt-4 rounded-[22px] border border-amber-200 bg-amber-50/90 p-4 text-sm leading-6 text-amber-900">
@@ -1411,30 +1357,6 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
                         </p>
                       )}
 
-                      <div className="mt-6 space-y-3">
-                        <div className={nestedCardClass}>
-                          <p className={eyebrowClass}>Contribution</p>
-                          <CurrencyDisplay
-                            usd={circle.contributionAmountUsd}
-                            sui={circle.contributionAmount}
-                            usdc={circle.contributionUsdc}
-                            coin={circle.coin}
-                            currencyType={circle.currencyType}
-                            className="mt-4"
-                          />
-                        </div>
-                        <div className={nestedCardClass}>
-                          <p className={eyebrowClass}>Deposit</p>
-                          <CurrencyDisplay
-                            usd={circle.securityDepositUsd}
-                            sui={circle.securityDeposit}
-                            usdc={circle.securityDepositUsdc}
-                            coin={circle.coin}
-                            currencyType={circle.currencyType}
-                            className="mt-4"
-                          />
-                        </div>
-                      </div>
                     </section>
 
                     {!joinRequestsOpen ? (
@@ -1515,12 +1437,12 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
                           Send your request
                         </h3>
                         <p className="mt-4 text-sm leading-7 text-[#667085]">
-                          The organizer will review your request before you can access the
-                          circle and begin contributing.
+                          The organizer decides who joins. You will see their answer
+                          on your home page.
                         </p>
                         <div className="mt-6 rounded-[20px] border border-[#e8dfd2] bg-white px-4 py-4 text-sm leading-7 text-[#455468]">
-                          Requesting access does not trigger a payment. Contributions
-                          only begin after your membership is approved.
+                          Asking to join costs nothing. You only pay after the
+                          organizer approves you.
                         </div>
                         <button
                           onClick={handleSubmit}

@@ -69,8 +69,8 @@ describe('join page: "organizer", and when joining is open, without "cycle"', ()
   );
 
   it('says "organizer" in the intro, in English and French', () => {
-    expect(en['join.reviewTerms']).toContain('wait for approval from the organizer');
-    expect(fr['join.reviewTerms']).toContain("l'approbation de l'organisateur");
+    expect(en['join.reviewTerms']).toContain('ask the organizer to let you in');
+    expect(fr['join.reviewTerms']).toContain("demandez à l'organisateur");
     const joinKeys = Object.keys(en).filter((key) => key.startsWith('join.'));
     expect(joinKeys.length).toBeGreaterThan(0);
     for (const key of joinKeys) {

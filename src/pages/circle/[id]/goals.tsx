@@ -323,7 +323,7 @@ export default function CircleGoalsPage() {
           proof: proofText,
         }),
         60_000_000,
-        'Proof submitted for the admin to review.',
+        'Proof submitted for the organizer to review.',
       );
     },
     [summary, circleId, runAction, network, settlement.coinType],
@@ -422,7 +422,7 @@ export default function CircleGoalsPage() {
 
             {/* Loading / error states. The loading card only appears until
                 the FIRST discovery settles — later refreshes (manual or the
-                30s poll) keep the real content mounted so the admin's
+                30s poll) keep the real content mounted so the organizer's
                 in-progress milestone draft is never unmounted and wiped. */}
             {contextLoading || !milestonesInitialLoaded ? (
               <div className={sectionCardClass}>
@@ -456,8 +456,8 @@ export default function CircleGoalsPage() {
                   runs as a classic rotation.
                   {isAdmin
                     ? isGoalPoolsEnabled()
-                      ? ' As the admin you can start a new smart-goal circle any time, or review this circle’s settings.'
-                      : ' As the admin you can review this circle’s settings.'
+                      ? ' As the organizer you can start a new smart-goal circle any time, or review this circle’s settings.'
+                      : ' As the organizer you can review this circle’s settings.'
                     : ''}
                 </p>
                 {isAdmin ? (
@@ -585,7 +585,7 @@ export default function CircleGoalsPage() {
                       Milestones are coming
                     </h2>
                     <p className="mt-2 max-w-xl text-sm leading-6 text-stone-600">
-                      This is a smart-goal circle, but the admin hasn&rsquo;t
+                      This is a smart-goal circle, but the organizer hasn&rsquo;t
                       published its milestones yet. Once they do, you&rsquo;ll see
                       the full road map here — and every settled round will
                       move the circle closer to the goal.

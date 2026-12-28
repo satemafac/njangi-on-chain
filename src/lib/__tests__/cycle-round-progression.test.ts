@@ -218,7 +218,7 @@ describe('completedRoundCopyKey', () => {
   // pre-v7 demand that every member post a fresh deposit.
   it('tells members a resumed cycle keeps the deposits already posted', () => {
     const sentence = DICTIONARIES.en[completedRoundCopyKey('resume-cycle')];
-    expect(sentence).toMatch(/last member of this rotation/i);
+    expect(sentence).toMatch(/last member of this lap/i);
     expect(sentence).toMatch(/start the next lap, then open its first round/i);
     expect(sentence).toMatch(/security deposits already posted stay in place/i);
     expect(sentence).not.toMatch(/fresh|new (?:security )?deposit|post a (?:new |fresh )?deposit/i);

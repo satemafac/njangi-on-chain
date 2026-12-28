@@ -199,7 +199,7 @@ describe('explainMilestoneError', () => {
   it('maps njangi_milestones abort codes to friendly sentences', () => {
     expect(explainMilestoneError(abort(406))).toContain('bigger than the one before');
     expect(explainMilestoneError(abort(409))).toContain('already been counted');
-    expect(explainMilestoneError(abort(412))).toContain('admin needs to confirm');
+    expect(explainMilestoneError(abort(412))).toContain('organizer needs to confirm');
   });
 
   it('passes through unknown codes and unrelated errors', () => {

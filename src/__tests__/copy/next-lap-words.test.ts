@@ -43,7 +43,7 @@ describe('"Start the next lap", wherever the next step is named', () => {
     ['escrow.completed.resumeCycle.noNumber'],
   ])('the end-of-lap round notice (%s) names the button', (key) => {
     const sentence = DICTIONARIES.en[key];
-    expect(sentence).toContain('To continue, the circle admin needs to start the next lap, then open its first round.');
+    expect(sentence).toContain('To continue, the organizer needs to start the next lap, then open its first round.');
     expect(sentence).not.toMatch(/resume the cycle/i);
   });
 
