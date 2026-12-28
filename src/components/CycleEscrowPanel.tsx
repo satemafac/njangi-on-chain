@@ -459,11 +459,13 @@ export function CycleEscrowPanel({
   const contributionAmountBase = liveState?.contributionAmount ?? summary?.contributionAmount ?? '0';
   const totalRequired = liveState?.requiredContributors ?? summary?.requiredContributors ?? 0;
   const paidSoFar = liveState?.contributorsSoFar ?? contributors.length;
-  const userHasPaid =
-    !!userAddress &&
-    contributors.some((c) => c.toLowerCase() === userAddress.toLowerCase());
-  const isUserRecipient =
-    !!userAddress && !!recipient && userAddress.toLowerCase() === recipient.toLowerCase();
+  // Who is looking: the signer when the tab has one, otherwise the signed-in
+  // viewer the page passed. A tab whose signer has lapsed still knows who the
+  // member is, and must never offer the collector a pay button for their own
+  // round, nor hide the collect prompt from them.
+  const roundViewer = (userAddress ?? viewerAddress ?? '').toLowerCase();
+  const userHasPaid = !!roundViewer && contributors.some((c) => c.toLowerCase() === roundViewer);
+  const isUserRecipient = !!roundViewer && !!recipient && roundViewer === recipient.toLowerCase();
 
   // The circle-wide round number (round-number.ts). The snapshot's cycle_no
   // counts laps, so every round of a lap used to share one number. Its

@@ -40,8 +40,12 @@ describe('the round panel on a mismatch', () => {
 
   it('describes the shown account: the status reads the hook address first', () => {
     expect(panel).toContain("const statusViewer = (userAddress ?? viewerAddress ?? '').toLowerCase();");
-    expect(panel).toMatch(/const userHasPaid =\s+!!userAddress &&/);
-    expect(panel).toMatch(/const isUserRecipient =\s+!!userAddress &&/);
+    // The buttons read the same viewer: the hook's address first, then the
+    // signed-in viewer the page passed, so a tab with no signer never offers
+    // the collector a pay button for their own round.
+    expect(panel).toContain("const roundViewer = (userAddress ?? viewerAddress ?? '').toLowerCase();");
+    expect(panel).toContain('const userHasPaid = !!roundViewer &&');
+    expect(panel).toContain('const isUserRecipient = !!roundViewer && !!recipient &&');
   });
 
   it('says "as this account" by each money button, and keeps #254\'s line with no signer', () => {
