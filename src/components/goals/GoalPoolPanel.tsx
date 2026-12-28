@@ -2,9 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { Transaction } from '@mysten/sui/transactions';
 import { SuiClient } from '@mysten/sui/client';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { LoginButton } from '@/components/LoginButton';
 import GoalPotProgress from '@/components/goals/GoalPotProgress';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { goalDisplayFont } from '@/lib/fonts';
+import { clearPostLoginDestination, rememberPostLoginDestination } from '@/lib/post-login-redirect';
 import { useZkLoginSigner } from '@/hooks/useZkLoginSigner';
 import { goalSponsorRequest } from '@/lib/goal-sponsorship';
 import type { SponsorRequest } from '@/lib/sponsored-first-signer';
@@ -78,6 +81,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
   // Gated pool + no attestation on the caller's wallet: explain the
   // verification requirement instead of a dead-end error toast.
   const [showVerificationRequired, setShowVerificationRequired] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   const rpc = useMemo(
     () => getPooledSuiClient({ network, rpcUrl: getNetworkConfig(network).rpcUrl }),
@@ -239,7 +243,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       } else {
         const config = await requireComplianceConfigId(network, {
           missingMessage:
-            'Verification is required for this pool but is not configured yet. Please contact support.',
+            'Verification is required for this goal but is not configured yet. Please contact support.',
         });
         if ('error' in config) {
           toast.error(config.error);
@@ -278,7 +282,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
     void runWithSigner(
       buildCancelTx({ network, coinType: state.coinType, poolId }),
       60_000_000,
-      'Pool cancelled — contributors can now refund.',
+      'Goal cancelled. Everyone who paid in can now take their money back.',
       goalSponsorRequest('cancelGoal', poolId),
     );
   }, [state, network, poolId, runWithSigner]);
@@ -403,23 +407,27 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
             <li>You can&apos;t take your money back before then unless the person who opened this goal cancels it.</li>
             <li>Chip in only if you know and trust the person receiving the pot.</li>
           </ul>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2">
-              <input
-                type="number"
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                placeholder="0.00"
-                min="0"
-                step="0.01"
-                className="w-32 border-0 p-0 text-sm focus:outline-none focus:ring-0"
-              />
-              <span className="text-sm text-gray-500">{coin.symbol}</span>
+          {userAddress ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2">
+                <input
+                  type="number"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                  placeholder="0.00"
+                  min="0"
+                  step="0.01"
+                  className="w-32 border-0 p-0 text-sm focus:outline-none focus:ring-0"
+                />
+                <span className="text-sm text-gray-500">{coin.symbol}</span>
+              </div>
+              <button type="button" onClick={onContribute} disabled={busy} className={primaryBtn}>
+                Chip in
+              </button>
             </div>
-            <button type="button" onClick={onContribute} disabled={busy} className={primaryBtn}>
-              Chip in
-            </button>
-          </div>
+          ) : (
+            <SignInHere poolId={poolId} reason="Sign in to chip in. You'll come straight back here." />
+          )}
           {view.myAmount > BigInt(0) ? (
             <p className="mt-2 text-xs text-[#3f6b54]">You have chipped in {amountIn(coin, view.myAmount)} so far.</p>
           ) : null}
@@ -444,7 +452,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
         <div className="rounded-[24px] border border-stone-200 bg-white p-5">
           <h3 className="text-base font-semibold text-[#171923]">Claim your refund</h3>
           <p className="mt-1 text-sm text-[#5f6674]">
-            This pool was cancelled. You can reclaim your {amountIn(coin, view.myAmount)}.
+            This goal was cancelled. You can take back your {amountIn(coin, view.myAmount)}.
           </p>
           <button type="button" onClick={onRefund} disabled={busy} className={`${primaryBtn} mt-3`}>
             Refund {amountIn(coin, view.myAmount)}
@@ -452,12 +460,19 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
         </div>
       ) : null}
 
+      {cancelled && !userAddress ? (
+        <div className="rounded-[24px] border border-stone-200 bg-white p-5">
+          <h3 className="text-base font-semibold text-[#171923]">Did you chip in?</h3>
+          <SignInHere poolId={poolId} reason="This goal was cancelled. Sign in to take your money back." />
+        </div>
+      ) : null}
+
       {/* Organizer / deadline controls */}
       {(view.canCancelAdmin || view.canCancelDeadline) && !view.canRefund ? (
         <div className="flex flex-wrap gap-2">
           {view.canCancelAdmin ? (
-            <button type="button" onClick={onCancel} disabled={busy} className={ghostBtn}>
-              Cancel pool &amp; open refunds
+            <button type="button" onClick={() => setConfirmingCancel(true)} disabled={busy} className={ghostBtn}>
+              Cancel goal &amp; open refunds
             </button>
           ) : null}
           {view.canCancelDeadline && !view.canCancelAdmin ? (
@@ -474,11 +489,38 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
         </p>
       ) : null}
 
+      <ConfirmationModal
+        isOpen={confirmingCancel}
+        onClose={() => setConfirmingCancel(false)}
+        onConfirm={onCancel}
+        title="Cancel this goal?"
+        message="Everyone who chipped in will be able to take their money back, and nobody can chip in again. This can't be undone."
+        confirmText="Cancel goal"
+        cancelText="Keep it open"
+        confirmButtonVariant="danger"
+      />
+
       <VerificationRequiredModal
         open={showVerificationRequired}
         onClose={() => setShowVerificationRequired(false)}
       />
     </div>
+  );
+}
+
+/** The sign-in buttons, coming back to this goal afterwards. */
+function SignInHere({ poolId, reason }: { poolId: string; reason: string }) {
+  useEffect(() => {
+    rememberPostLoginDestination(`/pool/${poolId}`);
+    // Leaving the goal without signing in: a later sign-in elsewhere must not
+    // land here. Going to the sign-in provider unloads the page and keeps it.
+    return clearPostLoginDestination;
+  }, [poolId]);
+  return (
+    <>
+      <p className="mt-3 text-sm font-medium text-[#171923]">{reason}</p>
+      <LoginButton variant="landing" className="mt-3" />
+    </>
   );
 }
 

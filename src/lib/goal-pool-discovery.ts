@@ -26,6 +26,13 @@ export interface GoalPoolSummary {
   openedAtMs: number;
 }
 
+/** What a goal is to one member. They can be several of these at once. */
+export type GoalRole = 'organizer' | 'receiver' | 'contributor';
+
+export interface MemberGoalPool extends GoalPoolSummary {
+  roles: GoalRole[];
+}
+
 export interface GoalPoolState {
   poolId: string;
   name: string;
@@ -153,8 +160,59 @@ async function scanGoalPoolEvents(
   }
 }
 
+function summaryFromOpened(p: Record<string, unknown>): GoalPoolSummary {
+  return {
+    poolId: String(p.pool_id),
+    name: typeof p.name === 'string' ? p.name : decodeBytesToType(p.name),
+    admin: String(p.admin),
+    beneficiary: String(p.beneficiary),
+    goalKind: Number(p.goal_kind),
+    targetAmount: String(p.target_amount ?? '0'),
+    targetDateMs: String(p.target_date_ms ?? '0'),
+    deadlineMs: String(p.deadline_ms ?? '0'),
+    assetType: decodeBytesToType(p.asset_type),
+    requiresAttestation: Boolean(p.requires_attestation),
+    openedAtMs: Number(p.opened_at_ms ?? 0),
+  };
+}
+
 /**
- * Lists GoalPools opened by an admin (newest first). Used by the dashboard.
+ * Every goal a member opened, receives, or ever chipped in to (newest first).
+ * Used by the dashboard: a contributor's refund must not depend on them still
+ * having the link. Throws when either event scan fails, never a partial list.
+ */
+export async function findGoalPoolsForMember(
+  client: SuiClient,
+  network: NetworkType,
+  memberAddress: string,
+): Promise<MemberGoalPool[]> {
+  const member = normalizeAddress(memberAddress);
+  const is = (value: unknown) => typeof value === 'string' && normalizeAddress(value) === member;
+
+  const opened: Record<string, unknown>[] = [];
+  const chippedIn = new Set<string>();
+  await Promise.all([
+    scanGoalPoolEvents(client, network, 'GoalPoolOpened', (p) => {
+      opened.push(p);
+      return false;
+    }),
+    scanGoalPoolEvents(client, network, 'ContributionRecorded', (p) => {
+      if (is(p.contributor)) chippedIn.add(normalizeAddress(String(p.pool_id)));
+      return false;
+    }),
+  ]);
+
+  return opened.flatMap((p) => {
+    const roles: GoalRole[] = [];
+    if (is(p.admin)) roles.push('organizer');
+    if (is(p.beneficiary)) roles.push('receiver');
+    if (chippedIn.has(normalizeAddress(String(p.pool_id)))) roles.push('contributor');
+    return roles.length > 0 ? [{ ...summaryFromOpened(p), roles }] : [];
+  });
+}
+
+/**
+ * Lists GoalPools opened by an admin (newest first).
  * Throws when the events can't be read: `[]` would read as "no pools", and the
  * dashboard cached that. Its caller keeps the cached pools on a throw.
  * `opts.limit` caps the matching pools returned (the newest N); without it every
@@ -173,19 +231,7 @@ export async function findGoalPoolsByAdmin(
   await scanGoalPoolEvents(client, network, 'GoalPoolOpened', (p) => {
     if (full()) return true;
     if (typeof p.admin !== 'string' || normalizeAddress(p.admin) !== target) return false;
-    out.push({
-      poolId: String(p.pool_id),
-      name: typeof p.name === 'string' ? p.name : decodeBytesToType(p.name),
-      admin: String(p.admin),
-      beneficiary: String(p.beneficiary),
-      goalKind: Number(p.goal_kind),
-      targetAmount: String(p.target_amount ?? '0'),
-      targetDateMs: String(p.target_date_ms ?? '0'),
-      deadlineMs: String(p.deadline_ms ?? '0'),
-      assetType: decodeBytesToType(p.asset_type),
-      requiresAttestation: Boolean(p.requires_attestation),
-      openedAtMs: Number(p.opened_at_ms ?? 0),
-    });
+    out.push(summaryFromOpened(p));
     return full();
   });
   return out;
