@@ -75,7 +75,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.loadFailed':
       "We couldn't reach the network to check this round. It may already be open — retry in a moment.",
     'escrow.notOpen':
-      "This round hasn't been opened yet. Once the circle admin opens it, members can pay their share and the first person on the list will be ready to collect.",
+      "This round hasn't been opened yet. Once the organizer opens it, members can pay their share and the first person on the list will be ready to collect.",
     'escrow.openRound': 'Open this round',
     'escrow.openingRound': 'Opening round…',
     'escrow.confirmingRound': 'Confirming the round opened…',
@@ -86,14 +86,14 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.roundAlreadyOpen':
       'A pot for this round is already open on the blockchain. Refreshing so you can see it.',
     'escrow.refunded':
-      'Round {round} was cancelled and every contribution went back to the member who paid it. The circle admin can open this round again.',
+      'Round {round} was cancelled and every contribution went back to the member who paid it. The organizer can open this round again.',
     'escrow.refunded.noNumber':
-      "This round was cancelled and every contribution went back to the member who paid it. The circle admin can open this round again.",
+      "This round was cancelled and every contribution went back to the member who paid it. The organizer can open this round again.",
     'escrow.reopenRound': 'Open this round again',
     'escrow.refundedExpired':
-      "Round {round}'s payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The circle admin can open this round again.",
+      "Round {round}'s payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The organizer can open this round again.",
     'escrow.refundedExpired.noNumber':
-      "This round's payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The circle admin can open this round again.",
+      "This round's payout wasn't collected within its 30-day window, so every contribution went back to the member who paid it. The organizer can open this round again.",
     'escrow.claimExpired':
       "The window to collect round {round}'s payout closed on {date}, so it can no longer be collected. Sending the contributions back gives each member back the share they paid in.",
     'escrow.claimExpired.noNumber':
@@ -103,9 +103,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.sendBack.membershipUnknown':
       "We couldn't check whether you're a member of this round, so sending the contributions back isn't offered here yet. Refresh to try again.",
     'escrow.stalled':
-      "Round {round} is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the circle admin can open the round again. Shares can still be paid in until someone does.",
+      "Round {round} is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the organizer can open the round again. Shares can still be paid in until someone does.",
     'escrow.stalled.noNumber':
-      "This round is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the circle admin can open the round again. Shares can still be paid in until someone does.",
+      "This round is past its due date and the 7-day grace that follows it, and the pot still isn't full. Since {date}, any member can cancel the round: every share goes back to the member who paid it, and the organizer can open the round again. Shares can still be paid in until someone does.",
     'escrow.stalled.stopped':
       "Round {round}'s circle was stopped by its members, so the round can be cancelled right away: every share goes back to the member who paid it.",
     'escrow.stalled.stopped.noNumber':
@@ -122,7 +122,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.coin.openUnconfigured':
       "This circle's coin isn't set up for this network, so the round can't be opened. Please contact support.",
     'coin.unsupported': 'unsupported coin',
-    'escrow.onlyAdminOpens': 'Only the circle admin can open the round.',
+    'escrow.onlyAdminOpens': 'Only the organizer can open the round.',
     'escrow.yourShare': 'Your share this round',
     // The recipient pays nothing into their own round (round-panel-labels.ts).
     'escrow.yourShare.nothingToPay': 'Nothing to pay',
@@ -255,17 +255,17 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'escrow.prompt.someoneElseCollects':
       'The pot is full. {recipient} can collect their payout now.',
     'escrow.completed.openNextRound':
-      '✓ Round {round} complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.',
+      '✓ Round {round} complete. {recipient} has collected the payout. The organizer can open the next round whenever everyone is ready.',
     'escrow.completed.openNextRound.noNumber':
-      "✓ This round is complete. {recipient} has collected the payout. The circle admin can open the next round whenever everyone is ready.",
+      "✓ This round is complete. {recipient} has collected the payout. The organizer can open the next round whenever everyone is ready.",
     'escrow.completed.resumeCycle':
-      '✓ Round {round} complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
+      '✓ Round {round} complete. {recipient} has collected the payout, and that was the last member of this lap, so everyone in it has now been paid once. To continue, the organizer needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.',
     'escrow.completed.resumeCycle.noNumber':
-      "✓ This round is complete. {recipient} has collected the payout, and that was the last member of this rotation, so everyone in it has now been paid once. To continue, the circle admin needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.",
+      "✓ This round is complete. {recipient} has collected the payout, and that was the last member of this lap, so everyone in it has now been paid once. To continue, the organizer needs to start the next lap, then open its first round. Security deposits already posted stay in place, so no one has to post one again.",
     'escrow.completed.advanceRotation':
-      '✓ Round {round} complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The circle admin needs to advance the rotation before the next round can open.',
+      '✓ Round {round} complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The organizer needs to advance the rotation before the next round can open.',
     'escrow.completed.advanceRotation.noNumber':
-      "✓ This round is complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The circle admin needs to advance the rotation before the next round can open.",
+      "✓ This round is complete. {recipient} has collected the payout, but the circle has not yet moved on to the next member. The organizer needs to advance the rotation before the next round can open.",
     'escrow.completed.unknown':
       "✓ Round {round} complete. {recipient} has collected the payout. We couldn't confirm this circle's next step, so none is shown yet.",
     'escrow.completed.unknown.noNumber':
@@ -601,7 +601,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "You're signed in with Apple. Each sign-in option opens its own wallet. If you started or joined your circles with Google or Facebook, sign out and sign in with that one.",
     'dashboard.loadMore': 'Load more circles',
     'dashboard.loadingMore': 'Loading circles...',
-    'dashboard.roleAdmin': 'Admin',
+    'dashboard.roleAdmin': 'Organizer',
     'dashboard.roleMember': 'Member',
     // Pricing page
     'pricing.eyebrow': 'Pricing',

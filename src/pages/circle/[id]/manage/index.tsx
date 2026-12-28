@@ -432,7 +432,7 @@ const parseMoveError = (error: string): { code: number; message: string } => {
         // Specific error mapping based on module/function and code
         if (moduleName === 'njangi_circles' && (functionName === 'admin_approve_member' || functionName === 'admin_approve_members')) {
             switch (code) {
-                case 7: return { code, message: 'Only the circle admin can perform this action.' };
+                case 7: return { code, message: 'Only the organizer can perform this action.' };
                 case 5: // ECircleFull in the context of approve_member means already a member
                     return { code, message: 'Member approval failed: This user is already a member of the circle.' };
                 case 29: // ECircleCapacityReached
@@ -446,7 +446,7 @@ const parseMoveError = (error: string): { code: number; message: string } => {
         
         if (moduleName === 'njangi_circles' && functionName === 'activate_circle') {
             switch (code) {
-                case 7: return { code, message: 'Only the circle admin can perform this action.' };
+                case 7: return { code, message: 'Only the organizer can perform this action.' };
                 case 21: return { code, message: 'The circle could not start: some members have not paid their security deposit yet.' };
                 case 22: return { code, message: 'The circle could not start: it needs at least 3 members.' }; // Updated based on Move code
                 case 54: return { code, message: 'This circle has already started.' }; // ECircleNotActive
@@ -468,7 +468,7 @@ const parseMoveError = (error: string): { code: number; message: string } => {
           )
         ) {
             switch (code) {
-                case 7: return { code, message: "Only the circle admin can record where the circle stands" };
+                case 7: return { code, message: "Only the organizer can record where the circle stands" };
                 case 8: return { code, message: "Only members in the payout order can confirm this" };
                 case 29: return { code, message: "That position is outside this circle's payout order" };
                 case 55: return { code, message: "The circle has already started, so its history can no longer be changed" };
@@ -483,7 +483,7 @@ const parseMoveError = (error: string): { code: number; message: string } => {
 
         if (moduleName === 'njangi_circles' && (functionName === 'set_rotation_position' || functionName === 'reorder_rotation_positions')) {
             switch(code) {
-                case 7: return { code, message: "Only the circle admin can set rotation positions" };
+                case 7: return { code, message: "Only the organizer can set rotation positions" };
                 case 8: return { code, message: "Member is not part of this circle" };
                 case 29: // EInvalidRotationPosition or EInvalidRotationLength depending on function
                     return { code, message: "Position/Order Error: Invalid position or order length provided." }; 
@@ -571,7 +571,7 @@ const parseMoveError = (error: string): { code: number; message: string } => {
 
 // Define an error code mapping for rotation position errors
 const rotationErrorCodes: Record<number, string> = {
-  7: "Only the circle admin can set rotation positions",
+  7: "Only the organizer can set rotation positions",
   8: "Member is not part of this circle",
   29: "Position is outside of maximum members range",
   30: "Position is already taken by another member"
@@ -1027,7 +1027,7 @@ export default function ManageCircle() {
       const fields = objectData.data.content.fields as Record<string, SuiFieldValue>;
 
       if (fields.admin !== userAddress) {
-          toast.error('Only the admin can manage this circle');
+          toast.error('Only the organizer can manage this circle');
           router.push(`/circle/${id}`);
           return;
         }
@@ -5433,7 +5433,7 @@ export default function ManageCircle() {
                           className="font-semibold"
                         />
                       </div>
-                      <p className="mt-2 text-sm text-slate-500">Per member, per cycle</p>
+                      <p className="mt-2 text-sm text-slate-500">Per member, per round</p>
                     </div>
                     <div className={mutedPanelClass}>
                       <p className={sectionEyebrowClass}>Next payout</p>
@@ -6651,7 +6651,7 @@ export default function ManageCircle() {
                                   className="bg-gray-800 text-white px-3 py-2 rounded text-xs max-w-xs"
                                   sideOffset={5}
                                 >
-                                  <p>You can now edit the rotation order for the next cycle.</p>
+                                  <p>You can now edit the payout order for the next lap.</p>
                                   <p className="mt-1 text-gray-300">
                                     After you finish editing, choose Start the next lap to begin it with the new order.
                                   </p>

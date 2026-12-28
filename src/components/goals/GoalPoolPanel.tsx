@@ -307,7 +307,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
     return <div className="rounded-[24px] border border-[#e7dfd4] bg-[#fbfaf7] p-6 text-sm text-[#5f6674]">Loading the pot…</div>;
   }
   if (!state || !view) {
-    return <div className="rounded-[24px] border border-red-200 bg-red-50 p-6 text-sm text-red-700">Could not load this goal pool.</div>;
+    return <div className="rounded-[24px] border border-red-200 bg-red-50 p-6 text-sm text-red-700">Could not load this shared goal.</div>;
   }
 
   const { coin } = view;
@@ -332,7 +332,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <h1 className={`${goalDisplayFont.className} text-2xl font-semibold tracking-[-0.02em] text-[#171923] sm:text-3xl`}>
-          {state.name || 'Goal pool'}
+          {state.name || 'Shared goal'}
         </h1>
         <button type="button" onClick={copyShare} className={ghostBtn}>
           Share

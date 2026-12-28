@@ -2594,7 +2594,7 @@ export default function ContributeToCircle() {
     const isSuiFlow = selectedPaymentCurrency === 'SUI';
 
     if (isSuiFlow && !isSuiCircleModeEnabled) {
-      toast.error('This circle is in USDC mode. Ask the admin to enable SUI mode first.');
+      toast.error('This circle is in USDC mode. Ask the organizer to enable SUI mode first.');
       return;
     }
 
@@ -2978,13 +2978,13 @@ export default function ContributeToCircle() {
     }
     
     if (isCurrentRecipient) {
-      toast.error('You are the current recipient for this cycle. You don&apos;t need to contribute.');
+      toast.error('It is your turn to collect this round, so you do not pay a share.');
       return;
     }
     
     const alreadyContributed = await checkUserContribution();
     if (alreadyContributed) {
-      toast.error('You have already contributed for this cycle.');
+      toast.error('You have already contributed for this round.');
       return;
     }
     
@@ -3629,11 +3629,11 @@ export default function ContributeToCircle() {
                 </p>
                 {!userDepositPaid && (
                   <p className="mt-3 text-sm font-medium text-amber-900">
-                    You can still pay your security deposit while the circle is paused to prepare for the next cycle.
+                    You can still pay your security deposit while the circle is paused to prepare for the next lap.
                   </p>
                 )}
                 <p className="mt-3 text-sm text-amber-800">
-                  <span className="font-medium">Note:</span> Security deposits stay in place between cycles. If yours is already paid, you will not be asked for it again when the admin resumes the circle.
+                  <span className="font-medium">Note:</span> Security deposits stay in place between laps. If yours is already paid, you will not be asked for it again when the organizer starts the next lap.
                 </p>
               </div>
             </div>
@@ -3651,7 +3651,7 @@ export default function ContributeToCircle() {
               </div>
               <div className="flex-1">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Current Role</p>
-                <h4 className="mt-2 font-semibold text-emerald-950">You are the recipient for this cycle</h4>
+                <h4 className="mt-2 font-semibold text-emerald-950">You are the recipient for this round</h4>
                 <p className="mt-2 text-sm leading-6 text-emerald-900/80">
                   You don&apos;t need to make a contribution for the current cycle because you are the member receiving the payout. Enjoy your payout!
                 </p>
@@ -3671,9 +3671,9 @@ export default function ContributeToCircle() {
               </div>
               <div className="flex-1">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Current Role</p>
-                <h4 className="mt-2 font-semibold text-emerald-950">You already contributed for this cycle</h4>
+                <h4 className="mt-2 font-semibold text-emerald-950">You already contributed for this round</h4>
                 <p className="mt-2 text-sm leading-6 text-emerald-900/80">
-                  Your contribution for cycle {currentCycle} has been recorded. You&apos;ll be able to contribute again in the next cycle.
+                  Your contribution for this round has been recorded. You&apos;ll be able to contribute again in the next round.
                 </p>
               </div>
             </div>
@@ -4117,7 +4117,7 @@ export default function ContributeToCircle() {
                     </p>
                     <p className="text-xs text-amber-500 mt-2 italic">
                       Note: You post the security deposit once. It stays in place for every cycle and is not
-                      collected again when the admin resumes the circle.
+                      collected again when the organizer starts the next lap.
                     </p>
                   </div>
                   

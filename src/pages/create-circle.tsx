@@ -241,7 +241,7 @@ const CYCLE_LENGTH_MAP = {
 // Shown whenever the goal-pool path is reached while
 // NEXT_PUBLIC_GOAL_POOLS_ENABLED is off (src/config/feature-flags.ts).
 const GOAL_POOLS_DISABLED_MESSAGE =
-  'Goal pools are not available yet. Create a rotating circle instead.';
+  'Shared goals are not available yet. Create a rotating circle instead.';
 
 const CYCLE_TYPE_MAP = {
   rotational: 0,
@@ -861,7 +861,7 @@ export default function CreateCircle() {
       return;
     }
     if (!signerReady || !userAddress) {
-      setError('Please sign in again to create your goal pool.');
+      setError('Please sign in again to create your shared goal.');
       return;
     }
     const terms = goalTerms(formData.smartGoal);
@@ -938,7 +938,7 @@ export default function CreateCircle() {
       router.push(poolId ? `/pool/${poolId}` : '/dashboard');
     } catch (err) {
       console.error('Error creating goal pool:', err);
-      setError(goalErrorMessage(err, 'Failed to create goal pool. Please try again.'));
+      setError(goalErrorMessage(err, 'We could not create your shared goal. Please try again.'));
     }
   };
 
@@ -2426,7 +2426,7 @@ The Njangi On-Chain Team`;
                   className={`${primaryActionClass} disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   {formData.cycleType === 'smart-goal'
-                    ? (isCreating ? 'Creating goal pool…' : 'Create goal pool')
+                    ? (isCreating ? 'Creating your shared goal…' : 'Create shared goal')
                     : (isCreating ? t('create.submitting') : t('create.submit'))}
                 </button>
               </div>

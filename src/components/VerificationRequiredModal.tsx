@@ -39,7 +39,7 @@ export function VerificationRequiredModal({
           </Dialog.Title>
           <Dialog.Description className="mt-2 text-sm leading-6 text-[#5d6674]">
             This circle requires a one-time identity check before you can
-            contribute or collect. Your circle admin arranges verification
+            contribute or collect. Your circle&apos;s organizer arranges verification
             for members — ask them to start yours. Once you&apos;re
             verified, come back and your payment will go through normally.
           </Dialog.Description>
