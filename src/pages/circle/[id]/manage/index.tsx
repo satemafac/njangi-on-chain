@@ -862,6 +862,8 @@ export default function ManageCircle() {
   // "Payout expired" in the member list, not "Receiving payout".
   const [panelRound, setPanelRound] = useState<{ stage: EscrowStage; recipient: string | null } | null>(null);
   const [panelRoundNo, setPanelRoundNo] = useState<number | null>(null);
+  // Who has paid into the round the panel shows; null until it has read one.
+  const [panelRoundPaid, setPanelRoundPaid] = useState<string[] | null>(null);
   const payoutExpiredFor = useCallback(
     (address: string): boolean =>
       panelRound?.stage === 'claim-expired' &&
@@ -5140,11 +5142,18 @@ export default function ManageCircle() {
     roundPointerKnown && contributionStatus.currentPosition !== null && contributionStatus.currentPosition !== undefined
       ? contributionStatus.activeMembersInRotation[contributionStatus.currentPosition] ?? null
       : null;
-  // Who has paid this round is known to the round panel (it reads the round
-  // itself), not to this page: the member records this page reads do not
-  // carry it. Until the panel hands the list up, the list and the ring say
-  // nothing about it, and "This round" below stays the one place that does.
-  const roundPaidAddresses = null as ReadonlySet<string> | null;
+  // Who has paid this round comes from the round panel, which reads the
+  // round itself; the member records this page reads do not carry it. Null
+  // until the panel has read a round: the rows then say nothing about it.
+  // Only while that round is taking payments or waiting to be collected: a
+  // finished or refunded round's list would read as the next round's.
+  const roundTakingPayments =
+    panelRound?.stage === 'in-progress' ||
+    panelRound?.stage === 'stalled' ||
+    panelRound?.stage === 'full-waiting-for-claim';
+  const roundPaidAddresses: ReadonlySet<string> | null = panelRoundPaid && roundTakingPayments
+    ? new Set(panelRoundPaid.map((address) => address.toLowerCase()))
+    : null;
   const ringSeats: RingSeat[] = circle
     ? (() => {
         const seated = membersInPayoutOrder.filter((member) => member.status === 'active');
@@ -5876,6 +5885,7 @@ export default function ManageCircle() {
                       autoOpenWhenReady={autoOpenFirstRound}
                       onAutoOpenFired={() => setAutoOpenFirstRound(false)}
                       onRoundStageChange={setPanelRound}
+                      onRoundPaidChange={setPanelRoundPaid}
                       onRoundLabelChange={setPanelRoundNo}
                       openCoin={resolveCircleSettlementCoin(circle.autoSwapEnabled)}
                       // A collect that ends the lap pauses the circle, and the

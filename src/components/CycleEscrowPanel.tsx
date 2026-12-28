@@ -157,6 +157,12 @@ interface CycleEscrowPanelProps {
    */
   onRoundStageChange?: (round: { stage: EscrowStage; recipient: string | null }) => void;
   /**
+   * Who has paid into the round this panel shows, as read off the escrow, or
+   * null when there is no round or it could not be read. Manage marks its
+   * member rows with it. Labels only; nothing signs from it.
+   */
+  onRoundPaidChange?: (paid: string[] | null) => void;
+  /**
    * The circle-wide number of the round the panel shows (round-number.ts),
    * null until it can be placed: the manage page's "What's next" card names
    * the round with it, and says "this round" while it is null.
@@ -246,6 +252,7 @@ export function CycleEscrowPanel({
   adminAddress,
   onRoundStatusChange,
   onRoundStageChange,
+  onRoundPaidChange,
   onRoundLabelChange,
   viewerAddress,
   onTransactionSettled,
@@ -528,6 +535,11 @@ export function CycleEscrowPanel({
   useEffect(() => {
     onRoundStageChange?.({ stage, recipient });
   }, [stage, recipient, onRoundStageChange]);
+
+  const roundPaidKnown = Boolean(summary && liveState) && !loadError;
+  useEffect(() => {
+    onRoundPaidChange?.(roundPaidKnown ? contributors : null);
+  }, [roundPaidKnown, contributors, onRoundPaidChange]);
 
   useEffect(() => {
     onRoundLabelChange?.(roundLabel);
