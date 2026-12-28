@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { getNetworkConfig } from '@/services/network-config';
@@ -10,6 +10,7 @@ import {
   type MemberGoalPool,
   type GoalPoolState,
 } from '@/lib/goal-pool-discovery';
+import { Button, Notice } from '@/components/njangi';
 import { resolveSupportedCoin, UNSUPPORTED_COIN_LABEL, type SupportedCoin } from '@/lib/supported-coins';
 
 interface Props {
@@ -102,6 +103,8 @@ function buildView(
   summary: MemberGoalPool,
   state: GoalPoolState | null,
   network: NetworkType,
+  // The amounts could not be read: say so, never "0" and never "Loading" for good.
+  amountsUnread = false,
 ): PoolView {
   const coin = resolveSupportedCoin(summary.assetType || state?.coinType || '', network);
   const now = Date.now();
@@ -137,18 +140,27 @@ function buildView(
         ? 'verify'
         : 'active';
 
-  const pooledLabel = state ? `${amountIn(coin, total)} pooled` : 'Loading…';
+  const pending = amountsUnread ? "Couldn't check the amount" : 'Checking the amount…';
   const dateShort = hasReleaseDate ? new Date(targetMs).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+  // Progress as "X of Y" once the amount is read; the goal alone until then.
   const primaryLabel = hasAmount
-    ? `Goal ${amountIn(coin, target)}`
+    ? state && coin
+      ? `${fmt(total, coin.decimals)} of ${amountIn(coin, target)}`
+      : `Goal ${amountIn(coin, target)}`
     : `By ${new Date(targetMs).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
   const secondaryLabel = released
-    ? 'Released to the beneficiary'
+    ? summary.roles.includes('receiver')
+      ? 'Paid out to you'
+      : 'Paid out to the receiver'
     : cancelled
-      ? 'Cancelled — refunds open'
-      : hasAmount && hasReleaseDate
-        ? `${pooledLabel} · by ${dateShort}`
-        : pooledLabel;
+      ? 'Refunds are open'
+      : !state
+        ? pending
+        : hasAmount
+          ? hasReleaseDate
+            ? `by ${dateShort}`
+            : ''
+          : `${amountIn(coin, total)} in the pot`;
 
   return {
     poolId: summary.poolId,
@@ -170,7 +182,7 @@ const ROLE_LABEL: Record<GoalRole, string> = {
 };
 
 const STATUS_BADGE: Record<Exclude<PoolView['status'], 'active'>, { label: string }> = {
-  released: { label: 'Released' },
+  released: { label: 'Paid out' },
   cancelled: { label: 'Cancelled' },
   verify: { label: 'Verification' },
 };
@@ -182,7 +194,7 @@ type PoolFilter = 'all' | 'active' | 'released' | 'cancelled';
 const FILTERS: { key: PoolFilter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Active' },
-  { key: 'released', label: 'Released' },
+  { key: 'released', label: 'Paid out' },
   { key: 'cancelled', label: 'Cancelled' },
 ];
 function matchesFilter(view: PoolView, filter: PoolFilter): boolean {
@@ -205,6 +217,13 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
   // so we can keep the section hidden until we actually know there are pools.
   const [known, setKnown] = useState(false);
   const [filter, setFilter] = useState<PoolFilter>('all');
+  // A read that failed is not "no goals": 'discovery' = the list itself could
+  // not be checked, 'amounts' = the list is fresh but a goal's amounts are not.
+  const [failure, setFailure] = useState<'none' | 'discovery' | 'amounts'>('none');
+  const [checking, setChecking] = useState(false);
+  // Bumping this re-runs the same discovery below ("Try again").
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   const client = useMemo(
     () => getPooledSuiClient({ network, rpcUrl: getNetworkConfig(network).rpcUrl }),
@@ -216,10 +235,13 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
       setSummaries([]);
       setStates({});
       setKnown(true);
+      setFailure('none');
       return;
     }
 
     let active = true;
+    let discoveryDone = false;
+    setChecking(true);
 
     // 1) Seed instantly from cache (lazy/cached, mirroring how circles load).
     const cached = readCache(network, userAddress);
@@ -233,12 +255,15 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
     void (async () => {
       const discovered = await findGoalPoolsForMember(client, network, userAddress);
       if (!active) return;
+      discoveryDone = true;
       setSummaries(discovered);
       setKnown(true);
 
       if (discovered.length === 0) {
         setStates({});
         writeCache(network, userAddress, discovered, {});
+        setFailure('none');
+        setChecking(false);
         return;
       }
 
@@ -261,23 +286,59 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
       const nextStates = Object.fromEntries(entries) as Record<string, GoalPoolState | null>;
       setStates(nextStates);
       writeCache(network, userAddress, discovered, nextStates);
+      setFailure('none');
+      setChecking(false);
     })().catch((err) => {
       // Revalidation failed. Keep whatever the cache seeded — showing a
       // stale-but-real pot beats overwriting it with a fabricated zero,
       // and beats an unhandled rejection.
       console.warn('[GoalPoolsSection] revalidation failed; keeping cached pools', err);
+      if (!active) return;
+      // Say so. Rendering nothing here read as "you have no shared goals".
+      setFailure(discoveryDone ? 'amounts' : 'discovery');
+      setKnown(true);
+      setChecking(false);
     });
 
     return () => {
       active = false;
     };
-  }, [userAddress, network, client]);
+  }, [userAddress, network, client, attempt]);
 
-  // Keep the section out of the layout entirely until we know there are pools —
-  // avoids an empty-flash for the (common) zero-pool case.
-  if (!known || !userAddress || summaries.length === 0) return null;
+  // Keep the section out of the layout entirely until we know there are pools:
+  // avoids an empty-flash for the (common) zero-pool case. A check that FAILED
+  // is not that case, so it falls through to the notice below.
+  if (!known || !userAddress) return null;
+  if (summaries.length === 0 && failure === 'none') return null;
 
-  const views = summaries.map((s) => buildView(s, states[s.poolId] ?? null, network));
+  const unchecked =
+    failure === 'none' ? null : (
+      <Notice
+        tone="info"
+        role="status"
+        action={
+          <Button tone="quiet" size="sm" onClick={retry} disabled={checking} busy={checking}>
+            Try again
+          </Button>
+        }
+      >
+        <p>
+          {failure === 'discovery'
+            ? "We couldn't check your shared goals just now. Nothing has changed with them."
+            : "We couldn't check the amounts in your shared goals just now. Nothing has changed with them."}
+        </p>
+      </Notice>
+    );
+
+  const views = summaries.map((s) =>
+    buildView(
+      s,
+      states[s.poolId] ?? null,
+      network,
+      // A read that came back empty is a failed check too, not one still running.
+      failure !== 'none' || (s.poolId in states && states[s.poolId] === null),
+    ),
+  );
   const counts: Record<PoolFilter, number> = {
     all: views.length,
     active: views.filter((v) => matchesFilter(v, 'active')).length,
@@ -291,13 +352,16 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
       <h2 id="goals-heading" className="text-[21px] font-semibold leading-tight tracking-tight text-soot">
         Your shared goals
       </h2>
-      <p className="mt-2.5 max-w-prose text-base leading-relaxed text-soot-2">
-        Shared goals you opened, chipped in to, or receive the pot from. Open one to pay in, pay it out, or take a refund.
-      </p>
+      {views.length > 0 ? (
+        <p className="mt-2.5 max-w-prose text-base leading-relaxed text-soot-2">
+          Shared goals you opened, chipped in to, or receive the pot from. Open one to pay in, pay it out, or take a refund.
+        </p>
+      ) : null}
+      {unchecked ? <div className="mt-4">{unchecked}</div> : null}
 
       {/* Status filter: only once the list is long enough to need one. */}
       {views.length > FILTERS_FROM ? (
-        <div className="-mx-1 mt-3 flex max-w-full gap-2 overflow-x-auto px-1 py-1" role="tablist" aria-label="Filter goal pools by status">
+        <div className="-mx-1 mt-3 flex max-w-full gap-2 overflow-x-auto px-1 py-1" role="tablist" aria-label="Filter shared goals by status">
           {FILTERS.map(({ key, label }) => {
             const isActive = filter === key;
             return (
@@ -318,9 +382,9 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
         </div>
       ) : null}
 
-      {filtered.length === 0 ? (
+      {views.length === 0 ? null : filtered.length === 0 ? (
         <p className="py-6 text-base text-soot-2">
-          No {filter === 'all' ? '' : `${filter} `}shared goals.
+          No {filter === 'all' ? '' : `${FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} `}shared goals.
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-paper-line">
@@ -345,7 +409,7 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
                     </span>
                     <span className="mt-0.5 block text-[15px] leading-snug text-soot-2 [overflow-wrap:anywhere]">
                       <span className="font-medium text-soot">{view.primaryLabel}</span>
-                      <span aria-hidden> · </span>
+                      {view.secondaryLabel ? <span aria-hidden> · </span> : null}
                       {view.secondaryLabel}
                     </span>
                     <span className="mt-0.5 block text-[15px] leading-snug text-soot-2">{view.roles}</span>

@@ -2,24 +2,23 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '../contexts/AuthContext';
 import * as Slider from '@radix-ui/react-slider';
-import * as Select from '@radix-ui/react-select';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { priceService } from '../services/price-service';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { ZkLoginClient, ZkLoginError } from '../services/zkLoginClient';
 import {
+  DEFAULT_AWAY_PERIOD_FLOOR_DAYS,
   MAX_AWAY_PERIOD_DAYS,
   autoReleaseDelayMsToDays,
   daysToAutoReleaseDelayMs,
   getDefaultAwayPeriodMs,
+  getMinimumAutoReleaseDelayMs,
   type AutoReleaseCycleLength,
 } from '../lib/auto-release';
 import {
   AWAY_PROTECTION_COPY,
   awayPeriodAfterCadenceChange,
-  awayPeriodFloorBadge,
-  awayPeriodHint,
   awayPeriodPresets,
   awayPeriodValidationError,
   awayProtectionSteps,
@@ -98,8 +97,13 @@ import {
   Question,
   ReviewRow,
   StepProgress,
+  SettingBlock,
   Stepper,
   fieldClass,
+  settingChipClass,
+  settingFieldClass,
+  settingHelpClass,
+  settingLabelClass,
 } from '../components/create/parts';
 import { tIn, textLocaleFor } from '../lib/i18n';
 import { rememberPostLoginDestination } from '../lib/post-login-redirect';
@@ -488,6 +492,15 @@ export default function CreateCircle() {
   // review's "Create circle" runs handleSubmit.
   const [wizardIndex, setWizardIndex] = useState(0);
   const [stepHint, setStepHint] = useState<string | null>(null);
+  // A review line was tapped: the next Continue goes back to the review.
+  const [returnToReview, setReturnToReview] = useState(false);
+  // Why the number of people was changed for the organizer, when it was.
+  const [membersNote, setMembersNote] = useState<string | null>(null);
+  // What was last typed in the amount field: a typed 0 leaves the field
+  // empty again, so the field itself cannot tell 0 from nothing.
+  const amountTypedRef = useRef('');
+  // When the people field last corrected itself on losing focus.
+  const membersCorrectedAtRef = useRef(0);
   const questionRef = useRef<HTMLHeadingElement>(null);
   const problemsRef = useRef<HTMLDivElement>(null);
   const [useCustomDeposit, setUseCustomDeposit] = useState(false);
@@ -1494,9 +1507,23 @@ The Njangi On-Chain Team`;
     setStepHint(null);
     setWizardIndex(Math.max(0, wizardSteps.indexOf(step)));
   };
+  // From a line of the review: change that one answer, then come back.
+  const editFromReview = (step: WizardStep) => {
+    setReturnToReview(true);
+    goToStep(step);
+  };
   const goBack = () => {
     setStepHint(null);
+    setReturnToReview(false);
     setWizardIndex((index) => Math.max(0, index - 1));
+  };
+  // The contract takes 3 to 20 people; a number outside that is moved to the
+  // nearest end, and this says so.
+  const membersClampNote = (raw: number): string | null => {
+    if (raw === clampMembers(raw)) return null;
+    return raw > MAX_MEMBERS
+      ? `A circle can have at most ${MAX_MEMBERS} people.`
+      : `A circle needs at least ${MIN_MEMBERS} people.`;
   };
   // Continue only checks that the question on screen has an answer, in the
   // words validateFormData uses; the full validation still runs on submit.
@@ -1506,13 +1533,36 @@ The Njangi On-Chain Team`;
       return;
     }
     if (wizardStep === 'amount' && !(formData.contributionAmountLocal > 0)) {
-      setStepHint('Enter how much each person puts in to continue.');
+      // A typed 0 (or less) is not a missing answer: say what is wrong with it.
+      const typed = amountTypedRef.current.trim();
+      setStepHint(
+        typed !== '' || formData.contributionAmountLocal < 0
+          ? 'Enter an amount above 0.'
+          : 'Enter how much each person puts in to continue.',
+      );
       return;
     }
     if (wizardStep === 'people') {
+      const note = membersClampNote(formData.numberOfMembers);
       handleInputChange('numberOfMembers', clampMembers(formData.numberOfMembers));
+      if (note) {
+        // Show the corrected number and the reason before moving on.
+        setMembersNote(note);
+        return;
+      }
+      // Tapping Continue takes the focus off the field, which corrects the
+      // number an instant before this runs: stay so the reason can be read.
+      if (membersNote && Date.now() - membersCorrectedAtRef.current < 600) {
+        membersCorrectedAtRef.current = 0;
+        return;
+      }
     }
     setStepHint(null);
+    if (returnToReview) {
+      setReturnToReview(false);
+      setWizardIndex(wizardSteps.indexOf('review'));
+      return;
+    }
     setWizardIndex((index) => Math.min(wizardSteps.length - 1, index + 1));
   };
   // Enter (or "Next" on a phone keyboard) moves to the next question; only the
@@ -1576,6 +1626,28 @@ The Njangi On-Chain Team`;
     quarterly: 'Everyone in 3 months',
   };
   const stepNumber = Math.min(wizardIndex, wizardSteps.length - 1) + 1;
+  // Why the recommended away period is the number it is (auto-release.ts:
+  // at least 60 days, and at least twice the pace plus a late-round allowance).
+  const awayPaceDays = autoReleaseDelayMsToDays(getMinimumAutoReleaseDelayMs(formData.cycleLength));
+  const awayLateAllowanceDays = defaultAwayPeriodDays - 2 * awayPaceDays;
+  const awayPaceName = PACE_LABELS[formData.cycleLength];
+  const awayPeriodReason =
+    defaultAwayPeriodDays > DEFAULT_AWAY_PERIOD_FLOOR_DAYS && awayLateAllowanceDays > 0
+      ? `We recommend ${defaultAwayPeriodDays} days, which is also the shortest you can set here: twice this circle’s pace (${
+          awayPaceName ? `“${awayPaceName}”, ` : ''
+        }${awayPaceDays} days) plus ${awayLateAllowanceDays} days in case a round runs late. That way a late payment never looks like you’re away.`
+      : `We recommend ${defaultAwayPeriodDays} days, which is also the shortest you can set here, so a late payment never looks like you’re away.`;
+  const awayReviewNote = `If ${selectedAutoReleaseDelayDays} days pass without you starting the circle, opening a round or starting a new lap, your members can stop it and everyone gets their security deposit back.${
+    selectedAutoReleaseDelayDays === defaultAwayPeriodDays ? ' This is the shortest period this pace allows.' : ''
+  }`;
+  // Opens More settings at the away period, where it is explained and set.
+  const openAwaySettings = () => {
+    setShowMoreSettings(true);
+    if (typeof window === 'undefined') return;
+    window.setTimeout(() => {
+      document.getElementById('create-away-period')?.scrollIntoView({ block: 'start' });
+    }, 60);
+  };
   const optionClass = (selected: boolean) =>
     `flex min-h-[64px] items-center justify-center rounded-2xl border px-2 py-2.5 text-center text-[15px] font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-50 ${
       selected ? 'border-soot bg-soot text-paper' : 'border-slate-300 bg-white text-soot hover:border-soot'
@@ -2258,7 +2330,7 @@ The Njangi On-Chain Team`;
                   help={say('Your group sees this name on the invite.')}
                 >
                   <label htmlFor="name" className="sr-only">
-                    {t('create.circleNameLabel')}
+                    {say('Circle name', 'create.circleNameLabel')}
                   </label>
                   <input
                     type="text"
@@ -2269,7 +2341,12 @@ The Njangi On-Chain Team`;
                     autoComplete="off"
                     enterKeyHint="next"
                     value={formData.name}
-                    onChange={(e) => handleInputChange('name', e.target.value)}
+                    onChange={(e) => {
+                      setStepHint(null);
+                      handleInputChange('name', e.target.value);
+                    }}
+                    aria-invalid={stepHint ? true : undefined}
+                    aria-describedby={stepHint ? 'create-step-hint' : undefined}
                     className={fieldClass}
                     placeholder={t('create.circleNamePlaceholder')}
                   />
@@ -2308,6 +2385,8 @@ The Njangi On-Chain Team`;
                       </span>
                       <input
                         id="contribution-amount"
+                        aria-invalid={stepHint ? true : undefined}
+                        aria-describedby={stepHint ? 'create-step-hint' : undefined}
                         type="number"
                         inputMode="decimal"
                         min="0"
@@ -2317,6 +2396,8 @@ The Njangi On-Chain Team`;
                         enterKeyHint="next"
                         value={formData.contributionAmountLocal || ''}
                         onChange={(e) => {
+                          setStepHint(null);
+                          amountTypedRef.current = e.target.value;
                           const value = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           if (!isNaN(value)) {
                             void handleLocalInputChange('contributionAmountLocal', value);
@@ -2436,7 +2517,10 @@ The Njangi On-Chain Team`;
                     max={MAX_MEMBERS}
                     decreaseLabel="One person fewer"
                     increaseLabel="One person more"
-                    onStep={(next) => handleInputChange('numberOfMembers', clampMembers(next))}
+                    onStep={(next) => {
+                      setMembersNote(null);
+                      handleInputChange('numberOfMembers', clampMembers(next));
+                    }}
                   >
                     <input
                       id="number-of-members"
@@ -2448,12 +2532,24 @@ The Njangi On-Chain Team`;
                       value={formData.numberOfMembers || ''}
                       onChange={(event) => {
                         const parsed = Number(event.target.value);
+                        setMembersNote(null);
                         handleInputChange('numberOfMembers', Number.isFinite(parsed) ? Math.trunc(parsed) : 0);
                       }}
-                      onBlur={() => handleInputChange('numberOfMembers', clampMembers(formData.numberOfMembers))}
+                      onBlur={() => {
+                        const note = membersClampNote(formData.numberOfMembers);
+                        if (note) membersCorrectedAtRef.current = Date.now();
+                        setMembersNote(note);
+                        handleInputChange('numberOfMembers', clampMembers(formData.numberOfMembers));
+                      }}
+                      aria-describedby={membersNote ? 'members-note' : undefined}
                       className={`${fieldClass} text-center !text-[26px] font-semibold`}
                     />
                   </Stepper>
+                  {membersNote && (
+                    <p id="members-note" role="status" className="mt-3 text-base font-semibold text-camwood-700">
+                      {membersNote} We set it to {seatCount}.
+                    </p>
+                  )}
                   {potText && (
                     <p className="mt-5 text-base leading-relaxed text-soot-2">
                       Each round, {payersPerRound} people pay and the one whose turn it is collects{' '}
@@ -2563,21 +2659,21 @@ The Njangi On-Chain Team`;
                     <ReviewRow
                       label="Name"
                       value={formData.name.trim() || '—'}
-                      onChange={() => goToStep('name')}
+                      onChange={() => editFromReview('name')}
                       changeLabel="Change the name"
                     />
                     <ReviewRow
                       label="Share each round"
                       value={shareText ?? '—'}
                       note={shareInCoin ? `Each person pays ${shareInCoin}` : undefined}
-                      onChange={() => goToStep('amount')}
+                      onChange={() => editFromReview('amount')}
                       changeLabel="Change the share or the coin"
                     />
                     <ReviewRow
                       label="People"
                       value={seatCount}
                       note="counting you"
-                      onChange={() => goToStep('people')}
+                      onChange={() => editFromReview('people')}
                       changeLabel="Change how many people"
                     />
                     <ReviewRow label="Pot each round" value={potText ?? '—'} note={potInCoin ?? undefined} />
@@ -2585,21 +2681,21 @@ The Njangi On-Chain Team`;
                       label="A round is due"
                       value={schedule.roundsDue}
                       note={lapLine ?? undefined}
-                      onChange={() => goToStep('pace')}
+                      onChange={() => editFromReview('pace')}
                       changeLabel="Change how fast the circle goes round"
                     />
                     <ReviewRow
                       label="Security deposit"
                       value={depositText ? `${depositText} per person` : '—'}
                       note="Once. It comes back when you close the circle after everyone has had their turn, if you remove the member before the circle starts, or if the circle is stopped or recovered."
-                      onChange={() => goToStep('deposit')}
+                      onChange={() => editFromReview('deposit')}
                       changeLabel="Read about the security deposit"
                     />
                     <ReviewRow
                       label={AWAY_PROTECTION_COPY.title}
                       value={`${selectedAutoReleaseDelayDays} ${AWAY_PROTECTION_COPY.periodUnit}`}
-                      note={AWAY_PROTECTION_COPY.intro}
-                      onChange={() => setShowMoreSettings(true)}
+                      note={awayReviewNote}
+                      onChange={openAwaySettings}
                       changeLabel="Open More settings to change the away period"
                     />
                   </div>
@@ -2613,6 +2709,7 @@ The Njangi On-Chain Team`;
                     type="button"
                     onClick={() => setShowMoreSettings((open) => !open)}
                     aria-expanded={showMoreSettings}
+                    aria-controls="create-more-settings"
                     className="mt-4 inline-flex min-h-[48px] items-center gap-2 text-[17px] font-semibold text-soot underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                   >
                     <span className={`transition-transform ${showMoreSettings ? 'rotate-180' : ''}`}>
@@ -2622,29 +2719,21 @@ The Njangi On-Chain Team`;
                   </button>
 
               {showMoreSettings && (
-              <div className="mt-4 space-y-8 rounded-2xl border border-paper-line bg-white p-4 sm:p-5">
+              <div id="create-more-settings" className="mt-2 border-t border-paper-line">
               {/* Cycle Day Select */}
-              <div className="space-y-2">
-                <div className="flex items-center flex-wrap">
-                  <label className="block text-base font-medium text-gray-700">
-                    {/* Treat bi-weekly like weekly for label */} 
-                    {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? 'Day of Week' : 'Day of Month'}
-                  </label>
-                  <InfoTooltip>
-                    {/* Treat bi-weekly like weekly for tooltip */}
-                    {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? (
-                      <p>Select which day of the week contributions are due (or meetings occur)</p>
-                    ) : (
-                      <>
-                        <p>{dayOfMonthHintText ?? 'Select which day of the month contributions are due (or meetings occur)'}</p>
-                        <p className="text-gray-300 text-sm mt-1">Limited to days 1-28 to ensure consistency across months</p>
-                      </>
-                    )}
-                  </InfoTooltip>
-                </div>
-                <Select.Root
+              <SettingBlock>
+                <label htmlFor="cycle-day" className={settingLabelClass}>
+                  {/* Treat bi-weekly like weekly for label */}
+                  {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly')
+                    ? 'Day of the week a round is due'
+                    : 'Day of the month a round is due'}
+                </label>
+                <select
+                  id="cycle-day"
+                  aria-describedby="cycle-day-help"
                   value={formData.cycleDay.toString()}
-                  onValueChange={(value) => {
+                  onChange={(event) => {
+                    const value = event.target.value;
                     // Treat bi-weekly like weekly for value update
                     if (formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') {
                       handleInputChange('cycleDay', value as WeekDay);
@@ -2652,110 +2741,64 @@ The Njangi On-Chain Team`;
                       handleInputChange('cycleDay', parseInt(value));
                     }
                   }}
+                  className={`${settingFieldClass} mt-3 pe-10`}
                 >
-                  <Select.Trigger
-                    className="inline-flex items-center justify-between w-full px-3 py-2 text-base bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                     /* Treat bi-weekly like weekly for aria-label */
-                    aria-label={(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? 'Day of week' : 'Day of month'}
-                  >
-                    <Select.Value />
-                    <Select.Icon className="ml-2">
-                      <ChevronDownIcon />
-                    </Select.Icon>
-                  </Select.Trigger>
-                  <Select.Portal>
-                    <Select.Content className="overflow-hidden bg-white rounded-md shadow-lg">
-                      <Select.Viewport className="p-1">
-                         {/* Treat bi-weekly like weekly for options rendering */} 
-                        {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? (
-                          // Show weekday options
-                          WEEKDAYS.map(({ value, label }) => (
-                            <Select.Item
-                              key={value}
-                              value={value}
-                              className="relative flex items-center px-8 py-2 text-base text-gray-700 rounded-md hover:bg-blue-50 hover:text-blue-700 focus:bg-blue-50 focus:text-blue-700 outline-none cursor-pointer"
-                            >
-                              <Select.ItemText>{label}</Select.ItemText>
-                              <Select.ItemIndicator className="absolute left-2 inline-flex items-center">
-                                <CheckIcon />
-                              </Select.ItemIndicator>
-                            </Select.Item>
-                          ))
-                        ) : (
-                          // Show month day options (for monthly/quarterly)
-                          MONTH_DAYS.map((day) => (
-                            <Select.Item
-                              key={day}
-                              value={day.toString()}
-                              className="relative flex items-center px-8 py-2 text-base text-gray-700 rounded-md hover:bg-blue-50 hover:text-blue-700 focus:bg-blue-50 focus:text-blue-700 outline-none cursor-pointer"
-                            >
-                              <Select.ItemText>{day}{getDayOrdinal(day)}</Select.ItemText>
-                              <Select.ItemIndicator className="absolute left-2 inline-flex items-center">
-                                <CheckIcon />
-                              </Select.ItemIndicator>
-                            </Select.Item>
-                          ))
-                        )}
-                      </Select.Viewport>
-                    </Select.Content>
-                  </Select.Portal>
-                </Select.Root>
-              </div>
+                  {/* Treat bi-weekly like weekly for options rendering */}
+                  {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly')
+                    ? WEEKDAYS.map(({ value, label }) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))
+                    : MONTH_DAYS.map((day) => (
+                        <option key={day} value={day.toString()}>
+                          {day}{getDayOrdinal(day)}
+                        </option>
+                      ))}
+                </select>
+                <div id="cycle-day-help" className={settingHelpClass}>
+                  {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? (
+                    <p>
+                      Every round is due on this day of the week. Choose the day that suits your group, for example
+                      the day after most members are paid.
+                    </p>
+                  ) : (
+                    <>
+                      <p>{dayOfMonthHintText ?? 'Select which day of the month contributions are due (or meetings occur)'}</p>
+                      <p>Days 29 to 31 are left out so the day exists in every month.</p>
+                    </>
+                  )}
+                </div>
+              </SettingBlock>
 
               {/* Security Deposit */}
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-2 sm:space-y-0">
-                  <div className="flex items-center flex-wrap">
-                    <label className="block text-base font-medium text-gray-700">
-                      Security Deposit
-                    </label>
-                    <InfoTooltip>
-                      <p>One-time deposit to ensure member commitment</p>
-                      <p className="text-gray-300 text-sm mt-1">
-                        {circleCoin === 'SUI'
-                          ? 'Paid in SUI, at the amount set when the circle is created'
-                          : `Fixed in ${formData.selectedCurrency} value, paid in USDC (1 USDC ≈ US$1)`}
-                      </p>
-                      <p className="text-gray-300 text-sm mt-1">
-                        It comes back to the member who paid it when the organizer closes the circle after everyone
-                        has had their turn. It also comes back if the organizer removes them before the circle starts,
-                        or if the circle is stopped or recovered
-                      </p>
-                    </InfoTooltip>
-                  </div>
-                  <div className="flex items-center space-x-2 flex-wrap">
-                    <CoinAmountDisplay
-                      usd={formData.securityDepositUSD}
-                      sui={formData.securityDeposit}
-                      local={formData.securityDepositLocal}
-                      className="text-base text-blue-600 font-medium"
-                    />
-                    {useCustomDeposit ? (
-                      <button
-                        type="button"
-                        onClick={() => setUseCustomDeposit(false)}
-                        className="text-sm  text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap"
-                      >
-                        Use Slider
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setUseCustomDeposit(true)}
-                        className="text-sm  text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap"
-                      >
-                        Custom Amount
-                      </button>
-                    )}
-                  </div>
-                </div>
-                
-                
+              <SettingBlock>
                 {useCustomDeposit ? (
-                  <div className="flex items-center space-x-2">
-                    <span className="text-gray-500">{SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || '$'}</span>
+                  <label htmlFor="security-deposit-custom" className={settingLabelClass}>
+                    Security deposit per person
+                  </label>
+                ) : (
+                  <p id="security-deposit-label" className={settingLabelClass}>
+                    Security deposit per person
+                  </p>
+                )}
+                <p className="mt-1.5 text-[17px] text-soot">
+                  <CoinAmountDisplay
+                    usd={formData.securityDepositUSD}
+                    sui={formData.securityDeposit}
+                    local={formData.securityDepositLocal}
+                    className="font-semibold"
+                  />
+                </p>
+
+                {useCustomDeposit ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <span className="text-[17px] text-soot-2">{SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || '$'}</span>
                     <input
+                      id="security-deposit-custom"
                       type="number"
+                      inputMode="decimal"
+                      aria-describedby="security-deposit-help"
                       value={formData.securityDepositLocal || ''}
                       onChange={async (e) => {
                         const value = e.target.value === '' ? 0 : parseFloat(e.target.value);
@@ -2765,155 +2808,151 @@ The Njangi On-Chain Team`;
                         }
                       }}
                       placeholder={`Enter amount in ${formData.selectedCurrency}`}
-                      className="block w-full min-h-[52px] rounded-2xl border-slate-300 px-4 focus:border-blue-500 focus:ring-blue-500"
+                      className={settingFieldClass}
                       min="0"
                       step="0.01"
                     />
-                    <span className="text-gray-500">{formData.selectedCurrency}</span>
+                    <span className="text-[17px] text-soot-2">{formData.selectedCurrency}</span>
                   </div>
                 ) : (
-                  <Tooltip.Provider>
-                    <Tooltip.Root>
-                      <Tooltip.Trigger asChild>
-                        <div className="px-2">
-                          {(() => {
-                            // The range follows the contribution; without a
-                            // usable one there is none to offer, so the track
-                            // renders disabled rather than with invented bounds.
-                            const depositRangeMax = depositSliderMax(
-                              formData.contributionAmountLocal,
-                              formData.securityDepositLocal,
-                            );
-                            if (depositRangeMax === null) {
-                              return (
-                                <div
-                                  className="relative flex items-center select-none w-full h-5 opacity-50 cursor-not-allowed"
-                                  aria-disabled="true"
-                                >
-                                  <div className="bg-gray-200 relative grow rounded-full h-2" />
-                                </div>
-                              );
-                            }
-                            return (
-                              <Slider.Root
-                                className="relative flex items-center select-none touch-none w-full h-5"
-                                value={[formData.securityDepositLocal]}
-                                max={depositRangeMax}
-                                step={getCurrencyIncrement(formData.selectedCurrency)}
-                                onValueChange={async ([value]) => {
-                                  setDepositOverridden(true);
-                                  await handleLocalInputChange('securityDepositLocal', value);
-                                }}
-                              >
-                                <Slider.Track className="bg-gray-200 relative grow rounded-full h-2">
-                                  <Slider.Range className="absolute bg-blue-500 rounded-full h-full" />
-                                </Slider.Track>
-                                <Slider.Thumb
-                                  className="block w-5 h-5 bg-white shadow-lg rounded-full border-2 border-blue-500 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                  aria-label="Security deposit"
-                                />
-                              </Slider.Root>
-                            );
-                          })()}
-                        </div>
-                      </Tooltip.Trigger>
-                      <Tooltip.Portal>
-                        <Tooltip.Content
-                          className="bg-gray-900 text-white px-3 py-2 rounded text-base"
-                          sideOffset={5}
-                        >
-                          <div className="space-y-1">
-                            <p>Drag to adjust security deposit</p>
-                            <p className="text-gray-300">
-                              One-time deposit: {SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} {formData.securityDepositLocal.toFixed(2)}
-                            </p>
-                            <p className="text-sm text-gray-400">
-                              ≈ {formatCreateCoinAmount({ coin: circleCoin, usd: formData.securityDepositUSD, sui: formData.securityDeposit })}
-                            </p>
+                  <div className="mt-1 px-3.5">
+                    {(() => {
+                      // The range follows the contribution; without a
+                      // usable one there is none to offer, so the track
+                      // renders disabled rather than with invented bounds.
+                      const depositRangeMax = depositSliderMax(
+                        formData.contributionAmountLocal,
+                        formData.securityDepositLocal,
+                      );
+                      if (depositRangeMax === null) {
+                        return (
+                          <div
+                            className="relative flex h-11 w-full cursor-not-allowed select-none items-center opacity-50"
+                            aria-disabled="true"
+                          >
+                            <div className="relative h-2 grow rounded-full bg-slate-200" />
                           </div>
-                          <Tooltip.Arrow className="fill-gray-900" />
-                        </Tooltip.Content>
-                      </Tooltip.Portal>
-                    </Tooltip.Root>
-                  </Tooltip.Provider>
-                )}
-              </div>
-
-
-              <div className="space-y-4 rounded-[24px] border border-[#e6dccd] bg-[#fcfaf6] p-4 sm:p-5">
-                <div className="max-w-2xl">
-                  <h3 className="text-base font-medium text-gray-700">{AWAY_PROTECTION_COPY.title}</h3>
-                  <p className="mt-2 text-base leading-6 text-gray-600">{AWAY_PROTECTION_COPY.intro}</p>
-                </div>
-
-                <div className="rounded-[20px] border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
-                  <p className="text-base font-semibold">{AWAY_PROTECTION_COPY.onTitle}</p>
-                  <p className="mt-2 text-base leading-6">{AWAY_PROTECTION_COPY.onBody}</p>
-                </div>
-
-                  <div className="space-y-4">
-                    <div className="space-y-3 rounded-[20px] border border-stone-200 bg-white p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <label htmlFor="auto-release-delay-days" className="text-base font-medium text-gray-700">
-                          {AWAY_PROTECTION_COPY.periodLabel}
-                        </label>
-                        <span className="rounded-full bg-stone-100 px-3 py-1 text-sm font-medium text-slate-700">
-                          {awayPeriodFloorBadge(formData.cycleLength)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <input
-                          id="auto-release-delay-days"
-                          type="number"
-                          min={defaultAwayPeriodDays}
-                          max={MAX_AWAY_PERIOD_DAYS}
-                          step={1}
-                          value={selectedAutoReleaseDelayDays > 0 ? selectedAutoReleaseDelayDays : ''}
-                          onChange={(e) => handleAutoReleaseDelayDaysChange(e.target.value)}
-                          className="block w-full min-h-[52px] rounded-2xl border-slate-300 px-4 focus:border-blue-500 focus:ring-blue-500"
-                          placeholder={`${defaultAwayPeriodDays}`}
-                        />
-                        <span className="text-base text-gray-500">{AWAY_PROTECTION_COPY.periodUnit}</span>
-                      </div>
-                      <p className="text-base text-gray-500">{awayPeriodHint(formData.cycleLength)}</p>
-                      <div className="flex flex-wrap gap-2">
-                        {autoReleasePresetOptions.map((preset) => {
-                          const presetDays = autoReleaseDelayMsToDays(preset.delayMs);
-                          const isSelected = formData.autoReleaseDelayMs === preset.delayMs;
-                          return (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              onClick={() => {
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  autoReleaseDelayMs: preset.delayMs,
-                                }));
-                              }}
-                              className={`rounded-full border px-3 py-1.5 text-base font-medium transition-colors ${
-                                isSelected
-                                  ? 'border-[#1d2533] bg-[#1d2533] text-white'
-                                  : 'border-stone-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-stone-50'
-                              }`}
-                            >
-                              {preset.label} ({presetDays}d)
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="rounded-[20px] border border-[#dbe2ec] bg-[#f3f6fb] p-4">
-                      <p className="text-base font-medium text-[#1d2533]">{AWAY_PROTECTION_COPY.howTitle}</p>
-                      <ol className="mt-3 list-decimal space-y-2 pl-5 text-base leading-6 text-[#51627b]">
-                        {awayProtectionSteps(formData.autoReleaseDelayMs || getDefaultAwayPeriodMs(formData.cycleLength)).map((step) => (
-                          <li key={step}>{step}</li>
-                        ))}
-                      </ol>
-                      <p className="mt-3 text-base leading-6 text-[#51627b]">{AWAY_PROTECTION_COPY.delegateNote}</p>
-                    </div>
+                        );
+                      }
+                      return (
+                        <Slider.Root
+                          className="relative flex h-11 w-full touch-none select-none items-center"
+                          value={[formData.securityDepositLocal]}
+                          max={depositRangeMax}
+                          step={getCurrencyIncrement(formData.selectedCurrency)}
+                          onValueChange={async ([value]) => {
+                            setDepositOverridden(true);
+                            await handleLocalInputChange('securityDepositLocal', value);
+                          }}
+                        >
+                          <Slider.Track className="relative h-2 grow rounded-full bg-slate-200">
+                            <Slider.Range className="absolute h-full rounded-full bg-soot" />
+                          </Slider.Track>
+                          <Slider.Thumb
+                            className="block h-7 w-7 rounded-full border-2 border-soot bg-white focus:outline-none focus-visible:ring-[3px] focus-visible:ring-gold"
+                            aria-labelledby="security-deposit-label"
+                            aria-describedby="security-deposit-help"
+                          />
+                        </Slider.Root>
+                      );
+                    })()}
                   </div>
-              </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setUseCustomDeposit((custom) => !custom)}
+                  className={`mt-2 ${buttonClass({ tone: 'quiet', size: 'sm' })}`}
+                >
+                  {useCustomDeposit ? 'Use the slider instead' : 'Type an amount instead'}
+                </button>
+
+                <div id="security-deposit-help" className={settingHelpClass}>
+                  <p>
+                    Each member pays this once, before the circle starts. We suggest half of one share; raise it if
+                    your group wants each member to commit more.
+                  </p>
+                  <p>
+                    It comes back to the member who paid it when the organizer closes the circle after everyone
+                    has had their turn. It also comes back if the organizer removes them before the circle starts,
+                    or if the circle is stopped or recovered.
+                  </p>
+                  <p>
+                    {circleCoin === 'SUI'
+                      ? 'Paid in SUI, at the amount set when the circle is created.'
+                      : `Fixed in ${formData.selectedCurrency} value, paid in USDC (1 USDC ≈ US$1).`}
+                  </p>
+                </div>
+              </SettingBlock>
+
+              <SettingBlock id="create-away-period">
+                <h3 className="text-[19px] font-semibold leading-snug text-soot">{AWAY_PROTECTION_COPY.title}</h3>
+                <p className="mt-2 text-base leading-relaxed text-soot">
+                  {AWAY_PROTECTION_COPY.intro} The away period is how long the circle may wait for you. If that many
+                  days pass without you starting the circle, opening a round or starting a new lap, your members can
+                  stop the circle, and stopping it gives every member their security deposit back.
+                </p>
+
+                <label htmlFor="auto-release-delay-days" className={`${settingLabelClass} mt-6`}>
+                  {AWAY_PROTECTION_COPY.periodLabel}, in {AWAY_PROTECTION_COPY.periodUnit}
+                </label>
+                <div className="mt-3 flex items-center gap-3">
+                  <input
+                    id="auto-release-delay-days"
+                    type="number"
+                    inputMode="numeric"
+                    aria-describedby="away-period-help"
+                    min={defaultAwayPeriodDays}
+                    max={MAX_AWAY_PERIOD_DAYS}
+                    step={1}
+                    value={selectedAutoReleaseDelayDays > 0 ? selectedAutoReleaseDelayDays : ''}
+                    onChange={(e) => handleAutoReleaseDelayDaysChange(e.target.value)}
+                    className={`${settingFieldClass} max-w-[160px]`}
+                    placeholder={`${defaultAwayPeriodDays}`}
+                  />
+                  <span className="text-[17px] text-soot-2">{AWAY_PROTECTION_COPY.periodUnit}</span>
+                </div>
+                <div id="away-period-help" className={settingHelpClass}>
+                  <p>{awayPeriodReason}</p>
+                  <p>
+                    Make it longer, up to {MAX_AWAY_PERIOD_DAYS} days, if your group plans long breaks between laps.{' '}
+                    {AWAY_PROTECTION_COPY.onBody}
+                  </p>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Quick picks for the away period">
+                  {autoReleasePresetOptions.map((preset) => {
+                    const presetDays = autoReleaseDelayMsToDays(preset.delayMs);
+                    const isSelected = formData.autoReleaseDelayMs === preset.delayMs;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            autoReleaseDelayMs: preset.delayMs,
+                          }));
+                        }}
+                        className={settingChipClass(isSelected)}
+                      >
+                        {preset.label}: {presetDays} days
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <h4 className="mt-7 text-[17px] font-semibold text-soot">{AWAY_PROTECTION_COPY.howTitle}</h4>
+                <ol className="mt-2 list-decimal space-y-2 ps-5 text-base leading-relaxed text-soot">
+                  {awayProtectionSteps(formData.autoReleaseDelayMs || getDefaultAwayPeriodMs(formData.cycleLength)).map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                <p className="mt-3 text-base leading-relaxed text-soot">
+                  Your delegate is the member who gets to act first if you are away.{' '}
+                  {AWAY_PROTECTION_COPY.delegateNote}
+                </p>
+              </SettingBlock>
               </div>
               )}
 
@@ -2948,14 +2987,14 @@ The Njangi On-Chain Team`;
               )}
 
               {stepHint && wizardStep !== 'review' && (
-                <p role="alert" className="mt-4 text-base font-semibold text-camwood-700">
+                <p id="create-step-hint" role="alert" className="mt-4 text-base font-semibold text-camwood-700">
                   {stepHint}
                 </p>
               )}
 
               {wizardStep !== 'kind' && (
                 <BottomBar inline={wizardStep === 'review'}>
-                  {wizardIndex > 0 ? (
+                  {returnToReview && wizardStep !== 'review' ? null : wizardIndex > 0 ? (
                     <Button tone="quiet" onClick={goBack} disabled={isCreating}>
                       Back
                     </Button>
@@ -2970,7 +3009,7 @@ The Njangi On-Chain Team`;
                     </Button>
                   ) : (
                     <Button tone="gold" type="submit" className="flex-1">
-                      Continue
+                      {returnToReview ? 'Back to review' : 'Continue'}
                     </Button>
                   )}
                 </BottomBar>
@@ -3013,12 +3052,6 @@ The Njangi On-Chain Team`;
 const ChevronDownIcon = () => (
   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M2.5 4L6 7.5L9.5 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-);
-
-const CheckIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M10 3L4.5 8.5L2 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
 

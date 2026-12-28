@@ -254,3 +254,35 @@ export function BottomBar({ children, inline = false }: { children: ReactNode; i
     </div>
   );
 }
+
+/**
+ * "More settings": flat blocks under one another, each separated from the
+ * last by a line. No panel around them and none inside them.
+ */
+export function SettingBlock({ children, id }: { children: ReactNode; id?: string }) {
+  return (
+    <section id={id} className="scroll-mt-24 border-t border-paper-line py-7 first:border-t-0 first:pt-5">
+      {children}
+    </section>
+  );
+}
+
+/** A setting's label: sentence case, tied to its control with htmlFor. */
+export const settingLabelClass = 'block text-[17px] font-semibold leading-snug text-soot';
+
+/** The sentence under a control: what it does and why you might change it. */
+export const settingHelpClass = 'mt-2.5 space-y-1.5 text-[15px] leading-relaxed text-soot-2';
+
+/** A setting's text or number field: 52px tall, 17px text. */
+export const settingFieldClass =
+  'block min-h-[52px] w-full rounded-2xl border border-slate-300 bg-white px-4 text-[17px] text-soot placeholder:text-soot-3 ' +
+  'focus:border-soot focus:outline-none focus:ring-2 focus:ring-gold';
+
+/** A quick pick: a pill 48px tall that fills when it is the current value. */
+export function settingChipClass(selected: boolean): string {
+  return (
+    'inline-flex min-h-[48px] items-center rounded-full border px-4 text-base font-semibold transition-colors ' +
+    'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold ' +
+    (selected ? 'border-soot bg-soot text-paper' : 'border-slate-300 bg-white text-soot hover:border-soot')
+  );
+}

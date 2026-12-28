@@ -9,7 +9,7 @@ import { priceService } from '../services/price-service';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard as copyTextToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { debugLog } from '@/lib/debug-log';
-import { Eye, EyeOff, Settings, Trash2, CreditCard, Coins, RefreshCw, X, Copy, Link, AlertCircle, Send, Shield, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ScrollText, Plus } from 'lucide-react';
+import { Eye, EyeOff, Settings, Trash2, CreditCard, Coins, RefreshCw, X, Copy, Link, AlertCircle, Send, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ScrollText, Plus } from 'lucide-react';
 import { Button, ButtonLink, EmptyState, Facts, More, Notice, Screen, Section, Sheet, Skeleton, StageHeader, buttonClass } from '@/components/njangi';
 import {
   CircleAvatar,
@@ -172,6 +172,15 @@ import {
   type MemberDepositReading,
 } from '@/lib/member-deposit-prompt';
 import { circleReadings } from '@/lib/circle-reading-limiter';
+import {
+  circlesToReadForStopVote,
+  readCircleStopVote,
+  stopVotePending,
+  stopVotePromptsFor,
+  stopVoteRowStatus,
+  stopVoteUnreadableIds,
+  type StopVoteReading,
+} from '@/lib/dashboard-stop-vote';
 import {
   addEventLeads,
   addsNewCircles,
@@ -622,6 +631,9 @@ const retryApiCall = async (
 // Dot colours for listedCircleStatus's tones: the status is always said in
 // words beside the dot (here, not in src/lib, which
 // Tailwind does not scan).
+// A stop vote, open or passed: the kit's attention colour, not an alarm.
+const STOP_VOTE_DOT_CLASS = 'bg-gold';
+
 const LISTED_CIRCLE_STATUS_CLASS: Record<ListedCircleStatusTone, string> = {
   active: 'bg-leaf-500',
   inactive: 'bg-transparent ring-2 ring-inset ring-slate-400',
@@ -2037,6 +2049,21 @@ export default function Dashboard() {
   const [transferStep, setTransferStep] = useState<'form' | 'review' | 'confirm' | 'success'>('form');
   const [transferResult, setTransferResult] = useState<{ digest?: string; error?: string } | null>(null);
   const [gasError, setGasError] = useState<string | null>(null);
+  // Presentation only: an error shows once its field was left, a quick
+  // amount was picked, or Review was pressed. Validation itself is unchanged.
+  const [transferTouched, setTransferTouched] = useState({ recipient: false, amount: false });
+  const [transferSubmitTried, setTransferSubmitTried] = useState(false);
+  useEffect(() => {
+    if (!isTransferDialogOpen) {
+      setTransferTouched({ recipient: false, amount: false });
+      setTransferSubmitTried(false);
+    }
+  }, [isTransferDialogOpen]);
+  // Each step of the Send sheet starts at its top (the sheet's body scrolls).
+  const transferBodyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    transferBodyRef.current?.parentElement?.scrollTo?.(0, 0);
+  }, [transferStep]);
 
   // Add transaction history state
   const [isTransactionHistoryOpen, setIsTransactionHistoryOpen] = useState(false);
@@ -5693,18 +5720,18 @@ export default function Dashboard() {
 
     // Validate recipient address
     if (!formData.recipientAddress.trim()) {
-      errors.recipientAddress = 'Recipient address is required';
+      errors.recipientAddress = 'Enter the address you are sending to';
     } else if (!isValidSuiAddress(formData.recipientAddress)) {
-      errors.recipientAddress = 'Invalid SUI address format';
+      errors.recipientAddress = 'That is not a Sui address. Check it and try again.';
     } else if (formData.recipientAddress.toLowerCase() === userAddress?.toLowerCase()) {
-      errors.recipientAddress = 'Cannot send to your own address';
+      errors.recipientAddress = 'You cannot send to your own address';
     }
 
     // Validate amount, in the coin's base units (exact, no floating point).
     // Only SUI and USDC can be sent from here.
     const selectedCoin = sendableCoin(formData.selectedToken);
     if (!formData.amount.trim()) {
-      errors.amount = 'Amount is required';
+      errors.amount = 'Enter an amount';
     } else if (!walletBalanceKnown) {
       errors.balance =
         "We couldn't load your balance, so this amount can't be checked. Refresh your balance and try again.";
@@ -5715,14 +5742,14 @@ export default function Dashboard() {
       if (amountBase === null) {
         errors.amount = `Enter an amount with at most ${selectedCoin.decimals} decimal places`;
       } else if (amountBase <= BigInt(0)) {
-        errors.amount = 'Amount must be a positive number';
+        errors.amount = 'Enter an amount above 0';
       } else {
         // Check balance
         const availableBase = BigInt(selectedCoin.balance);
         if (amountBase > availableBase) {
-          errors.balance = `Insufficient balance. Available: ${formatBaseUnits(availableBase, selectedCoin.decimals, 6)} ${selectedCoin.symbol}`;
+          errors.balance = `That is more than you have. Available: ${formatBaseUnits(availableBase, selectedCoin.decimals, 6)} ${selectedCoin.symbol}`;
         } else if (selectedCoin.symbol === 'SUI' && amountBase > availableBase - SEND_GAS_RESERVE_MIST) {
-          errors.balance = 'Please leave at least 0.01 SUI for gas fees';
+          errors.balance = 'Leave at least 0.01 SUI for the network fee';
         }
 
         // High value warning (over $1000 USD equivalent)
@@ -5744,7 +5771,7 @@ export default function Dashboard() {
 
     // Network warning (only show for testnet)
     if (getCurrentNetwork() === 'testnet') {
-      warnings.testnet = 'You are on Sui Testnet. These are test tokens with no real value.';
+      warnings.testnet = 'You are on Sui Testnet. These are test coins with no real value.';
     }
 
     return {
@@ -5874,7 +5901,7 @@ export default function Dashboard() {
         
         // Check if we have enough balance after gas reserve
         if (totalBalance <= 0) {
-          setGasError(`Insufficient SUI balance for gas fees. Need at least ${gasReserve} SUI for transaction fees.`);
+          setGasError(`You need at least ${gasReserve} SUI to cover the network fee.`);
           return;
         }
       }
@@ -5906,11 +5933,11 @@ export default function Dashboard() {
         
         // Show custom error for insufficient balance
         if (maxAmount <= 0) {
-          setGasError(`Insufficient SUI balance for gas fees. Need at least ${gasReserve} SUI for transaction fees.`);
+          setGasError(`You need at least ${gasReserve} SUI to cover the network fee.`);
           return;
         } else if (maxAmount < 0.001) {
           // Set a warning instead of error for very low balance
-          setGasError(`Very low balance after gas reserve. ${gasReserve} SUI reserved for transaction fees.`);
+          setGasError(`Very little is left after the network fee. ${gasReserve} SUI is set aside for it.`);
         }
       }
       
@@ -5921,7 +5948,7 @@ export default function Dashboard() {
       // Show success message for successful max calculation
       if (transferForm.selectedToken === 'SUI' && maxAmount > 0.001) {
         const gasReserve = getCurrentNetwork() === 'mainnet' ? 0.015 : 0.01;
-        toast.success(`Max amount set (${gasReserve} SUI reserved for gas)`, {
+        toast.success(`Max amount set (${gasReserve} SUI set aside for the network fee)`, {
           duration: 2000
         });
       }
@@ -6062,6 +6089,29 @@ export default function Dashboard() {
     { isFailed: (reading) => reading.status === 'unreadable', resetKey: `${userAddress ?? ''}|${network}` },
   );
 
+  // A vote to stop a circle, open or passed (dashboard-stop-vote.ts), read
+  // from the circle's CircleConfig as the circle page reads it, for every
+  // listed circle that is not already over. Without it such a circle read
+  // "Active" under "You are up to date in every circle". The reads share the
+  // circle-reading limiter and run again with each read of the list. One that
+  // could not be read is 'unreadable': it gets no vote wording, and counts
+  // with the circles the stage could not check, never as "no vote".
+  const stopVoteCircleIds = userAddress ? circlesToReadForStopVote(circles) : [];
+  const stopVoteReadings = useIdKeyedReadings<StopVoteReading>(
+    stopVoteCircleIds,
+    (circleId) =>
+      readCircleStopVote(circleId, network, userAddress, circleReadings.run),
+    {
+      isFailed: (reading) => reading.status === 'unreadable',
+      resetKey: `${userAddress ?? ''}|${network}`,
+      refreshKey: circlesReadCount,
+    },
+  );
+  // A reading is shown only for a circle still read for one: a circle that
+  // ended since keeps the list's own "Ended".
+  const stopVoteFor = (circleId: string) =>
+    stopVoteCircleIds.includes(circleId) ? stopVoteRowStatus(circleId, stopVoteReadings[circleId]) : null;
+
   // "Next payout" from chain state (next-payout.ts), never the circle's
   // next_payout_time, which the round model leaves weeks in the past. The
   // rounds are read after the cards paint, all at once (useCurrentRounds),
@@ -6134,11 +6184,9 @@ export default function Dashboard() {
 
     return 'Circle is inactive right now. Open details to manage or review it.';
   }, [joinRequestReadings, memberDepositReadings, coinTermsById, nextPayoutFor, liveLifecycle]);
+  // A vote to stop the circle outranks its round's schedule.
+  const circleSummaryFor = (circle: Circle) => stopVoteFor(circle.id)?.summary ?? getCircleMobileSummary(circle);
 
-  const primaryActionClass =
-    'inline-flex items-center justify-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const secondaryActionClass =
-    'inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
   const subtleIconButtonClass =
     'inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-500 transition hover:border-stone-300 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
   const dialogOverlayClass =
@@ -6151,10 +6199,6 @@ export default function Dashboard() {
     'flex items-start justify-between gap-4 border-b border-stone-200 px-5 py-5 sm:px-6';
   const dialogBodyClass =
     'min-h-0 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6';
-  const dialogInputClass =
-    'w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-stone-400 focus:ring-2 focus:ring-stone-200';
-  const dialogSelectTokenClass =
-    'rounded-[20px] border px-4 py-3 text-left transition focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2';
 
   const renderHoldingsList = () => {
     if (walletBalanceStatus === 'unavailable') {
@@ -6273,6 +6317,13 @@ export default function Dashboard() {
               : joinPrompt
                 ? { label: 'Review requests', href: joinPrompt.href }
                 : null;
+    // A stop vote ranks under money due (collect, share, security deposit)
+    // and above the organizer's own steps, as on the stage.
+    const stopVote = stopVoteFor(circle.id);
+    const moneyDue = primary.kind === 'collect' || roundStep === 'share-due' || Boolean(depositPrompt);
+    const rowAction = stopVote && !moneyDue ? stopVote.action : action;
+    const listed = listedCircleStatus(circle, liveLifecycle[circle.id]);
+    const rowStatusLabel = stopVote ? stopVote.label : listed.label;
 
     // The ring is drawn from what the list already read: seats, chairs, and
     // the open round's count of paid shares. No new reads.
@@ -6296,7 +6347,7 @@ export default function Dashboard() {
         key={circle.id}
         href={`/circle/${circle.id}`}
         name={circle.name}
-        label={`${circle.name} • ${listedCircleStatus(circle, liveLifecycle[circle.id]).label}`}
+        label={`${circle.name} • ${rowStatusLabel}`}
         organizer={circle.isAdmin}
         avatar={
           <CircleAvatar
@@ -6309,11 +6360,11 @@ export default function Dashboard() {
             })}
           />
         }
-        statusLabel={listedCircleStatus(circle, liveLifecycle[circle.id]).label}
-        statusDotClass={LISTED_CIRCLE_STATUS_CLASS[listedCircleStatus(circle, liveLifecycle[circle.id]).tone]}
-        summary={getCircleMobileSummary(circle)}
+        statusLabel={rowStatusLabel}
+        statusDotClass={stopVote ? STOP_VOTE_DOT_CLASS : LISTED_CIRCLE_STATUS_CLASS[listed.tone]}
+        summary={circleSummaryFor(circle)}
         aside={contributionView.kind === 'text' ? shareLabel : undefined}
-        action={action}
+        action={rowAction}
         onMore={() => setSelectedMobileCircle(circle)}
       />
     );
@@ -6384,6 +6435,13 @@ export default function Dashboard() {
   const firstVisit = !loading && !error && !circlesUnknown && circles.length === 0;
   const iconButtonClass =
     'inline-flex h-11 w-11 items-center justify-center rounded-full text-soot-2 transition-colors hover:bg-paper-sunk hover:text-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-50';
+  const sendChipClass =
+    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-[15px] font-semibold text-soot hover:border-slate-400 hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold';
+  const showRecipientError =
+    Boolean(transferValidation.errors.recipientAddress) && (transferTouched.recipient || transferSubmitTried);
+  const showAmountError =
+    Boolean(transferValidation.errors.amount || transferValidation.errors.balance) &&
+    (transferTouched.amount || transferSubmitTried);
   const stageLeadClass = 'text-[1.375rem] font-semibold leading-snug text-mist';
   const stageBodyClass = 'mt-1.5 max-w-prose text-[17px] leading-relaxed text-mist-2';
 
@@ -6431,14 +6489,24 @@ export default function Dashboard() {
             network={network as NetworkType}
             joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
             depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
+            stopVotePrompts={stopVotePromptsFor(
+              circles.filter((circle) => stopVoteCircleIds.includes(circle.id)),
+              stopVoteReadings,
+            )}
             onYourTurnChange={handleYourTurnChange}
             refreshToken={circlesReadCount}
             onRoundStepsChange={handleRoundStepsChange}
             nothingDueNote={nothingDueNote}
-            promptsPending={memberDepositCircleIds.some((circleId) => !memberDepositReadings[circleId])}
-            unreadablePromptCircleIds={memberDepositCircleIds.filter(
-              (circleId) => memberDepositReadings[circleId]?.status === 'unreadable',
-            )}
+            promptsPending={
+              memberDepositCircleIds.some((circleId) => !memberDepositReadings[circleId]) ||
+              stopVotePending(stopVoteCircleIds, stopVoteReadings)
+            }
+            unreadablePromptCircleIds={[
+              ...memberDepositCircleIds.filter(
+                (circleId) => memberDepositReadings[circleId]?.status === 'unreadable',
+              ),
+              ...stopVoteUnreadableIds(stopVoteCircleIds, stopVoteReadings),
+            ]}
           />
         ) : null}
         {circles.length > 0 ? null : circleListStatus === 'finding' ? (
@@ -7282,7 +7350,7 @@ export default function Dashboard() {
         open={!!selectedMobileCircle}
         onClose={() => setSelectedMobileCircle(null)}
         title={selectedMobileCircle?.name ?? ''}
-        description={selectedMobileCircle ? getCircleMobileSummary(selectedMobileCircle) : undefined}
+        description={selectedMobileCircle ? circleSummaryFor(selectedMobileCircle) : undefined}
       >
         {selectedMobileCircle && (
           <>
@@ -7290,13 +7358,16 @@ export default function Dashboard() {
               <span
                 aria-hidden
                 className={`inline-block h-2 w-2 rounded-full ${
-                  LISTED_CIRCLE_STATUS_CLASS[
-                    listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).tone
-                  ]
+                  stopVoteFor(selectedMobileCircle.id)
+                    ? STOP_VOTE_DOT_CLASS
+                    : LISTED_CIRCLE_STATUS_CLASS[
+                        listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).tone
+                      ]
                 }`}
               />
               <span className="font-semibold text-soot">
-                {listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}
+                {stopVoteFor(selectedMobileCircle.id)?.label ??
+                  listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}
               </span>
               <span aria-hidden>·</span>
               <span>{selectedMobileCircle.isAdmin ? 'You are the organizer' : 'You are a member'}</span>
@@ -7452,456 +7523,391 @@ export default function Dashboard() {
           confirmButtonVariant={confirmModalProps.confirmButtonVariant}
         />
       )}
-      {/* Transfer Dialog */}
-      <Dialog.Root open={isTransferDialogOpen} onOpenChange={resetTransferDialog}>
-        <Dialog.Portal>
-          <Dialog.Overlay className={dialogOverlayClass} />
-          <Dialog.Content className={`${transferDialogContentClass} max-w-lg`}>
-            <div className={dialogHeaderClass}>
-              <div className="flex min-w-0 items-start gap-4">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-slate-700">
-                  <Send className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                    Wallet Transfer
-                  </p>
-                  <Dialog.Title className="mt-1 text-xl font-semibold text-slate-950">
-                    Send tokens
-                  </Dialog.Title>
-                  <Dialog.Description className="mt-1 text-sm text-slate-500">
-                    {transferStep === 'form' && 'Enter transfer details'}
-                    {transferStep === 'review' && 'Review your transfer'}
-                    {transferStep === 'confirm' && 'Confirming transaction...'}
-                    {transferStep === 'success' && 'Transfer completed'}
-                  </Dialog.Description>
-                </div>
-              </div>
-              <Dialog.Close className={subtleIconButtonClass} aria-label="Close transfer dialog">
-                <X className="h-4 w-4" />
-              </Dialog.Close>
-            </div>
+      {/* Send: coin, address, amount, then a review before anything is signed. */}
+      <Sheet
+        open={isTransferDialogOpen}
+        onClose={resetTransferDialog}
+        title="Send coins"
+        description={
+          transferStep === 'form'
+            ? 'Send SUI or USDC to another Sui address.'
+            : transferStep === 'review'
+              ? 'Check the details. Nothing is sent until you confirm.'
+              : transferStep === 'confirm'
+                ? 'Sending your transfer…'
+                : 'Your transfer was sent.'
+        }
+        footer={
+          transferStep === 'form' ? (
+            <>
+              <Button
+                tone="gold"
+                // Not `disabled`: pressing it while something is missing says
+                // what is missing. It moves on only when the form is valid.
+                aria-disabled={!transferValidation.isValid}
+                className={transferValidation.isValid ? '' : 'opacity-70 saturate-50'}
+                onClick={() => {
+                  if (!transferValidation.isValid) {
+                    setTransferSubmitTried(true);
+                    return;
+                  }
+                  setTransferStep('review');
+                }}
+              >
+                Review transfer
+              </Button>
+              <Button onClick={resetTransferDialog}>Cancel</Button>
+            </>
+          ) : transferStep === 'review' ? (
+            <>
+              <Button tone="gold" onClick={handleTransferSubmit} disabled={isTransferring}>
+                {isTransferring ? 'Confirming...' : 'Confirm transfer'}
+              </Button>
+              <Button onClick={() => setTransferStep('form')}>Back</Button>
+            </>
+          ) : transferStep === 'success' && transferResult ? (
+            <Button tone="ink" onClick={resetTransferDialog}>
+              Done
+            </Button>
+          ) : undefined
+        }
+      >
+        <div ref={transferBodyRef} />
+        {transferStep === 'form' && (
+          <div className="space-y-6">
+            {transferResult?.error && (
+              <Notice tone="danger" role="alert" title="The transfer was not sent">
+                <p className="[overflow-wrap:anywhere]">{transferResult.error}</p>
+              </Notice>
+            )}
 
-            <div className="shrink-0 border-b border-stone-200 bg-stone-50/70 px-5 py-4 sm:px-6">
-              <div className="flex items-center justify-between gap-3">
-                {['form', 'review', 'confirm', 'success'].map((step, index, steps) => {
-                  const currentStepIndex = steps.indexOf(transferStep);
-                  const isActive = transferStep === step;
-                  const isComplete =
-                    ['review', 'confirm', 'success'].includes(transferStep) &&
-                    index < currentStepIndex;
-
+            <fieldset>
+              <legend className="text-base font-semibold text-soot">Coin to send</legend>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {allCoins.filter((coin) => coin.supported).map((coin) => {
+                  const balance = walletCoinAmount(coin) ?? 0;
+                  const selected = transferForm.selectedToken === coin.symbol;
                   return (
-                    <div key={step} className="flex min-w-0 flex-1 items-center">
-                      <div
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium ${
-                          isActive
-                            ? 'bg-slate-950 text-white'
-                            : isComplete
-                              ? 'bg-emerald-500 text-white'
-                              : 'bg-stone-200 text-slate-500'
-                        }`}
-                      >
-                        {isComplete ? <CheckCircle className="h-4 w-4" /> : index + 1}
-                      </div>
-                      {index < steps.length - 1 && (
-                        <div
-                          className={`mx-2 h-0.5 flex-1 ${
-                            isComplete ? 'bg-emerald-500' : 'bg-stone-200'
-                          }`}
-                        />
-                      )}
-                    </div>
+                    <button
+                      key={coin.symbol}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setGasError(null);
+                        setTransferForm(prev => ({ ...prev, selectedToken: coin.symbol }));
+                      }}
+                      className={`flex min-h-[60px] items-center gap-3 rounded-2xl border px-4 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                        selected
+                          ? 'border-soot bg-paper-sunk text-soot'
+                          : 'border-slate-300 bg-white text-soot hover:border-slate-400'
+                      }`}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-sunk">
+                        <TokenIcon symbol={coin.symbol} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-base font-semibold">{coin.symbol}</span>
+                        <span className="block text-sm tabular-nums text-soot-2">
+                          {balance.toFixed(coin.symbol === 'SUI' ? 4 : 2)} available
+                        </span>
+                      </span>
+                    </button>
                   );
                 })}
               </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor="send-recipient" className="block text-base font-semibold text-soot">
+                The address you are sending to
+              </label>
+              <input
+                id="send-recipient"
+                type="text"
+                value={transferForm.recipientAddress}
+                onChange={(e) => setTransferForm(prev => ({ ...prev, recipientAddress: e.target.value }))}
+                onBlur={() => setTransferTouched((prev) => ({ ...prev, recipient: true }))}
+                placeholder="0x…"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={showRecipientError || undefined}
+                aria-describedby={showRecipientError ? 'send-recipient-error' : undefined}
+                className={`mt-2 h-[52px] w-full rounded-xl border bg-white px-4 text-base text-soot placeholder:text-soot-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                  showRecipientError ? 'border-camwood-600' : 'border-slate-300 focus:border-soot'
+                }`}
+              />
+              {showRecipientError && (
+                <p id="send-recipient-error" className="mt-2 flex items-start gap-2 text-[15px] leading-snug text-camwood-700">
+                  <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+                  {transferValidation.errors.recipientAddress}
+                </p>
+              )}
+
+              {recentContacts.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-[15px] text-soot-2">Sent to before</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {recentContacts.slice(0, 3).map((contact) => (
+                      <button
+                        key={contact.address}
+                        type="button"
+                        onClick={() => {
+                          setTransferTouched((prev) => ({ ...prev, recipient: true }));
+                          setTransferForm(prev => ({ ...prev, recipientAddress: contact.address }));
+                        }}
+                        className={sendChipClass}
+                      >
+                        {contact.name || `${contact.address.slice(0, 6)}...${contact.address.slice(-4)}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {transferStep === 'form' && (
-              <div className={`${dialogBodyClass} flex-1 space-y-6`}>
-                <div className="space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Select token
-                  </label>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {allCoins.filter((coin) => coin.supported).map((coin) => {
-                      const balance = walletCoinAmount(coin) ?? 0;
-                      return (
-                        <button
-                          key={coin.symbol}
-                          type="button"
-                          onClick={() => {
-                            setGasError(null);
-                            setTransferForm(prev => ({ ...prev, selectedToken: coin.symbol }));
-                          }}
-                          className={`${dialogSelectTokenClass} ${
-                            transferForm.selectedToken === coin.symbol
-                              ? 'border-slate-900 bg-stone-50 text-slate-950'
-                              : 'border-stone-200 bg-white text-slate-700 hover:border-stone-300 hover:bg-stone-50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100">
-                              <TokenIcon symbol={coin.symbol} />
-                            </div>
-                            <div className="min-w-0 text-left">
-                              <div className="text-sm font-medium">{coin.symbol}</div>
-                              <div className="text-xs text-slate-500">
-                                {balance.toFixed(coin.symbol === 'SUI' ? 4 : 2)}
-                              </div>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Recipient address
-                  </label>
-                  <input
-                    type="text"
-                    value={transferForm.recipientAddress}
-                    onChange={(e) => setTransferForm(prev => ({ ...prev, recipientAddress: e.target.value }))}
-                    placeholder="0x... or paste full address"
-                    className={`${dialogInputClass} ${
-                      transferValidation.errors.recipientAddress
-                        ? 'border-red-300 focus:border-red-400 focus:ring-red-100'
-                        : ''
-                    }`}
-                  />
-                  {transferValidation.errors.recipientAddress && (
-                    <p className="flex items-center text-sm text-red-600">
-                      <AlertCircle className="mr-1.5 h-4 w-4" />
-                      {transferValidation.errors.recipientAddress}
-                    </p>
-                  )}
-
-                  {recentContacts.length > 0 && (
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/70 p-4">
-                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                        Recent contacts
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {recentContacts.slice(0, 3).map((contact) => (
-                          <button
-                            key={contact.address}
-                            type="button"
-                            onClick={() => setTransferForm(prev => ({ ...prev, recipientAddress: contact.address }))}
-                            className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-stone-400 hover:bg-stone-50"
-                          >
-                            {contact.name || `${contact.address.slice(0, 6)}...${contact.address.slice(-4)}`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Amount
-                  </label>
-                  <div className="relative rounded-[24px] border border-stone-200 bg-stone-50/70 px-4 py-3">
-                    <input
-                      type="number"
-                      step="any"
-                      value={transferForm.amount}
-                      onChange={(e) => {
-                        setGasError(null);
-                        setTransferForm(prev => ({ ...prev, amount: e.target.value }));
-                      }}
-                      placeholder="0.00"
-                      className={`w-full border-0 bg-transparent p-0 pr-16 text-3xl font-semibold text-slate-950 focus:outline-none focus:ring-0 ${
-                        transferValidation.errors.amount || transferValidation.errors.balance ? 'text-red-600' : ''
-                      }`}
-                    />
-                    <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm font-medium text-slate-500">
-                      {transferForm.selectedToken}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {getQuickPercentages().map((percentage) => (
-                      <button
-                        key={percentage}
-                        type="button"
-                        onClick={() => setPercentageAmount(percentage)}
-                        className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-stone-400 hover:bg-stone-50"
-                      >
-                        {percentage}%
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={setMaxAmount}
-                      className="rounded-full border border-stone-300 bg-stone-100 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-stone-400 hover:bg-stone-200"
-                    >
-                      Max
-                    </button>
-                  </div>
-
-                  {transferForm.selectedToken === 'SUI' && !gasError && (
-                    <p className="text-xs text-slate-500">
-                      Percentages are calculated after reserving {getCurrentNetwork() === 'mainnet' ? '0.015' : '0.01'} SUI for gas.
-                    </p>
-                  )}
-
-                  {gasError && (
-                    <div className="flex items-start gap-3 rounded-[20px] border border-red-200 bg-red-50 px-4 py-4">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-100">
-                        <AlertCircle className="h-4 w-4 text-red-600" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-red-800">Insufficient balance</p>
-                        <p className="mt-1 text-sm text-red-700">{gasError}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setGasError(null)}
-                        className="text-red-400 transition hover:text-red-600"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )}
-
-                  {transferForm.amount && !isNaN(parseFloat(transferForm.amount)) && (
-                    <p className="text-sm text-slate-500">
-                      {transferForm.selectedToken === 'SUI' && suiPrice && (
-                        <>Approx. ${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)} USD</>
-                      )}
-                      {transferForm.selectedToken === 'USDC' && (
-                        <>Approx. ${parseFloat(transferForm.amount).toFixed(2)} USD</>
-                      )}
-                    </p>
-                  )}
-
-                  {(transferValidation.errors.amount || transferValidation.errors.balance) && (
-                    <p className="flex items-center text-sm text-red-600">
-                      <AlertCircle className="mr-1.5 h-4 w-4" />
-                      {transferValidation.errors.amount || transferValidation.errors.balance}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
-                    className="inline-flex items-center text-sm font-medium text-slate-600 transition hover:text-slate-900"
-                  >
-                    Advanced options
-                    <svg className={`ml-1 h-4 w-4 transition-transform ${showAdvancedOptions ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-
-                  {showAdvancedOptions && (
-                    <div className="mt-3 rounded-[20px] border border-stone-200 bg-stone-50/70 p-4">
-                      <label className="block text-sm font-medium text-slate-700">
-                        Memo (optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={transferForm.memo || ''}
-                        onChange={(e) => setTransferForm(prev => ({ ...prev, memo: e.target.value }))}
-                        placeholder="Add a note for this transfer"
-                        className={`${dialogInputClass} mt-3`}
-                        maxLength={100}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {Object.keys(transferValidation.warnings).length > 0 && (
-                  <div className="space-y-2">
-                    {Object.entries(transferValidation.warnings).map(([key, warning]) => (
-                      <div key={key} className="flex items-start gap-3 rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
-                        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                        <p className="text-sm text-amber-800">{warning}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-col-reverse gap-3 border-t border-stone-200 pt-5 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={resetTransferDialog}
-                    className={`flex-1 ${secondaryActionClass}`}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTransferStep('review')}
-                    disabled={!transferValidation.isValid}
-                    className={`flex-1 ${primaryActionClass}`}
-                  >
-                    Review transfer
-                  </button>
+            <div>
+              <label htmlFor="send-amount" className="block text-base font-semibold text-soot">
+                Amount
+              </label>
+              <div
+                className={`relative mt-2 rounded-2xl border bg-white px-4 focus-within:ring-2 focus-within:ring-gold ${
+                  showAmountError ? 'border-camwood-600' : 'border-slate-300 focus-within:border-soot'
+                }`}
+              >
+                <input
+                  id="send-amount"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  value={transferForm.amount}
+                  onChange={(e) => {
+                    setGasError(null);
+                    setTransferForm(prev => ({ ...prev, amount: e.target.value }));
+                  }}
+                  onBlur={() => setTransferTouched((prev) => ({ ...prev, amount: true }))}
+                  placeholder="0.00"
+                  aria-invalid={showAmountError || undefined}
+                  aria-describedby={showAmountError ? 'send-amount-error' : undefined}
+                  className="h-16 w-full border-0 bg-transparent p-0 pe-16 text-3xl font-semibold tabular-nums text-soot placeholder:text-soot-3 focus:outline-none focus:ring-0"
+                />
+                <div className="pointer-events-none absolute inset-y-0 end-4 flex items-center text-base font-semibold text-soot-2">
+                  {transferForm.selectedToken}
                 </div>
               </div>
-            )}
 
-            {transferStep === 'review' && (
-              <div className={`${dialogBodyClass} flex-1 space-y-6`}>
-                <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-4">
-                  <h3 className="text-base font-semibold text-slate-950">Transfer summary</h3>
-                  <div className="mt-4 space-y-3 text-sm">
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">From</span>
-                      <span className="font-mono text-right text-slate-900">{shortenAddress(userAddress)}</span>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">To</span>
-                      <span className="font-mono text-right text-slate-900">{shortenAddress(transferForm.recipientAddress)}</span>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">Amount</span>
-                      <span className="font-medium text-right text-slate-950">
-                        {transferForm.amount} {transferForm.selectedToken}
-                      </span>
-                    </div>
-                    {transferForm.selectedToken === 'SUI' && suiPrice && (
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="text-slate-500">USD value</span>
-                        <span className="text-right text-slate-900">
-                          ${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)}
-                        </span>
-                      </div>
-                    )}
-                    {transferForm.selectedToken === 'USDC' && (
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="text-slate-500">USD value</span>
-                        <span className="text-right text-slate-900">
-                          ${parseFloat(transferForm.amount).toFixed(2)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">Network</span>
-                      <span className="text-right text-slate-900">
-                        Sui {getCurrentNetwork() === 'mainnet' ? 'Mainnet' : 'Testnet'}
-                      </span>
-                    </div>
-                    {transferForm.memo && (
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="text-slate-500">Memo</span>
-                        <span className="max-w-40 truncate text-right text-slate-900">{transferForm.memo}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-[24px] border border-stone-200 bg-white p-4">
-                  <h4 className="flex items-center text-base font-semibold text-slate-950">
-                    <Shield className="mr-2 h-4 w-4 text-slate-600" />
-                    Security checklist
-                  </h4>
-                  <div className="mt-4 space-y-3 text-sm text-slate-600">
-                    <div className="flex items-center">
-                      <CheckCircle className="mr-2 h-4 w-4 text-emerald-600" />
-                      Recipient address format is valid
-                    </div>
-                    <div className="flex items-center">
-                      <CheckCircle className="mr-2 h-4 w-4 text-emerald-600" />
-                      Sufficient balance is available
-                    </div>
-                    <div className="flex items-center">
-                      <CheckCircle className="mr-2 h-4 w-4 text-emerald-600" />
-                      Gas fees are reserved for the transaction
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col-reverse gap-3 border-t border-stone-200 pt-5 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={() => setTransferStep('form')}
-                    className={`flex-1 ${secondaryActionClass}`}
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleTransferSubmit}
-                    disabled={isTransferring}
-                    className={`flex-1 ${primaryActionClass}`}
-                  >
-                    {isTransferring ? 'Confirming...' : 'Confirm transfer'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {transferStep === 'confirm' && (
-              <div className={`${dialogBodyClass} flex-1 py-10 text-center`}>
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-stone-100">
-                  <Clock className="h-8 w-8 animate-pulse text-slate-700" />
-                </div>
-                <h3 className="mt-5 text-lg font-medium text-slate-950">Processing transfer</h3>
-                <p className="mt-2 text-sm text-slate-500">
-                  Please wait while the transaction is submitted to the Sui network.
+              {showAmountError && (
+                <p id="send-amount-error" className="mt-2 flex items-start gap-2 text-[15px] leading-snug text-camwood-700">
+                  <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+                  {transferValidation.errors.amount || transferValidation.errors.balance}
                 </p>
-              </div>
-            )}
+              )}
 
-            {transferStep === 'success' && transferResult && (
-              <div className={`${dialogBodyClass} flex-1 py-8 text-center`}>
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
-                  <CheckCircle className="h-8 w-8 text-emerald-600" />
-                </div>
-                <h3 className="mt-5 text-lg font-medium text-slate-950">Transfer successful</h3>
-                <p className="mt-2 text-sm text-slate-500">
-                  {transferForm.amount} {transferForm.selectedToken} has been sent successfully.
-                </p>
-
-                {transferResult.digest && (
-                  <div className="mt-5 rounded-[24px] border border-stone-200 bg-stone-50/70 p-4 text-left">
-                    <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                      Transaction hash
-                    </p>
-                    <div className="mt-3 flex items-start justify-between gap-3">
-                      <span className="break-all font-mono text-xs text-slate-700">
-                        {transferResult.digest}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(transferResult.digest || '')}
-                        className={subtleIconButtonClass}
-                        aria-label="Copy transaction hash"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <a
-                      href={`https://${getCurrentNetwork() === 'mainnet' ? '' : 'testnet.'}suivision.xyz/txblock/${transferResult.digest}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 inline-flex items-center text-sm font-medium text-slate-700 transition hover:text-slate-950"
-                    >
-                      View on explorer
-                      <ExternalLink className="ml-2 h-4 w-4" />
-                    </a>
-                  </div>
-                )}
-
+              <div className="mt-3 flex flex-wrap gap-2">
+                {getQuickPercentages().map((percentage) => (
+                  <button
+                    key={percentage}
+                    type="button"
+                    onClick={() => {
+                      setTransferTouched((prev) => ({ ...prev, amount: true }));
+                      setPercentageAmount(percentage);
+                    }}
+                    className={sendChipClass}
+                  >
+                    {percentage}%
+                  </button>
+                ))}
                 <button
                   type="button"
-                  onClick={resetTransferDialog}
-                  className={`mt-6 w-full ${primaryActionClass}`}
+                  onClick={() => {
+                    setTransferTouched((prev) => ({ ...prev, amount: true }));
+                    setMaxAmount();
+                  }}
+                  className={sendChipClass}
                 >
-                  Done
+                  Max
                 </button>
               </div>
+
+              {transferForm.amount && !isNaN(parseFloat(transferForm.amount)) && (
+                <p className="mt-3 text-[15px] text-soot-2">
+                  {transferForm.selectedToken === 'SUI' && suiPrice && (
+                    <>Approx. ${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)} USD</>
+                  )}
+                  {transferForm.selectedToken === 'USDC' && (
+                    <>Approx. ${parseFloat(transferForm.amount).toFixed(2)} USD</>
+                  )}
+                </p>
+              )}
+
+              {transferForm.selectedToken === 'SUI' && !gasError && (
+                <p className="mt-3 text-[15px] leading-snug text-soot-2">
+                  The 25%, 50%, 75% and Max buttons leave {getCurrentNetwork() === 'mainnet' ? '0.015' : '0.01'} SUI for the network fee.
+                </p>
+              )}
+
+              {gasError && (
+                <div className="mt-3">
+                  <Notice
+                    tone="danger"
+                    title="Check your SUI balance"
+                    action={
+                      <Button size="sm" onClick={() => setGasError(null)}>
+                        Dismiss
+                      </Button>
+                    }
+                  >
+                    <p>{gasError}</p>
+                  </Notice>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
+                aria-expanded={showAdvancedOptions}
+                aria-controls="send-more-options"
+                className="-mx-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-base font-semibold text-soot hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                Add a note
+                <ChevronDown aria-hidden className={`h-5 w-5 text-soot-3 transition-transform ${showAdvancedOptions ? 'rotate-180' : ''}`} />
+              </button>
+
+              {showAdvancedOptions && (
+                <div id="send-more-options" className="mt-1">
+                  <label htmlFor="send-memo" className="block text-[15px] text-soot-2">
+                    Note (optional)
+                  </label>
+                  <input
+                    id="send-memo"
+                    type="text"
+                    value={transferForm.memo || ''}
+                    onChange={(e) => setTransferForm(prev => ({ ...prev, memo: e.target.value }))}
+                    placeholder="What this transfer is for"
+                    className="mt-2 h-[52px] w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-soot placeholder:text-soot-3 focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                    maxLength={100}
+                  />
+                </div>
+              )}
+            </div>
+
+            {Object.keys(transferValidation.warnings).length > 0 && (
+              <div className="space-y-2">
+                {Object.entries(transferValidation.warnings).map(([key, warning]) => (
+                  <Notice key={key} tone="attention">
+                    <p>{warning}</p>
+                  </Notice>
+                ))}
+              </div>
             )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </div>
+        )}
+
+        {transferStep === 'review' && (
+          <div className="space-y-6">
+            <Facts
+              items={[
+                { label: 'From', value: <span className="font-mono text-[15px]">{shortenAddress(userAddress)}</span> },
+                {
+                  label: 'To',
+                  value: (
+                    <span className="break-all font-mono text-[15px]">{transferForm.recipientAddress}</span>
+                  ),
+                },
+                { label: 'Amount', value: `${transferForm.amount} ${transferForm.selectedToken}` },
+                ...(transferForm.selectedToken === 'SUI' && suiPrice
+                  ? [{ label: 'USD value', value: `$${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)}` }]
+                  : []),
+                ...(transferForm.selectedToken === 'USDC'
+                  ? [{ label: 'USD value', value: `$${parseFloat(transferForm.amount).toFixed(2)}` }]
+                  : []),
+                { label: 'Network', value: `Sui ${getCurrentNetwork() === 'mainnet' ? 'Mainnet' : 'Testnet'}` },
+                ...(transferForm.memo ? [{ label: 'Note', value: transferForm.memo }] : []),
+              ]}
+            />
+
+            <div>
+              <p className="text-base font-semibold text-soot">Checked before you send</p>
+              <ul className="mt-2 space-y-2 text-base text-soot-2">
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-leaf-600" />
+                  The address is in the right format
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-leaf-600" />
+                  Your balance covers this amount
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-leaf-600" />
+                  The network fee is set aside
+                </li>
+              </ul>
+            </div>
+
+            {Object.keys(transferValidation.warnings).length > 0 && (
+              <div className="space-y-2">
+                {Object.entries(transferValidation.warnings).map(([key, warning]) => (
+                  <Notice key={key} tone="attention">
+                    <p>{warning}</p>
+                  </Notice>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {transferStep === 'confirm' && (
+          <div role="status" className="py-8 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-paper-sunk">
+              <Clock aria-hidden className="h-8 w-8 animate-pulse text-soot-2 motion-reduce:animate-none" />
+            </div>
+            <p className="mt-5 text-[17px] font-semibold text-soot">Sending your transfer</p>
+            <p className="mt-1.5 text-base text-soot-2">
+              Please wait while it is sent to the Sui network.
+            </p>
+          </div>
+        )}
+
+        {transferStep === 'success' && transferResult && (
+          <div>
+            <Notice tone="done" role="status" title="Transfer sent">
+              <p>
+                {transferForm.amount} {transferForm.selectedToken} has been sent successfully.
+              </p>
+            </Notice>
+
+            {transferResult.digest && (
+              <div className="mt-5">
+                <p className="text-[15px] text-soot-2">Transfer reference</p>
+                <div className="mt-1 flex items-start justify-between gap-3">
+                  <span className="break-all font-mono text-sm text-soot">
+                    {transferResult.digest}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(transferResult.digest || '')}
+                    className={`-mt-2.5 shrink-0 ${iconButtonClass}`}
+                    aria-label="Copy transfer reference"
+                  >
+                    <Copy aria-hidden className="h-5 w-5" />
+                  </button>
+                </div>
+                <a
+                  href={`https://${getCurrentNetwork() === 'mainnet' ? '' : 'testnet.'}suivision.xyz/txblock/${transferResult.digest}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex min-h-[44px] items-center gap-2 text-base font-semibold text-soot underline decoration-slate-300 underline-offset-4 hover:decoration-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  View on explorer
+                  <ExternalLink aria-hidden className="h-4 w-4" />
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+      </Sheet>
 
       {/* Transaction History Modal */}
       <Dialog.Root open={isTransactionHistoryOpen} onOpenChange={setIsTransactionHistoryOpen}>

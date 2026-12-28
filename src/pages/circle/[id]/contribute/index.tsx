@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
 import { RefreshCw } from 'lucide-react';
-import { Button, ButtonLink, EmptyState, Facts, More, Screen, Section, Skeleton, StageHeader, Status, buttonClass } from '@/components/njangi';
+import { Button, ButtonLink, EmptyState, Facts, More, Notice, Screen, Section, Skeleton, StageHeader, Status, buttonClass } from '@/components/njangi';
 import type { EscrowStage } from '@/lib/cycle-escrow-collect';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { priceService } from '../../../../services/price-service';
@@ -73,6 +73,7 @@ import {
 import { RAMP_PROVIDER_LABELS, anyRampProviderEnabled, type RampProviderId } from '@/lib/ramp-geo';
 import { getCircleConfigFieldsFromDynamicFields } from '@/lib/circle-config';
 import { isRecoveryStopped, parseRecoveryStateValue } from '@/lib/circle-recovery-state';
+import { stopVoteFromConfig, stopVoteHref, type StopVoteReading } from '@/lib/dashboard-stop-vote';
 import {
   getMigrationLedgerFromDynamicFields,
   hasMemberAcknowledged,
@@ -207,6 +208,12 @@ interface Circle {
    * CircleConfig this page loads). Null when that state did not read.
    */
   stopped?: boolean | null;
+  /**
+   * A stop vote that is open or has passed, from the same CircleConfig read,
+   * as the circle page and the home page decide it (dashboard-stop-vote.ts).
+   * Shown as one notice that links to the vote; it changes nothing else here.
+   */
+  stopVote?: StopVoteReading;
 }
 
 // Define a type for the fields from the SUI object
@@ -1476,6 +1483,7 @@ export default function ContributeToCircle() {
         maxMembers: maxMembers, 
         pausedAfterCycle: isPausedAfterCycle,
         stopped: isRecoveryStopped(parseRecoveryStateValue(circleConfigFields)),
+        stopVote: stopVoteFromConfig(circleConfigFields, userAddress),
       });
       
       console.log('Contribute - Final walletId set in circle:', walletId);
@@ -3224,6 +3232,10 @@ export default function ContributeToCircle() {
         stopped: circle?.stopped,
         checking: !circle,
       });
+  // A stop vote that is open or has passed, and the circle not stopped: the
+  // header says so in place of "Active", and one notice links to the vote.
+  const liveStopVote =
+    !endedCopy && (circle?.stopVote?.status === 'open' || circle?.stopVote?.status === 'passed') ? circle.stopVote : null;
   const roundStatusCopy = roundMemberStatusCopy(roundStatus);
   const paymentStatusLabel = endedCopy
     ? endedCopy.depositTag
@@ -4327,7 +4339,17 @@ export default function ContributeToCircle() {
             <StageHeader
               back={{ href: '/dashboard', label: t('contribute.backToDashboard') }}
               title={pageTitle}
-              status={!loading && circle ? <Status onNight>{circleStatusLabel}</Status> : null}
+              status={
+                !loading && circle ? (
+                  liveStopVote ? (
+                    <Status onNight tone="attention">
+                      {liveStopVote.status === 'passed' ? 'Stop vote passed' : 'Stop vote open'}
+                    </Status>
+                  ) : (
+                    <Status onNight>{circleStatusLabel}</Status>
+                  )
+                ) : null
+              }
             >
               {!loading && circle ? (
                 <>
@@ -4349,6 +4371,37 @@ export default function ContributeToCircle() {
                 </>
               ) : null}
             </StageHeader>
+
+            {!loading && circle && liveStopVote && typeof id === 'string' ? (
+              <div data-testid="contribute-stop-vote-notice">
+                <Notice
+                  tone="info"
+                  title={
+                    liveStopVote.status === 'passed'
+                      ? 'The vote to stop this circle passed'
+                      : 'A vote to stop this circle is open'
+                  }
+                  action={
+                    <ButtonLink href={stopVoteHref(id)} tone="quiet" size="sm">
+                      {liveStopVote.status === 'passed'
+                        ? 'See how to stop the circle'
+                        : liveStopVote.viewer === 'can-vote'
+                          ? 'Read and vote'
+                          : 'See the vote'}
+                    </ButtonLink>
+                  }
+                >
+                  {liveStopVote.status === 'passed'
+                    ? 'Anyone in the circle can now stop it, and stopping sends every security deposit back to the member who paid it.'
+                    : liveStopVote.viewer === 'can-vote'
+                      ? "Your vote is needed. Read what stopping means on the circle's page, then vote."
+                      : liveStopVote.viewer === 'voted'
+                        ? "You have voted. You can follow the vote on the circle's page."
+                        : "Only members who were active when it was called can vote, and you are not one of them. You can follow it on the circle's page."}{' '}
+                  Until the circle is stopped, shares can still be paid and payouts collected.
+                </Notice>
+              </div>
+            ) : null}
 
             {loading ? (
               <div className="space-y-3" aria-busy="true">

@@ -6,7 +6,8 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { LoginButton } from '@/components/LoginButton';
 import GoalPotProgress from '@/components/goals/GoalPotProgress';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
-import { Button, Facts, Notice, Screen, Section, Skeleton, StageHeader, Status } from '@/components/njangi';
+import { Button, Facts, More, Notice, Screen, Section, Skeleton, StageHeader, Status } from '@/components/njangi';
+import { goalViewerRole, openerLine, receiverName, shortAddress } from '@/lib/goal-viewer-role';
 import { clearPostLoginDestination, rememberPostLoginDestination } from '@/lib/post-login-redirect';
 import { useZkLoginSigner } from '@/hooks/useZkLoginSigner';
 import { goalSponsorRequest } from '@/lib/goal-sponsorship';
@@ -59,10 +60,6 @@ function fmt(base: string | bigint, decimals: number): string {
 
 function amountIn(coin: SupportedCoin | null, base: string | bigint): string {
   return coin ? `${fmt(base, coin.decimals)} ${coin.symbol}` : UNSUPPORTED_COIN_LABEL;
-}
-
-function short(addr: string): string {
-  return addr.length > 12 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr;
 }
 
 export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
@@ -267,10 +264,12 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
     void runWithSigner(
       buildReleaseTx({ network, coinType: state.coinType, poolId }),
       120_000_000,
-      'Goal reached — pot released to the beneficiary! 🎉',
+      goalViewerRole(userAddress, state).isReceiver
+        ? 'Goal reached. The pot was paid to you! 🎉'
+        : 'Goal reached. The pot was paid to the receiver! 🎉',
       goalSponsorRequest('releaseGoal', poolId),
     );
-  }, [state, network, poolId, runWithSigner]);
+  }, [state, userAddress, network, poolId, runWithSigner]);
 
   const onCancel = useCallback(() => {
     if (!state) return;
@@ -287,7 +286,7 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
     void runWithSigner(
       buildCancelAfterDeadlineTx({ network, coinType: state.coinType, poolId }),
       60_000_000,
-      'Deadline passed — refunds are open.',
+      'The deadline passed. Refunds are open.',
       goalSponsorRequest('cancelGoalAfterDeadline', poolId),
     );
   }, [state, network, poolId, runWithSigner]);
@@ -357,6 +356,10 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
   const { coin } = view;
   const released = state.released;
   const cancelled = state.cancelled;
+  // Who the viewer is to this goal. Wording only: what they may do is `view`.
+  const role = goalViewerRole(userAddress, state);
+  const receiver = receiverName(role, state.beneficiary);
+  const opener = openerLine(role);
 
   const copyShare = async () => {
     if (typeof window === 'undefined') return;
@@ -368,19 +371,29 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
       toast.error(manualCopyMessage('link', link), { duration: 12000 });
       return;
     }
-    toast.success('Link copied — share it with friends!');
+    toast.success('Link copied. Share it with friends!');
+  };
+
+  // The receiver's full address, for anyone who wants to check it.
+  const copyReceiver = async () => {
+    const outcome = await copyToClipboard(state.beneficiary);
+    if (outcome === 'failed') {
+      toast.error(manualCopyMessage('address', state.beneficiary), { duration: 12000 });
+      return;
+    }
+    toast.success("Receiver's address copied.");
   };
 
   const day = (ms: number) =>
     new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  const beneficiaryOpenedIt = state.beneficiary.toLowerCase() === state.admin.toLowerCase();
   const reached = view.goalMet && !cancelled;
+  const open = !released && !cancelled && !reached;
 
   // What is happening, in a word and in a sentence.
   const status = cancelled
-    ? { tone: 'danger' as const, word: 'Cancelled', line: 'Cancelled — refunds open' }
+    ? { tone: 'danger' as const, word: 'Cancelled', line: 'Cancelled. Refunds are open.' }
     : released
-      ? { tone: 'done' as const, word: 'Paid out', line: `Released to ${short(state.beneficiary)}` }
+      ? { tone: 'done' as const, word: 'Paid out', line: `Paid out to ${receiver}` }
       : reached
         ? { tone: 'attention' as const, word: 'Goal reached', line: 'The goal is reached 🎉' }
         : view.deadlinePassed
@@ -390,6 +403,75 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
   // The one next step for this viewer, when it is a single tap.
   const deadlineRefunds = view.canCancelDeadline && !view.canCancelAdmin && !view.canRefund;
   const cancelNow = view.canCancelAdmin && view.deadlinePassed && !view.canRefund;
+  // Nothing to pay out, refund or cancel right now: the pot is still filling.
+  const filling =
+    !view.canRelease && !view.canRefund && !deadlineRefunds && !cancelNow && !released && view.canContribute;
+  // A goal fills because people hear about it, so sharing is the next step
+  // for the person it is for and the person who opened it.
+  const shareIsNext = filling && (role.isReceiver || role.isOpener);
+
+  // The stage's "Chip in" only brings the form into view; paying is the form's own button.
+  const goToChipIn = () => {
+    const target = document.getElementById('goal-chip-in-amount') ?? document.getElementById('chip-in');
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  };
+
+  // Paying in. Gated pools included; the handler resolves the caller's
+  // attestation and explains when verification is missing.
+  const chipIn =
+    view.canContribute && coin ? (
+      <>
+        {/* What happens to the money, before anyone pays. */}
+        <ul className="list-disc space-y-2 ps-5 text-base leading-relaxed text-soot">
+          <li>
+            The whole pot goes to{' '}
+            {role.isReceiver ? (
+              'you'
+            ) : (
+              <span className="font-semibold" dir="ltr">{receiver}</span>
+            )}
+            {!role.isReceiver && role.receiverOpenedIt ? ', who opened this goal' : ''}. This can&apos;t be changed.
+          </li>
+          <li>{payoutRule(view)}</li>
+          <li>
+            {role.isOpener
+              ? "You can't take your money back before then unless you cancel this goal."
+              : "You can't take your money back before then unless the person who opened this goal cancels it."}
+          </li>
+          {role.isReceiver ? null : <li>Chip in only if you know and trust the person receiving the pot.</li>}
+        </ul>
+        {userAddress ? (
+          <div className="mt-5">
+            <label htmlFor="goal-chip-in-amount" className="mb-2 block text-base font-semibold">
+              Amount
+            </label>
+            <div className="flex items-baseline gap-3 rounded-2xl border border-slate-300 bg-white px-4 py-2 focus-within:border-soot">
+              <input
+                id="goal-chip-in-amount"
+                type="number"
+                inputMode="decimal"
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                placeholder="0.00"
+                min="0"
+                step="0.01"
+                className="min-h-[44px] w-full min-w-0 border-0 bg-transparent p-0 text-2xl font-semibold text-soot placeholder:text-soot-3 focus:outline-none focus:ring-0 md:font-display md:font-bold"
+              />
+              <span className="shrink-0 text-[17px] font-semibold">{coin.symbol}</span>
+            </div>
+            <Button tone="ink" full className="mt-4" onClick={onContribute} disabled={busy}>
+              Chip in
+            </Button>
+          </div>
+        ) : (
+          <SignInHere poolId={poolId} reason="Sign in to chip in. You'll come straight back here." />
+        )}
+        {view.myAmount > BigInt(0) ? (
+          <p className="mt-3 text-base text-soot-2">You have chipped in {amountIn(coin, view.myAmount)} so far.</p>
+        ) : null}
+      </>
+    ) : null;
 
   return (
     <Screen
@@ -400,7 +482,9 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
             back={back}
             title={state.name || 'Shared goal'}
             status={<Status tone={status.tone} onNight>{status.word}</Status>}
-          />
+          >
+            Shared goal{opener ? `. ${opener}` : ''}
+          </StageHeader>
 
           {/* The pot */}
           <div className="mt-6 flex flex-col items-center">
@@ -417,28 +501,51 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
                       {fmt(view.total, coin.decimals)}
                     </span>
                     <span className="mt-1.5 text-[15px] leading-tight text-mist-2">
-                      {view.hasAmount ? `of ${fmt(view.target, coin.decimals)} ${coin.symbol}` : `${coin.symbol} pooled`}
+                      {view.hasAmount ? `of ${fmt(view.target, coin.decimals)} ${coin.symbol}` : `${coin.symbol} in the pot`}
                     </span>
                   </>
                 ) : undefined
               }
               label={
                 cancelled
-                  ? 'Cancelled — refunds open'
+                  ? status.line
                   : released
-                    ? `Released to ${short(state.beneficiary)}`
+                    ? status.line
                     : !coin
                       ? `Amounts in an ${UNSUPPORTED_COIN_LABEL}`
                       : view.hasAmount
                         ? `${fmt(view.total, coin.decimals)} of ${fmt(view.target, coin.decimals)} ${coin.symbol}${view.hasReleaseDate ? ` · by ${new Date(view.targetMs).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}`
-                        : `${fmt(view.total, coin.decimals)} ${coin.symbol} pooled`
+                        : `${fmt(view.total, coin.decimals)} ${coin.symbol} in the pot`
               }
             />
             {!coin ? <p className="mt-3 text-center text-base text-mist-2">Amounts in an {UNSUPPORTED_COIN_LABEL}</p> : null}
-            <p className="mt-4 max-w-prose text-center text-base leading-relaxed text-mist-2">
-              The whole pot goes to <span className="font-semibold text-mist">{short(state.beneficiary)}</span>
-              {beneficiaryOpenedIt ? ', who opened this goal' : ''}.
-              {!released && !cancelled && !reached ? ` ${payoutRule(view)}` : ''}
+            {/* What is happening, said to this viewer. The receiver hears "you" first. */}
+            <p className="mt-4 max-w-prose text-center text-[17px] leading-relaxed text-mist-2">
+              {cancelled ? (
+                <>
+                  <span className="font-semibold text-mist">This goal was cancelled.</span>{' '}
+                  {role.isReceiver ? 'The pot was for you, but nothing is paid out.' : 'Nothing is paid out.'}{' '}
+                  Everyone who chipped in can take their money back.
+                </>
+              ) : role.isReceiver ? (
+                <>
+                  <span className="font-semibold text-mist">
+                    {released ? 'This pot was for you.' : 'This pot is for you.'}
+                  </span>{' '}
+                  {released
+                    ? `The whole pot, ${amountIn(coin, view.total)}, was paid to you.`
+                    : reached
+                      ? ''
+                      : `${payoutRule(view)} The whole pot is paid to you.`}
+                </>
+              ) : (
+                <>
+                  {released ? 'The whole pot went to ' : 'The whole pot goes to '}
+                  <span className="font-semibold text-mist" dir="ltr">{receiver}</span>
+                  {role.receiverOpenedIt ? ', who opened this goal' : ''}.
+                  {open ? ` ${payoutRule(view)}` : ''}
+                </>
+              )}
             </p>
           </div>
 
@@ -448,19 +555,21 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
               <>
                 <p className="text-[17px] leading-relaxed text-mist">
                   <span className="font-semibold">The goal is reached 🎉</span>{' '}
-                  Release the full pot ({amountIn(coin, view.total)}) to {short(state.beneficiary)}.
+                  {role.isReceiver
+                    ? `Collect the full pot (${amountIn(coin, view.total)}). It is paid to you.`
+                    : `Release the full pot (${amountIn(coin, view.total)}) to ${receiver}. Anyone here can do this.`}
                 </p>
                 <Button tone="gold" full onClick={onRelease} disabled={busy}>
-                  Release the pot
+                  {role.isReceiver ? 'Collect the pot' : 'Release the pot'}
                 </Button>
               </>
             ) : view.canRefund ? (
               <>
                 <p className="text-[17px] leading-relaxed text-mist">
-                  <span className="font-semibold">Claim your refund.</span>{' '}
+                  <span className="font-semibold">Take your money back.</span>{' '}
                   {view.contributionUnknown
-                    ? "This goal was cancelled. We couldn't check what you chipped in. If you paid in, you can take it back."
-                    : `This goal was cancelled. You can take back your ${amountIn(coin, view.myAmount)}.`}
+                    ? "We couldn't check what you chipped in just now. If you paid in, you can take it back."
+                    : `You chipped in ${amountIn(coin, view.myAmount)}. You can take it back now.`}
                 </p>
                 <Button tone="gold" full onClick={onRefund} disabled={busy}>
                   {view.contributionUnknown ? 'Take your refund' : `Refund ${amountIn(coin, view.myAmount)}`}
@@ -468,30 +577,48 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
               </>
             ) : deadlineRefunds ? (
               <>
-                <p className="text-[17px] leading-relaxed text-mist">{status.line}</p>
+                <p className="text-[17px] leading-relaxed text-mist">
+                  {status.line} Open refunds so everyone can take back what they put in.
+                </p>
                 <Button tone="gold" full onClick={onCancelDeadline} disabled={busy}>
-                  Deadline passed — open refunds
+                  Open refunds
                 </Button>
               </>
             ) : cancelNow ? (
               <>
                 <p className="text-[17px] leading-relaxed text-mist">{status.line}</p>
                 <Button tone="gold" full onClick={() => setConfirmingCancel(true)} disabled={busy}>
-                  Cancel goal &amp; open refunds
+                  Cancel goal and open refunds
                 </Button>
               </>
             ) : released ? (
               <p className="text-center text-[17px] font-medium leading-relaxed text-mist" role="status">
-                Released {amountIn(coin, view.total)} to the beneficiary. 🎉
+                {role.isReceiver
+                  ? 'Nothing more to do here. 🎉'
+                  : `${amountIn(coin, view.total)} was paid to the receiver. 🎉`}
               </p>
-            ) : view.canContribute ? null : cancelled && userAddress ? (
+            ) : filling ? (
+              shareIsNext ? (
+                <p className="text-[17px] leading-relaxed text-mist">
+                  <span className="font-semibold">Next: share the link.</span>{' '}
+                  Anyone with it can chip in{role.isReceiver ? ' to your pot' : ''}.
+                </p>
+              ) : (
+                <Button tone="gold" full onClick={goToChipIn}>
+                  Chip in
+                </Button>
+              )
+            ) : cancelled && userAddress ? (
               <p className="text-center text-[17px] leading-relaxed text-mist-2">
-                This goal was cancelled. There is nothing for you to do here.
+                There is nothing for you to do here.
               </p>
             ) : null}
-            <Button tone="quiet" onNight full size="sm" onClick={copyShare}>
-              Share
-            </Button>
+            {/* A cancelled goal takes no more money, so there is nothing to invite anyone to. */}
+            {cancelled ? null : (
+              <Button tone={shareIsNext ? 'gold' : 'quiet'} onNight={!shareIsNext} full size={shareIsNext ? 'md' : 'sm'} onClick={copyShare}>
+                {shareIsNext ? 'Copy the link to share' : 'Share'}
+              </Button>
+            )}
           </div>
         </>
       }
@@ -507,50 +634,10 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
         </div>
       ) : null}
 
-      {/* Contribute — gated pools included; the handler resolves the
-          caller's attestation and explains when verification is missing. */}
-      {view.canContribute && coin ? (
+      {/* Everyone but the receiver pays in first. The receiver finds it lower down. */}
+      {chipIn && !role.isReceiver ? (
         <Section id="chip-in" title="Chip in to the pot" intro="Add what you want.">
-          {/* What happens to the money, before anyone pays. */}
-          <ul className="list-disc space-y-2 ps-5 text-base leading-relaxed text-soot">
-            <li>
-              The whole pot goes to{' '}
-              <span className="break-all font-mono text-[15px]" dir="ltr">{state.beneficiary}</span>
-              {beneficiaryOpenedIt ? ', who opened this goal' : ''}. This can&apos;t be changed.
-            </li>
-            <li>{payoutRule(view)}</li>
-            <li>You can&apos;t take your money back before then unless the person who opened this goal cancels it.</li>
-            <li>Chip in only if you know and trust the person receiving the pot.</li>
-          </ul>
-          {userAddress ? (
-            <div className="mt-5">
-              <label htmlFor="goal-chip-in-amount" className="mb-2 block text-base font-semibold">
-                Amount
-              </label>
-              <div className="flex items-baseline gap-3 rounded-2xl border border-slate-300 bg-white px-4 py-3 focus-within:border-soot">
-                <input
-                  id="goal-chip-in-amount"
-                  type="number"
-                  inputMode="decimal"
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                  placeholder="0.00"
-                  min="0"
-                  step="0.01"
-                  className="w-full min-w-0 border-0 bg-transparent p-0 text-2xl font-semibold text-soot placeholder:text-soot-3 focus:outline-none focus:ring-0 md:font-display md:font-bold"
-                />
-                <span className="shrink-0 text-[17px] font-semibold">{coin.symbol}</span>
-              </div>
-              <Button tone="gold" full className="mt-4" onClick={onContribute} disabled={busy}>
-                Chip in
-              </Button>
-            </div>
-          ) : (
-            <SignInHere poolId={poolId} reason="Sign in to chip in. You'll come straight back here." />
-          )}
-          {view.myAmount > BigInt(0) ? (
-            <p className="mt-3 text-base text-soot-2">You have chipped in {amountIn(coin, view.myAmount)} so far.</p>
-          ) : null}
+          {chipIn}
         </Section>
       ) : null}
 
@@ -567,53 +654,86 @@ export default function GoalPoolPanel({ poolId, network, userAddress }: Props) {
               label: 'Goal',
               value: view.hasAmount ? amountIn(coin, view.target) : 'No set amount',
             },
-            { label: 'Collected', value: amountIn(coin, view.total) },
-            ...(view.hasReleaseDate ? [{ label: 'Pays out on', value: day(view.targetMs) }] : []),
+            {
+              label: released ? 'Collected' : 'In the pot',
+              value:
+                view.hasAmount && coin
+                  ? `${fmt(view.total, coin.decimals)} of ${fmt(view.target, coin.decimals)} ${coin.symbol}`
+                  : amountIn(coin, view.total),
+            },
+            ...(view.hasReleaseDate && !released
+              ? [{ label: cancelled ? 'Was due to pay out on' : 'Pays out on', value: day(view.targetMs) }]
+              : []),
             ...(view.deadlineMs > 0 ? [{ label: 'Deadline', value: day(view.deadlineMs) }] : []),
             {
               label: 'Chipped in',
-              value: `${state.contributorCount} contributor${state.contributorCount === 1 ? '' : 's'}`,
+              value:
+                state.contributorCount === 0
+                  ? 'Nobody yet'
+                  : `${state.contributorCount} ${state.contributorCount === 1 ? 'person' : 'people'}`,
             },
             ...(view.myAmount > BigInt(0) ? [{ label: 'Your part', value: amountIn(coin, view.myAmount) }] : []),
             ...(state.requiresAttestation ? [{ label: 'To chip in', value: 'Verification required' }] : []),
+            {
+              label: 'Receiver',
+              value: role.isReceiver ? (
+                'You'
+              ) : (
+                <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                  <span dir="ltr">{receiver}</span>
+                  <Button tone="quiet" size="sm" onClick={copyReceiver} aria-label="Copy the receiver's full address">
+                    Copy
+                  </Button>
+                </span>
+              ),
+              note: cancelled || released ? undefined : "Fixed when the goal was opened. This can't be changed.",
+            },
+            {
+              label: 'Opened by',
+              value: role.isOpener ? 'You' : role.receiverOpenedIt ? 'The receiver' : <span dir="ltr">{shortAddress(state.admin)}</span>,
+            },
           ]}
         />
       </Section>
 
-      <Section title="Who receives the pot" intro="Fixed when the goal was opened. This can&apos;t be changed.">
-        <p className="break-all rounded-2xl bg-paper-sunk px-4 py-3 font-mono text-[15px] leading-relaxed text-soot" dir="ltr">
-          {state.beneficiary}
-        </p>
-        <p className="mt-2 text-base text-soot-2">
-          Beneficiary {short(state.beneficiary)}
-          {beneficiaryOpenedIt ? ', who opened this goal' : ''}.
-        </p>
-      </Section>
-
-      {!released ? (
-        <Section title={cancelled ? 'This goal was cancelled' : 'If it is cancelled'}>
+      {/* Once the goal is reached it can no longer be cancelled, so there is nothing to explain. */}
+      {!released && !reached ? (
+        <Section title={cancelled ? 'What cancelled means' : 'If it is cancelled'}>
           <p className="max-w-prose text-base leading-relaxed text-soot">
             {cancelled
-              ? 'Everyone who paid in can now take their money back.'
+              ? 'Nobody can chip in any more and the pot will not be paid out. Everyone who paid in can take their money back, whenever they like.'
               : 'Everyone who chipped in will be able to take their money back, and nobody can chip in again.'}
           </p>
-          {!cancelled ? <p className="mt-2 max-w-prose text-base leading-relaxed text-soot-2">{payoutRule(view)}</p> : null}
+          {!cancelled ? (
+            <p className="mt-2 max-w-prose text-base leading-relaxed text-soot-2">
+              {role.isOpener
+                ? 'Only you can cancel this goal, and only before it is reached.'
+                : 'Only the person who opened this goal can cancel it, and only before it is reached.'}
+            </p>
+          ) : null}
           {/* Organizer / deadline controls */}
           {(view.canCancelAdmin || view.canCancelDeadline) && !view.canRefund && !deadlineRefunds && !cancelNow ? (
             <div className="mt-4 flex flex-wrap gap-2">
               {view.canCancelAdmin ? (
                 <Button tone="quiet" onClick={() => setConfirmingCancel(true)} disabled={busy}>
-                  Cancel goal &amp; open refunds
+                  Cancel goal and open refunds
                 </Button>
               ) : null}
               {view.canCancelDeadline && !view.canCancelAdmin ? (
                 <Button tone="quiet" onClick={onCancelDeadline} disabled={busy}>
-                  Deadline passed — open refunds
+                  Open refunds
                 </Button>
               ) : null}
             </div>
           ) : null}
         </Section>
+      ) : null}
+
+      {/* The receiver can add to their own pot (the contract allows it), but it is not their next step. */}
+      {chipIn && role.isReceiver ? (
+        <More id="chip-in" summary="Add to your own pot">
+          {chipIn}
+        </More>
       ) : null}
 
       <ConfirmationModal

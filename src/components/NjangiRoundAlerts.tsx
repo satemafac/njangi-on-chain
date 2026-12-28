@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, CheckCircle2, Coins, Hourglass, UserPlus, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Coins, Hourglass, UserPlus, Vote, type LucideIcon } from 'lucide-react';
 import { ButtonLink } from '@/components/njangi';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
@@ -23,6 +23,7 @@ import {
   type CircleJoinRequestPrompt,
 } from '@/lib/pending-join-requests';
 import type { CircleMemberDepositPrompt } from '@/lib/member-deposit-prompt';
+import type { StopVotePrompt } from '@/lib/dashboard-stop-vote';
 import { COLLECT_ANCHOR, circleIdSetKey } from '@/lib/circle-primary-action';
 import { roundAlertsHeadingKey } from '@/lib/round-alerts-heading';
 import { roundScanCircles, roundScanKey, type RoundScanCircle } from '@/lib/round-scan-key';
@@ -51,6 +52,15 @@ interface NjangiRoundAlertsProps {
    * has no entry here: it is never shown as unpaid or as zero.
    */
   depositPrompts?: CircleMemberDepositPrompt[];
+  /**
+   * "A vote to stop <circle> is open" and "The vote to stop <circle> passed",
+   * one per circle whose vote the page read (dashboard-stop-vote.ts). A vote
+   * that could not be read has no entry here and is never shown as "no vote":
+   * the page lists that circle in unreadablePromptCircleIds. They rank under
+   * money due and above the organizer's steps, so the stage never says "You
+   * are up to date in every circle" while one is open.
+   */
+  stopVotePrompts?: StopVotePrompt[];
   /**
    * The circles where it is this member's turn to collect: the pot is full,
    * they are its recipient, and the payout can still be collected. Called
@@ -133,7 +143,7 @@ type ActionableAlert = MemberAlert | AdminOpenRoundAlert;
  * to the circle's contribute or manage page, where the signing flow lives.
  * It is drawn on the black stage.
  */
-export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [], onRoundStepsChange, nothingDueNote, promptsPending = false, unreadablePromptCircleIds = [], onYourTurnChange, refreshToken = 0 }: NjangiRoundAlertsProps) {
+export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPrompts = [], depositPrompts = [], stopVotePrompts = [], onRoundStepsChange, nothingDueNote, promptsPending = false, unreadablePromptCircleIds = [], onYourTurnChange, refreshToken = 0 }: NjangiRoundAlertsProps) {
   const { t } = useTranslation();
   const [alerts, setAlerts] = useState<ActionableAlert[]>([]);
   const [loading, setLoading] = useState(false);
@@ -385,6 +395,14 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
       action: 'Pay security deposit',
       Icon: Hourglass,
     })),
+    ...stopVotePrompts.map((p) => ({
+      key: `stop-vote-${p.circleId}`,
+      href: p.href,
+      title: p.title,
+      body: p.body,
+      action: p.action,
+      Icon: Vote,
+    })),
     ...grouped.adminOpen.map((a) => ({
       key: `admin-${a.circleId}`,
       href: `/circle/${a.circleId}/manage`,
@@ -426,7 +444,8 @@ export function NjangiRoundAlerts({ circles, userAddress, network, joinRequestPr
             roundAlerts: shown.length,
             unreadableRounds: uncheckedCount,
             depositPrompts: depositPrompts.length,
-            joinRequestPrompts: joinRequestPrompts.length,
+            // A stop vote is a next step that is not about a round.
+            joinRequestPrompts: joinRequestPrompts.length + stopVotePrompts.length,
           }),
         )}
       </h2>
