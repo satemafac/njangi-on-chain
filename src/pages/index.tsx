@@ -18,6 +18,7 @@ import { webApplication, website } from '../lib/structured-data';
 import { Seo } from '../components/Seo';
 import { WovenBand, buttonClass } from '../components/njangi';
 import LandingHeader from '../components/landing/LandingHeader';
+import HeroStage from '../components/landing/HeroStage';
 import CircleExample from '../components/landing/CircleExample';
 import NamesLight from '../components/landing/NamesLight';
 import { CIRCLE_NAMES } from '../components/landing/globe-circles';
@@ -487,22 +488,33 @@ export default function Home() {
         />
 
         <main id="main">
-          {/* ============ THE STAGE: what it is, and one circle going round ============ */}
-          <div className={`${bandClass} grid gap-x-16 gap-y-10 pb-12 pt-[76px] lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:pb-20 lg:pt-[116px]`}>
-            <section aria-labelledby="hero-title">
+          {/* ============ THE STAGE: what it is, over the globe of circles ============ */}
+          <HeroStage
+            globeStrings={{
+              alsoCalled: t('landing.globe.alsoCalled'),
+              nearby: t('landing.globe.nearby'),
+              readMore: t('landing.globe.readMore'),
+              hintHover: t('landing.globe.hintHover'),
+              hintTouch: t('landing.globe.hintTouch'),
+            }}
+          >
+            <section
+              aria-labelledby="hero-title"
+              className="mx-auto flex h-full max-w-[1100px] flex-col items-center px-5 pt-[calc(60px+6svh)] text-center sm:px-8 md:pt-[calc(60px+9svh)]"
+            >
               <p className="text-[15px] font-semibold leading-6 text-gold sm:text-[16px]">
                 {t('landing.eyebrow')}
               </p>
               <span className="sr-only">{t('landing.heritageAlso')}</span>
               <h1
                 id="hero-title"
-                className="mt-3 text-balance font-display font-semibold leading-[1.08] text-mist"
-                style={{ fontSize: 'clamp(1.875rem, 1.3rem + 2.5vw, 3.25rem)' }}
+                className="mt-3 max-w-[26ch] text-balance font-display font-semibold leading-[1.08] text-mist"
+                style={{ fontSize: 'clamp(1.875rem, 1.3rem + 2.6vw, 3.25rem)' }}
               >
                 {t('landing.heroTitle')}
               </h1>
 
-              <div className="mt-7 flex flex-col gap-x-7 gap-y-2 sm:flex-row sm:items-center">
+              <div className="mt-7 flex flex-col items-center gap-x-7 gap-y-2 sm:flex-row">
                 {account ? (
                   <Link href="/dashboard" className={goldButtonClass}>
                     {t('nav.openDashboard')}
@@ -513,30 +525,30 @@ export default function Home() {
                     {t('landing.heroPrimaryCta')}
                   </button>
                 )}
-                <ChevronLink href="#how" onClick={scrollToHow} className="justify-center lg:hidden">
+                <ChevronLink href="#how" onClick={scrollToHow} className="justify-center">
                   {t('landing.exploreHowItWorks')}
                 </ChevronLink>
               </div>
-              <p className="mt-3 text-[15px] leading-6 text-mist-3">{t('landing.heroCtaReassure')}</p>
-
-              <p className="mt-7 max-w-[38rem] text-[17px] leading-7 text-mist-2">
-                {t('landing.heroSubtitle')}
+              <p className="mt-3 max-w-[34rem] text-balance text-[15px] leading-6 text-mist-3">
+                {t('landing.heroCtaReassure')}
               </p>
-
-              <p className="mt-6 flex max-w-[38rem] items-start gap-2.5 text-[15px] leading-6 text-mist-2">
+              <p className="mt-4 flex max-w-[34rem] items-start gap-2.5 text-start text-[15px] leading-6 text-mist-2">
                 <span aria-hidden className="mt-[0.5em] h-2 w-2 shrink-0 rounded-full bg-gold" />
                 {t('landing.testnetNote')}
               </p>
             </section>
+          </HeroStage>
 
+          {/* ============ One circle going round, step by step ============ */}
+          <div className={`${bandClass} grid items-center gap-x-16 gap-y-8 py-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:py-24`}>
+            <p className="max-w-[38rem] text-[17px] leading-7 text-mist-2 lg:text-[19px] lg:leading-8">
+              {t('landing.heroSubtitle')}
+            </p>
             <div id="how" className="scroll-mt-[72px] md:mx-auto md:w-full md:max-w-[560px] md:rounded-[28px] md:bg-night-tile md:p-8 lg:max-w-none">
               <CircleExample />
             </div>
           </div>
 
-          <WovenBand />
-
-          {/* ============ WHAT YOU OWE, WHAT PROTECTS YOU ============ */}
           <section aria-labelledby="terms-title" className={`${bandClass} py-12 md:py-24`}>
             <h2 id="terms-title" className={sectionTitleClass}>
               What you owe, and what protects you

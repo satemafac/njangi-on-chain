@@ -1528,19 +1528,22 @@ The Njangi On-Chain Team`;
 
   // What the answers so far add up to, for the picture and the review.
   const seatCount = clampMembers(formData.numberOfMembers);
+  // The member whose turn it is pays nothing in their own round (the contract
+  // refuses it), so a round's pot is everyone else's share.
+  const payersPerRound = Math.max(seatCount - 1, 1);
   const hasShare = formData.contributionAmountLocal > 0;
   const shareText = hasShare ? formatCurrency(formData.contributionAmountLocal, formData.selectedCurrency) : null;
   const shareInCoin = hasShare
     ? formatCreateCoinAmount({ coin: circleCoin, usd: formData.contributionAmountUSD, sui: formData.contributionAmount })
     : null;
   const potText = hasShare
-    ? formatCurrency(formData.contributionAmountLocal * seatCount, formData.selectedCurrency)
+    ? formatCurrency(formData.contributionAmountLocal * payersPerRound, formData.selectedCurrency)
     : null;
   const potInCoin = hasShare
     ? `≈ ${formatCreateCoinAmount({
         coin: circleCoin,
-        usd: formData.contributionAmountUSD * seatCount,
-        sui: formData.contributionAmount * seatCount,
+        usd: formData.contributionAmountUSD * payersPerRound,
+        sui: formData.contributionAmount * payersPerRound,
       })}`
     : null;
   const depositText =
@@ -1563,7 +1566,7 @@ The Njangi On-Chain Team`;
   const lapSpacing = payoutSpacingDays(formData.cycleLength, seatCount);
   const weekSetsThePace = lapSpacing !== null && lapSpacing < MIN_ROUND_WINDOW_DAYS;
   const previewSentence = hasShare
-    ? `${seatCount} people each put in ${shareText} ${paceWords}. Each round, one person collects ${potText}.`
+    ? `${seatCount} people take turns. Each round, ${payersPerRound} put in ${shareText} and the other one collects ${potText}.`
     : `${seatCount} people take turns to collect the pot.`;
   const potNote = 'pot each round';
   // What each "how fast" choice really sets (circle-quick-start.ts).
@@ -2453,8 +2456,8 @@ The Njangi On-Chain Team`;
                   </Stepper>
                   {potText && (
                     <p className="mt-5 text-base leading-relaxed text-soot-2">
-                      With {seatCount} people, the pot each round is{' '}
-                      <span className="font-semibold text-soot">{potText}</span>.
+                      Each round, {payersPerRound} people pay and the one whose turn it is collects{' '}
+                      <span className="font-semibold text-soot">{potText}</span>. Nobody pays in their own round.
                     </p>
                   )}
                 </Question>
