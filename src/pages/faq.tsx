@@ -44,7 +44,7 @@ export default function FAQPage() {
         {
           id: "how-to-start",
           question: "How do I get started with Njangi On-Chain?",
-          answer: "Getting started is simple: 1) Click 'Login' and sign in with your Google, Facebook or Apple account using zkLogin, 2) Create a new savings circle, or join one from the invite link its organiser sends you, 3) Agree the contribution amount and rotation order with your group, 4) Post your security deposit and start contributing. There is no seed phrase to write down; contributions are paid in USDC."
+          answer: "Getting started is simple: 1) Click 'Login' and sign in with your Google, Facebook or Apple account, 2) Create a new savings circle, or join one from the invite link its organiser sends you, 3) Agree the contribution amount and rotation order with your group, 4) Post your security deposit and start contributing. There is no seed phrase to write down; contributions are paid in USDC."
         },
         {
           id: "cost-to-use",
@@ -64,17 +64,17 @@ export default function FAQPage() {
         {
           id: "how-its-different",
           question: "How is Njangi On-Chain different from traditional savings circles?",
-          answer: "The circle is the same; what changes is who holds the money and who keeps the record. 1) Nobody holds the pot — each cycle's contributions sit in escrow that only the scheduled recipient can open, 2) the rotation runs to the order your circle agreed rather than to memory, 3) every contribution and payout is on a shared record any member can check, 4) stopping a circle early goes to a member vote, and a stopped circle returns each member's security deposit, and 5) a circle can span countries, so family abroad can take part."
+          answer: "The circle is the same; what changes is who holds the money and who keeps the record. 1) Nobody holds the pot — each round's contributions sit in escrow that only the scheduled recipient can open, 2) the rotation runs to the order your circle agreed rather than to memory, 3) every contribution and payout is on a shared record any member can check, 4) stopping a circle early goes to a member vote, and a stopped circle returns each member's security deposit, and 5) a circle can span countries, so family abroad can take part."
         },
         {
           id: "smart-contracts-work",
           question: "How is the money actually held?",
-          answer: "Each cycle's contributions are held by a contract — a set of rules fixed before anyone pays in. It holds the contributions in escrow, releases the pot to the member whose turn it is under the rotation order your circle agreed, records every contribution and payout on chain, and applies the same rules to everyone. The rotation order is set by the circle admin before the circle starts, not drawn at random; the admin can change it only before the circle starts or while the circle is paused between rounds, and every change is recorded on chain. During the testnet pilot, Njangi holds the contract's upgrade key so we can fix bugs, and every upgrade is public on the Sui blockchain. Before mainnet, that key moves to a multi-signature account, so no upgrade can happen without several people approving it, and we'll publish our upgrade policy."
+          answer: "Each round's contributions are held by a contract — a set of rules fixed before anyone pays in. It holds the contributions in escrow, releases the pot to the member whose turn it is under the rotation order your circle agreed, records every contribution and payout on chain, and applies the same rules to everyone. The rotation order is set by the organizer before the circle starts, not drawn at random; the organizer can change it only before the circle starts or while the circle is paused between rounds, and every change is recorded on chain. During the testnet pilot, Njangi holds the contract's upgrade key so we can fix bugs, and every upgrade is public on the Sui blockchain. Before mainnet, that key moves to a multi-signature account, so no upgrade can happen without several people approving it, and we'll publish our upgrade policy."
         },
         {
           id: "payout-order",
           question: "How is the payout order determined?",
-          answer: "The circle admin sets the rotation order, the same way a njangi treasurer traditionally would — by arranging members into positions the group has agreed on. It is not random. The admin can set or change the order only before the circle starts or while it is paused between rounds — the contract refuses a change at any other time. What is different from a paper list is that the order is stored on-chain, where any member can check it, and any change to it is recorded as an on-chain event, so nobody can quietly move themselves up the queue. Once the order is set, each cycle pays the member in the next position, unless the admin changes the order while the circle is paused between rounds."
+          answer: "The organizer sets the rotation order, the same way a njangi treasurer traditionally would — by arranging members into positions the group has agreed on. It is not random. The organizer can set or change the order only before the circle starts or while it is paused between rounds — the contract refuses a change at any other time. What is different from a paper list is that the order is stored on-chain, where any member can check it, and any change to it is recorded as an on-chain event, so nobody can quietly move themselves up the queue. Once the order is set, each round pays the member in the next position, unless the organizer changes the order while the circle is paused between rounds."
         },
         {
           id: "what-happens-missed-payment",
@@ -88,8 +88,8 @@ export default function FAQPage() {
       faqs: [
         {
           id: "zklogin-secure",
-          question: "Is zkLogin secure? How does it work?",
-          answer: "zkLogin lets you sign in with your Google, Facebook or Apple account instead of a seed phrase. It uses zero-knowledge proofs, so your wallet is tied to that account without putting your personal information on the public record. That also means your wallet is only as safe as the account you sign in with: protect it with a strong password and two-step verification."
+          question: "Is signing in with Google, Facebook or Apple secure? How does it work?",
+          answer: "The sign-in method, called zkLogin, lets you sign in with your Google, Facebook or Apple account instead of a seed phrase. It uses zero-knowledge proofs, so your wallet is tied to that account without putting your personal information on the public record. That also means your wallet is only as safe as the account you sign in with: protect it with a strong password and two-step verification."
         },
         {
           id: "funds-security",
@@ -99,12 +99,12 @@ export default function FAQPage() {
         {
           id: "what-if-member-leaves",
           question: "What if a member wants to leave the circle?",
-          answer: "Before a circle starts, the admin can remove a member, and that member's security deposit is returned. Once the circle is running, the app has no way to leave it or hand your place to someone else, and nothing can force a member to keep paying; if someone stops, the rounds wait for them. If the group wants to stop, it can be put to a member vote, and a stopped circle returns each member's security deposit."
+          answer: "Before a circle starts, the organizer can remove a member, and that member's security deposit is returned. Once the circle is running, the app has no way to leave it or hand your place to someone else, and nothing can force a member to keep paying; if someone stops, the rounds wait for them. If the group wants to stop, it can be put to a member vote, and a stopped circle returns each member's security deposit."
         },
         {
           id: "identity-verification",
           question: "Why am I asked to complete identity verification before contributing?",
-          answer: "Identity verification is off by default in Njangi On-Chain today. The app asks for it only when the operator switches on its verification gate, or when your circle's on-chain record requires it — the app gives circle admins no setting to turn it on for a circle. If you're seeing a verification prompt, your circle admin arranges your verification with the operator; there is no self-serve check yet. Once you're verified, an attestation is recorded on-chain against your account, and your contributions and payouts go through normally until it expires or is revoked. This app and the on-chain record never hold your identity documents — the attestation carries only an opaque reference."
+          answer: "Identity verification is off by default in Njangi On-Chain today. The app asks for it only when the operator switches on its verification gate, or when your circle's on-chain record requires it — the app gives organizers no setting to turn it on for a circle. If you're seeing a verification prompt, your circle's organizer arranges your verification with the operator; there is no self-serve check yet. Once you're verified, an attestation is recorded on-chain against your account, and your contributions and payouts go through normally until it expires or is revoked. This app and the on-chain record never hold your identity documents — the attestation carries only an opaque reference."
         },
         {
           id: "network-or-app-down",
@@ -129,7 +129,7 @@ export default function FAQPage() {
         {
           id: "contribution-frequency",
           question: "How often do I need to contribute?",
-          answer: "Contribution frequency is set when creating or joining a circle. Common options include: weekly, bi-weekly, monthly, or quarterly. Most circles use monthly contributions as it aligns with salary cycles and gives everyone predictable payment schedules. The schedule is fixed when the circle is created, and tracked automatically."
+          answer: "The organizer picks how often when creating the circle: every week, every month or every 3 months. Most circles pay monthly, because it lines up with payday and is easy to plan for. The schedule is fixed when the circle is created, and the app keeps track of it for you."
         },
         {
           id: "mobile-app",

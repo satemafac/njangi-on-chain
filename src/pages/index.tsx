@@ -167,7 +167,7 @@ const COMPARISON_CARDS = [
     items: [
       'Relationship-based coordination',
       'Cash or manual transfer collection',
-      'Strong social trust, lighter operational tooling',
+      'Strong trust between members, few tools',
       'Limited visibility outside organizers and chat threads',
     ],
   },
@@ -177,8 +177,8 @@ const COMPARISON_CARDS = [
     items: [
       'Shared visibility for turns, contributions, and approvals',
       "Contributions held by the circle's escrow contract until the member whose turn it is collects them",
-      'Social sign-in through zkLogin',
-      'A calmer operating layer for distributed communities',
+      'Sign in with Google, Apple or Facebook',
+      'One calm place for members who live far apart',
     ],
   },
   {
@@ -457,7 +457,7 @@ export default function Home() {
     {
       label: 'Next payout',
       value: '4 days',
-      caption: 'Schedule clarity without spreadsheet follow-up',
+      caption: 'Everyone knows the date, no spreadsheet needed',
     },
     {
       label: 'Payment modes',
@@ -467,7 +467,7 @@ export default function Home() {
     {
       label: 'History',
       value: 'Auditable',
-      caption: 'Every state change leaves a visible trail',
+      caption: 'Every payment and payout leaves a record',
     },
   ];
 
@@ -796,10 +796,10 @@ export default function Home() {
             <section className="px-5 py-28 sm:px-8 md:py-40">
               <Reveal className="mx-auto max-w-[980px] text-center">
                 <RevealItem>
-                  <p className={eyebrowClass}>Circle operations</p>
+                  <p className={eyebrowClass}>Running a circle</p>
                 </RevealItem>
                 <RevealItem>
-                  <h2 className={sectionTitleClass}>Less noise. More clarity for members.</h2>
+                  <h2 className={sectionTitleClass}>Fewer messages. Everyone knows where things stand.</h2>
                 </RevealItem>
                 <RevealItem>
                   <p className={sectionBodyClass}>
@@ -852,14 +852,13 @@ export default function Home() {
                 </RevealItem>
                 <RevealItem>
                   <h2 className={sectionTitleClass}>
-                    Positioned between informal coordination and generic fintech.
+                    Between a notebook and a bank.
                   </h2>
                 </RevealItem>
                 <RevealItem>
                   <p className={sectionBodyClass}>
-                    Traditional circles carry social strength. Modern financial apps carry
-                    infrastructure. Njangi On-Chain keeps the first while borrowing only the useful
-                    parts of the second.
+                    Traditional circles run on trust between people. Banking apps run on
+                    record keeping. Njangi On-Chain keeps the trust and adds the record.
                   </p>
                 </RevealItem>
               </Reveal>
