@@ -2714,16 +2714,15 @@ module njangi::njangi_circles {
         let cycle_day = config::get_cycle_day(&circle.id);
         let now = clock::timestamp_ms(clock);
         
+        // The next round is scheduled one full period after this one, across
+        // laps too: resume_cycle keeps this date while it is still ahead.
+        circle.next_payout_time = core::next_round_time(cycle_length, cycle_day, circle.next_payout_time, now);
+
         // If we're at the last position in the rotation, pause after cycle completion
         if (circle.current_position + 1 >= rotation_len) {
-            // Set paused_after_cycle flag to true
-            circle.paused_after_cycle = true;
-            
             // We don't advance the cycle yet since we're paused
             // The admin will need to call resume_cycle to continue
-            
-            // Update next_payout_time to current time to prevent automatic payouts
-            circle.next_payout_time = now;
+            circle.paused_after_cycle = true;
 
             // Emit event
             event::emit(CyclePaused {
@@ -2734,67 +2733,6 @@ module njangi::njangi_circles {
         } else {
             // Just move to the next position in the same cycle
             circle.current_position = circle.current_position + 1;
-            
-            // For position advancement within the same cycle, we need to maintain the cycle pattern
-            // For weekly cycles, we need to stay on the same weekday
-            // For monthly cycles, we need to stay on the same day of month, etc.
-            
-            if (circle.current_position == 0) {
-                // This means we're at the first position after cycling (edge case)
-                // Calculate like a new cycle
-                circle.next_payout_time = core::calculate_next_payout_time(
-                    cycle_length, 
-                    cycle_day, 
-                    now
-                );
-            } else {
-                // We're advancing positions within the same cycle
-                
-                // Calculate the proper interval based on cycle type
-                let interval_ms = if (cycle_length == 0) { // Weekly cycle
-                    // For weekly cycles, we maintain the same weekday
-                    // Calculate days until the next instance of the same weekday
-                    core::ms_per_day() * 7 / rotation_len
-                } else if (cycle_length == 3) { // Bi-weekly cycle
-                    // For bi-weekly, same as weekly but with 14 days
-                    core::ms_per_day() * 14 / rotation_len
-                } else if (cycle_length == 1) { // Monthly cycle 
-                    // For monthly, we try to keep the same day of month
-                    // An average month is 30 days
-                    core::ms_per_day() * 30 / rotation_len
-                } else { // Quarterly cycle
-                    // For quarterly cycles (90 days)
-                    core::ms_per_day() * 90 / rotation_len
-                };
-                
-                // Update next_payout_time by adding the interval
-                circle.next_payout_time = circle.next_payout_time + interval_ms;
-                
-                // If this is a weekly or bi-weekly cycle, we need to verify the weekday matches
-                if (cycle_length == 0 || cycle_length == 3) {
-                    // Get the weekday of the calculated next payout
-                    let next_weekday = core::get_weekday(circle.next_payout_time);
-
-                    // If the weekday has drifted from the configured cycle_day, recalculate
-                    if (next_weekday != cycle_day) {
-                        // Recalculate to get back to the correct weekday
-                        // We still want the next position's payout, but on the right day
-                        let days_to_add = if (cycle_day >= next_weekday) {
-                            cycle_day - next_weekday
-                        } else {
-                            7 - (next_weekday - cycle_day) // Days until next occurrence
-                        };
-                        
-                        // Adjust the next_payout_time to be on the correct weekday
-                        // Keep the time of day the same
-                        let time_of_day_ms = core::get_day_ms(circle.next_payout_time);
-                        let base_day = circle.next_payout_time - time_of_day_ms; // Midnight of the day
-                        
-                        // Add days to get to the correct weekday, plus the time of day
-                        circle.next_payout_time = base_day + (days_to_add * core::ms_per_day()) + time_of_day_ms;
-                    };
-                };
-            };
         };
     }
     
@@ -2827,12 +2765,17 @@ module njangi::njangi_circles {
         // member admitted while paused still owes theirs and can post it now,
         // because their deposit_balance is 0.
 
-        // Calculate next payout time based on the cycle configuration
-        circle.next_payout_time = core::calculate_next_payout_time(
-            config::get_cycle_length(&circle.id),
-            config::get_cycle_day(&circle.id),
-            clock::timestamp_ms(clock)
-        );
+        // The last collect already scheduled this round. Only a pause that
+        // outlasted that date moves it, to the next regular one.
+        let now = clock::timestamp_ms(clock);
+        if (circle.next_payout_time <= now) {
+            circle.next_payout_time = core::next_round_time(
+                config::get_cycle_length(&circle.id),
+                config::get_cycle_day(&circle.id),
+                circle.next_payout_time,
+                now
+            );
+        };
         
         // Clear pause flag
         circle.paused_after_cycle = false;
@@ -4184,6 +4127,11 @@ module njangi::njangi_circles {
     // Test-only helpers for sibling-module lifecycle tests
     // (njangi_cycle_escrow needs a real, active, shared Circle).
     // ----------------------------------------------------------
+
+    #[test_only]
+    public fun set_cycle_schedule_for_testing(circle: &mut Circle, cycle_length: u64, cycle_day: u64) {
+        config::set_cycle_schedule(&mut circle.id, cycle_length, cycle_day);
+    }
 
     /// Builds and shares a minimal ACTIVE circle: every address in
     /// `member_addrs` is an active member, in rotation order, with the

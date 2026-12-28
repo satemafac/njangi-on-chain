@@ -114,10 +114,9 @@ module njangi::njangi_cycle_escrow {
     /// that a stalled cycle doesn't strand funds for long.
     const CANCEL_GRACE_MS: u64 = 7 * 24 * 60 * 60 * 1000; // 7 days
     /// Floor on a round's due date, counted from the moment it opens. The
-    /// circle's scheduled due date advances by (cycle length ÷ members)
-    /// within a lap and is NOT refreshed when the organizer opens a round,
-    /// so a round opened on the "every month" rhythm the app promises can
-    /// carry a due date already weeks in the past — and `cancel_unfinalized_escrow`
+    /// circle's scheduled due date advances one period per collect and is NOT
+    /// refreshed when the organizer opens a round, so a round opened late can
+    /// carry a due date already in the past, and `cancel_unfinalized_escrow`
     /// would let anyone refund it the moment the first share landed. Every
     /// round therefore gets at least this long to fill before its cancel
     /// window (due + CANCEL_GRACE_MS) can open; a scheduled due date further

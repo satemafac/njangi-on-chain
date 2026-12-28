@@ -4,6 +4,7 @@
  * Fetches on-chain circle data for WhatsApp status responses
  */
 
+import { isFullPeriodPace } from '../config/feature-flags';
 import { getConfiguredNetworkFromEnv, type NetworkType } from '@/config/public-env';
 import { getNetworkConfig } from './network-config';
 import joinRequestDatabase from './join-request-database';
@@ -552,7 +553,9 @@ export async function formatCircleStatusForWhatsAppWithNames(status: CircleStatu
   
   // Format payout schedule based on type
   const formatPayoutSchedule = () => {
-    // cycle_length: 0 = weekly, 1 = monthly, >1 = custom days
+    // cycle_length: 0 = weekly, 1 = monthly, 2 = every 3 months, 3 = every 2 weeks
+    if (status.cycleLength === 3) return `${isFullPeriodPace() ? 'Every 2 weeks on' : 'Every'} ${getDayOfWeek(status.cycleDay)}`;
+    if (status.cycleLength === 2) return `${getOrdinal(status.cycleDay)} of every third month`;
     const isWeekly = status.cycleLength === 0;
     const isMonthly = status.cycleLength === 1;
     
@@ -569,6 +572,8 @@ export async function formatCircleStatusForWhatsAppWithNames(status: CircleStatu
   const formatCycleLength = () => {
     if (status.cycleLength === 0) return 'Weekly';
     if (status.cycleLength === 1) return 'Monthly';
+    if (status.cycleLength === 2) return 'Every 3 months';
+    if (status.cycleLength === 3) return 'Every 2 weeks';
     return `${status.cycleLength} days`;
   };
   
@@ -676,7 +681,9 @@ export function formatCircleStatusForWhatsApp(status: CircleStatusData, circleId
   
   // Format payout schedule based on type
   const formatPayoutSchedule = () => {
-    // cycle_length: 0 = weekly, 1 = monthly, >1 = custom days
+    // cycle_length: 0 = weekly, 1 = monthly, 2 = every 3 months, 3 = every 2 weeks
+    if (status.cycleLength === 3) return `${isFullPeriodPace() ? 'Every 2 weeks on' : 'Every'} ${getDayOfWeek(status.cycleDay)}`;
+    if (status.cycleLength === 2) return `${getOrdinal(status.cycleDay)} of every third month`;
     const isWeekly = status.cycleLength === 0;
     const isMonthly = status.cycleLength === 1;
     
@@ -693,6 +700,8 @@ export function formatCircleStatusForWhatsApp(status: CircleStatusData, circleId
   const formatCycleLength = () => {
     if (status.cycleLength === 0) return 'Weekly';
     if (status.cycleLength === 1) return 'Monthly';
+    if (status.cycleLength === 2) return 'Every 3 months';
+    if (status.cycleLength === 3) return 'Every 2 weeks';
     return `${status.cycleLength} days`;
   };
   

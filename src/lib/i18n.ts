@@ -504,6 +504,17 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'The first round is due on this day after the circle starts, or a week after it opens if that’s later. The next rounds are due about every {days} days until everyone has had a turn.',
     'create.frequencyBiweeklyRetired':
       '“Every 2 weeks” is no longer offered, so your saved form now says “Every week”. Check it before you create the circle.',
+    // One round per period (isFullPeriodPace). Monthly keeps {day}.
+    'create.paceHint.weekly':
+      'A round is due every week, on the day set under More settings (Monday unless you change it). Every round gives members at least a week to pay, so the first one may be due a little later. The member whose turn it is can collect the pot as soon as everyone has paid.',
+    'create.paceHint.biweekly':
+      'A round is due every 2 weeks, on the day set under More settings (Monday unless you change it). Every round gives members at least a week to pay, so the first one may be due a little later. The member whose turn it is can collect the pot as soon as everyone has paid.',
+    'create.paceHint.monthly':
+      'A round is due on the {day} of every month. Every round gives members at least a week to pay, so the first one may be due a little later. The member whose turn it is can collect the pot as soon as everyone has paid.',
+    'create.paceDayHint':
+      'A round is due on this day every month. The first one may be due a little later, because every round gives members at least a week to pay.',
+    'create.frequencyQuarterlyRetired':
+      '“Every 3 months” is no longer offered, so your saved form now says “Every month”. Check it before you create the circle.',
     'create.membersLabel': 'How many people',
     'create.membersHint': 'Counting you. Between {min} and {max}; you can change it before the circle starts.',
     'create.depositAuto':
@@ -1274,6 +1285,16 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'Le premier tour arrive à échéance ce jour-là après le démarrage du cercle, ou une semaine après son ouverture si c’est plus tard. Les tours suivants arrivent à échéance environ tous les {days} jours, jusqu’à ce que chacun ait eu son tour.',
     'create.frequencyBiweeklyRetired':
       '« Toutes les 2 semaines » n’est plus proposé : votre formulaire enregistré indique maintenant « Chaque semaine ». Vérifiez-le avant de créer le cercle.',
+    'create.paceHint.weekly':
+      'Un tour arrive à échéance chaque semaine, le jour choisi sous Plus de réglages (le lundi, sauf si vous le changez). Chaque tour laisse aux membres au moins une semaine pour payer : le premier peut donc arriver à échéance un peu plus tard. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+    'create.paceHint.biweekly':
+      'Un tour arrive à échéance toutes les 2 semaines, le jour choisi sous Plus de réglages (le lundi, sauf si vous le changez). Chaque tour laisse aux membres au moins une semaine pour payer : le premier peut donc arriver à échéance un peu plus tard. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+    'create.paceHint.monthly':
+      'Un tour arrive à échéance le {day} de chaque mois. Chaque tour laisse aux membres au moins une semaine pour payer : le premier peut donc arriver à échéance un peu plus tard. Le membre dont c’est le tour peut récupérer la cagnotte dès que tout le monde a payé.',
+    'create.paceDayHint':
+      'Un tour arrive à échéance ce jour-là chaque mois. Le premier peut arriver à échéance un peu plus tard, car chaque tour laisse aux membres au moins une semaine pour payer.',
+    'create.frequencyQuarterlyRetired':
+      '« Tous les 3 mois » n’est plus proposé : votre formulaire enregistré indique maintenant « Chaque mois ». Vérifiez-le avant de créer le cercle.',
     'create.membersLabel': 'Combien de personnes',
     'create.membersHint': 'Vous compris. Entre {min} et {max} ; modifiable avant le démarrage du cercle.',
     'create.depositAuto':

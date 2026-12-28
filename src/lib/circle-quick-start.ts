@@ -13,10 +13,13 @@ export const MAX_MEMBERS = 20;
 /** A first circle is usually a handful of people, not the contract minimum. */
 export const QUICK_START_MEMBERS = 5;
 
+import { isFullPeriodPace } from '../config/feature-flags';
+
 export type QuickStartFrequency = 'weekly' | 'bi-weekly' | 'monthly' | 'quarterly';
 
 /**
- * The cadences a new circle can pick. Not "Every 2 weeks": the contract
+ * The cadences a new circle can pick on the v13 testnet package
+ * (isFullPeriodPace off). Not "Every 2 weeks": that contract
  * moves each payout 14 days ÷ members on, then forward to the chosen
  * weekday, so with three or more members it pays out every week. Circles
  * created as bi-weekly still exist and still read and show as such: the
@@ -31,9 +34,23 @@ export const QUICK_START_FREQUENCIES: ReadonlyArray<{
   { value: 'quarterly', labelKey: 'create.frequency.quarterly' },
 ];
 
+/**
+ * The cadences once a round lasts one full period (isFullPeriodPace): each is
+ * how often everyone pays and one person collects.
+ */
+export const FULL_PERIOD_FREQUENCIES: typeof QUICK_START_FREQUENCIES = [
+  { value: 'weekly', labelKey: 'create.frequency.weekly' },
+  { value: 'bi-weekly', labelKey: 'create.frequency.biweekly' },
+  { value: 'monthly', labelKey: 'create.frequency.monthly' },
+];
+
+export function offeredFrequencies(): typeof QUICK_START_FREQUENCIES {
+  return isFullPeriodPace() ? FULL_PERIOD_FREQUENCIES : QUICK_START_FREQUENCIES;
+}
+
 /** Whether the setup screen offers this cadence (a saved draft may not). */
 export function isOfferedFrequency(value: string): value is QuickStartFrequency {
-  return QUICK_START_FREQUENCIES.some((option) => option.value === value);
+  return offeredFrequencies().some((option) => option.value === value);
 }
 
 /** Weekly cadences are keyed by weekday, monthly ones by day-of-month. */
@@ -72,6 +89,10 @@ export function buildWhatsAppShareUrl(message: string): string {
 // When rounds fall due in a monthly or quarterly circle
 // ---------------------------------------------------------------------------
 //
+// With isFullPeriodPace on, none of the division below applies: each round is
+// one full period after the last (circle-schedule-summary.ts has the words).
+// The rest of this section is the v13 testnet package.
+//
 // The contract's schedule (njangi_circles.move, the advance after each
 // collect): Start sets the first scheduled date on the chosen day of the
 // month (the next one after Start; for quarterly, one to three months after
@@ -98,6 +119,7 @@ const LAP_DAYS: Partial<Record<QuickStartFrequency, number>> = { monthly: 30, qu
  * member count outside the contract range.
  */
 export function payoutSpacingDays(frequency: QuickStartFrequency, members: number): number | null {
+  if (isFullPeriodPace()) return null;
   const lapDays = LAP_DAYS[frequency];
   if (lapDays === undefined) return null;
   if (!Number.isInteger(members) || members < MIN_MEMBERS || members > MAX_MEMBERS) return null;
@@ -146,7 +168,10 @@ export type CadenceHintKey =
   | 'create.frequencyHint.monthly'
   | 'create.frequencyHint.monthlyWeekly'
   | 'create.frequencyHint.quarterly'
-  | 'create.frequencyHint.quarterlyWeekly';
+  | 'create.frequencyHint.quarterlyWeekly'
+  | 'create.paceHint.weekly'
+  | 'create.paceHint.biweekly'
+  | 'create.paceHint.monthly';
 
 /**
  * The line under "How often" for a monthly or quarterly circle: when rounds
@@ -163,6 +188,14 @@ export function payoutCadenceHint(
   cycleDay: number,
   locale: string,
 ): { key: CadenceHintKey; vars: { members: number; days: string; day: string } } | null {
+  if (isFullPeriodPace()) {
+    const paceKey: CadenceHintKey | null =
+      frequency === 'weekly' ? 'create.paceHint.weekly'
+      : frequency === 'bi-weekly' ? 'create.paceHint.biweekly'
+      : frequency === 'monthly' ? 'create.paceHint.monthly'
+      : null;
+    return paceKey && { key: paceKey, vars: { members, days: '', day: formatDayOfMonth(cycleDay, locale) } };
+  }
   const spacing = payoutSpacingDays(frequency, members);
   const due = roundDueSpacingDays(frequency, members);
   if (spacing === null || due === null) return null;
@@ -183,7 +216,10 @@ export function dayOfMonthHint(
   frequency: QuickStartFrequency,
   members: number,
   locale: string,
-): { key: 'create.dayOfMonthHint'; vars: { days: string } } | null {
+): { key: 'create.dayOfMonthHint' | 'create.paceDayHint'; vars: { days: string } } | null {
+  if (isFullPeriodPace()) {
+    return frequency === 'monthly' ? { key: 'create.paceDayHint', vars: { days: '' } } : null;
+  }
   const due = roundDueSpacingDays(frequency, members);
   if (due === null) return null;
   return { key: 'create.dayOfMonthHint', vars: { days: formatDays(due, locale) } };
