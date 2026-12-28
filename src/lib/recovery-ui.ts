@@ -203,17 +203,17 @@ export const getRecoveryProposalUiState = ({
   const canVote = phase === 'pending' && currentUserEligibleToVote && !currentUserVote;
 
   let closedVoteTone: RecoveryProposalTone = 'neutral';
-  let closedVoteMessage = 'Your wallet is not in the eligible voter snapshot for this proposal.';
+  let closedVoteMessage = 'You cannot vote on this one: you were not a member when the vote was called.';
 
   if (currentUserVote) {
     closedVoteTone = 'success';
     closedVoteMessage = `Your vote has already been recorded as ${currentUserVote.approved ? 'yes' : 'no'}.`;
   } else if (phase === 'passed') {
     closedVoteTone = 'success';
-    closedVoteMessage = 'Voting is closed because majority approval has already been reached.';
+    closedVoteMessage = 'Voting is closed: most members have already voted yes.';
   } else if (phase === 'failed') {
     closedVoteTone = 'danger';
-    closedVoteMessage = 'Voting is closed because the proposal deadline passed without majority approval.';
+    closedVoteMessage = 'Voting is closed: the deadline passed without enough yes votes.';
   }
 
   let resultBannerTone: Exclude<RecoveryProposalTone, 'neutral'> | null = null;
@@ -223,11 +223,11 @@ export const getRecoveryProposalUiState = ({
   if (phase === 'passed') {
     resultBannerTone = 'success';
     resultBannerTitle = 'Recovery approved';
-    resultBannerMessage = 'Majority approval is locked in. The admin can now execute the emergency stop and refund path.';
+    resultBannerMessage = 'Most members voted yes, and that result is final. The organizer can now carry out the emergency stop, which sends the money back.';
   } else if (phase === 'failed') {
     resultBannerTone = 'danger';
     resultBannerTitle = 'Proposal closed without majority';
-    resultBannerMessage = 'The voting window ended before the required yes-vote threshold was reached. Recovery cannot proceed through the vote path unless a new proposal is created.';
+    resultBannerMessage = 'Voting ended without enough yes votes. The circle cannot be stopped by this vote; someone would need to call a new one.';
   }
 
   return {

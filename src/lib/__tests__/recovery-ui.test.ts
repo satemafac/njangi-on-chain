@@ -76,7 +76,7 @@ describe('recovery-ui helpers', () => {
       closedVoteTone: 'danger',
       resultBannerTitle: 'Proposal closed without majority',
     });
-    expect(state.closedVoteMessage).toContain('deadline passed without majority approval');
+    expect(state.closedVoteMessage).toContain('deadline passed without enough yes votes');
   });
 
   it('allows an eligible member to vote while the proposal is pending', () => {
@@ -128,7 +128,7 @@ describe('recovery-ui helpers', () => {
     expect(state.currentUserEligibleToVote).toBe(false);
     expect(state.canVote).toBe(false);
     expect(state.closedVoteTone).toBe('neutral');
-    expect(state.closedVoteMessage).toBe('Your wallet is not in the eligible voter snapshot for this proposal.');
+    expect(state.closedVoteMessage).toBe('You cannot vote on this one: you were not a member when the vote was called.');
   });
 });
 

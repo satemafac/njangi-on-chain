@@ -334,18 +334,18 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'The savings circle your family already trusts — now with a rotation order and a record every member can check.',
     'landing.heroSubtitle':
       "Members contribute on schedule, each takes the pot in turn. Njangi On-Chain keeps that exact rhythm: each contribution is held by the circle's escrow contract until the member whose turn it is collects it, and each member signs their own transactions — no treasurer holding the cash, no seed phrase to start. Our FAQ explains how the escrow contract works and who holds its upgrade key.",
-    'landing.heroCardTitle': 'Start with a familiar identity',
+    'landing.heroCardTitle': 'Start with an account you already have',
     'landing.heroCardBody':
       'Sign in with an account you already have. Your wallet is set up for you in the background.',
-    'landing.noSeedPhrase': 'No seed phrase required to begin',
-    'landing.builtForCircles': 'Built for member-run circles, not generic accounts',
+    'landing.noSeedPhrase': 'No recovery phrase to write down',
+    'landing.builtForCircles': 'Built for circles run by their own members',
     'landing.exploreHowItWorks': 'Explore how it works',
-    'landing.joinReleaseList': 'Join the mainnet release list',
-    'landing.proof.liveCircles': 'Live circles',
-    'landing.proof.supportedAssets': 'Supported assets',
+    'landing.joinReleaseList': 'Join the launch list',
+    'landing.proof.liveCircles': 'Circles running',
+    'landing.proof.supportedAssets': 'Coins you can use',
     'landing.proof.currentEnvironment': 'Current environment',
     'landing.proof.syncing': 'Syncing',
-    'landing.proof.custodyLabel': 'Custody',
+    'landing.proof.custodyLabel': 'Who holds the pot',
     'landing.proof.custodyValue': 'Escrow contract',
     'landing.heritageAlso':
       'Also known as njangi, esusu, stokvel, tontine and many other names.',
@@ -356,77 +356,77 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'Sign in with Google, Facebook or Apple. Your wallet is set up when you sign in. Always pick the same option: each one opens its own wallet.',
     'landing.networkSwitchTitle': 'Switch to {network}?',
     'landing.networkSwitchBody':
-      'Network environments use different wallet addresses. Switching clears the active zkLogin session so balances, circles, and history stay aligned to the environment you selected.',
+      'The test network and the real-money network use different wallet addresses. Switching signs you out, so your balances, circles and history always match the one you picked.',
     'landing.networkSwitchStay': 'Stay here',
     'landing.networkSwitchConfirm': 'Switch to {network}',
     'landing.features.eyebrow': "Why it's built this way",
     'landing.features.title':
-      "Tradition's trust, with infrastructure's clarity.",
+      'The trust of tradition, with a record everyone can see.',
     'landing.features.body':
-      'The goal is not to make a savings circle feel like a trading product. The goal is to make it easier for members to know what is happening, when it is happening, and where funds are moving.',
-    'landing.feature.sharedVisibility.title': 'Everyone sees the same ledger',
+      'A savings circle should not feel like a trading app. We only make it easier for every member to know what is happening, when, and where the money is.',
+    'landing.feature.sharedVisibility.title': 'Everyone sees the same record',
     'landing.feature.sharedVisibility.body':
-      "Contributions, payout order, and who's next are visible to the whole circle — not living in one person's chat history or notebook.",
+      "Who has paid, the payout order and who is next are visible to the whole circle, not kept in one person's chat history or notebook.",
     'landing.feature.selfCustody.title': 'The pot sits in an escrow contract, not with a treasurer',
     'landing.feature.selfCustody.body':
       "Members contribute from their own wallets and sign their own transactions. Each contribution is held by the circle's escrow contract until the member whose turn it is collects it, so no treasurer holds the cash. Our FAQ explains how the escrow contract works and who holds its upgrade key.",
     'landing.feature.borderless.title': 'One circle across many countries',
     'landing.feature.borderless.body':
-      'Diaspora groups stay in sync without depending on a single bank, currency, or time zone. Save together from anywhere.',
-    'landing.feature.culturalContinuity.title': 'The same circle, less friction',
+      'Members in different countries stay in step without depending on one bank, one currency or one time zone.',
+    'landing.feature.culturalContinuity.title': 'The same circle, less chasing',
     'landing.feature.culturalContinuity.body':
       "The trust and rhythm of your njangi stay exactly as they are. We only remove the spreadsheets, reminders, and did-you-pay-yet messages.",
-    'landing.workflow.eyebrow': 'How a cycle works',
-    'landing.workflow.title': 'Three moves, one clear rhythm.',
+    'landing.workflow.eyebrow': 'How a round works',
+    'landing.workflow.title': 'Three steps.',
     'landing.workflow.body':
-      'Njangi On-Chain is built for communities that already know how to save together. It adds clearer structure, not a new social model.',
+      'Njangi On-Chain is for groups that already know how to save together. It adds a clear record and leaves the way your group works alone.',
     'landing.workflow.step1.title': 'Sign in, no wallet setup',
     'landing.workflow.step1.body':
-      'Use Google, Apple, or Facebook. Your on-chain wallet is created in the background — no seed phrase, no app to install.',
+      'Use Google, Apple, or Facebook. Your wallet is created for you. No recovery phrase, no app to install.',
     'landing.workflow.step2.title': 'Set the rules once, together',
     'landing.workflow.step2.body':
-      "Agree on members, amounts, schedule, and payout order up front. Everyone sees the same terms, so there's nothing to renegotiate later.",
+      'Agree on members, amounts, schedule and payout order up front. Everyone sees the same rules, so there is nothing to argue about later.',
     'landing.workflow.step3.title': 'Pay in, then collect on your turn',
     'landing.workflow.step3.body':
-      "When everyone has paid in, the member whose turn it is collects the pot straight to their own wallet. Track who's contributed and who's next — no follow-up texts required.",
-    'landing.launch.eyebrow': 'Mainnet release',
-    'landing.launch.title': 'Follow the launch without following noise.',
+      'When everyone has paid in, the member whose turn it is collects the pot straight to their own wallet. Everyone can see who has paid and who is next.',
+    'landing.launch.eyebrow': 'Real-money launch',
+    'landing.launch.title': 'Be the first to know when real money goes live.',
     'landing.launch.body':
-      'The product is live for testnet exploration today. Join the release list if you want the clearest signal on production readiness, rollout timing, and early access.',
+      'Today you can try everything on the test network, with test money. Leave your email and we will tell you when real-money circles open and how to get early access.',
     'landing.launch.emailPlaceholder': 'Enter your email address',
-    'landing.launch.notifyButton': 'Notify me about mainnet',
+    'landing.launch.notifyButton': 'Tell me when it is live',
     'landing.launch.signingUp': 'Signing up...',
     'landing.launch.disclaimer':
-      'Updates are limited to meaningful milestones. No weekly filler, no broadcast spam.',
+      'Only the news that matters. No weekly emails, no spam.',
     'landing.faq.eyebrow': 'Common questions',
     'landing.faq.title': 'A few things people ask first.',
     'landing.faq.body':
-      'If you want the full context, the deeper guides live in the learning and FAQ sections. These cover the basics.',
+      'These cover the basics. The Learn and FAQ pages go deeper.',
     'landing.faq.learnLink': 'Learn about savings circles',
     'landing.faq.fullFaqLink': 'View the full FAQ',
     'landing.heroPrimaryCta': 'Start a circle',
     'landing.heroCtaReassure':
       'Takes about 30 seconds — sign in with Google, Apple, or Facebook. No wallet to set up.',
     'landing.testnetNote':
-      'Live on testnet today — explore the full flow with test funds, no real money at risk.',
+      'Live on the test network today. Try the whole thing with test money, no real money at risk.',
     'landing.faq.q1': 'What is a Njangi?',
     'landing.faq.a1':
-      'A Njangi is a rotating community savings structure where members contribute on a shared schedule and each member receives the pooled amount in turn. Similar systems exist globally under many different names.',
-    'landing.faq.q2': 'Why put a savings circle on-chain?',
+      'A njangi is a savings circle. Members each pay in the same amount on a shared schedule, and each time one member takes the whole pot, until everyone has had a turn. The same idea exists around the world under many names.',
+    'landing.faq.q2': 'Why put a savings circle on a blockchain?',
     'landing.faq.a2':
-      'The point is not novelty. The point is clarity. On-chain records make contributions, payout order, and settlement easier to verify, especially when members are distributed across cities or countries.',
-    'landing.faq.q3': 'Do members need deep crypto experience?',
+      'So every member can check. Each payment, the payout order and each payout are recorded where the whole circle can see them, which matters most when members live in different cities or countries.',
+    'landing.faq.q3': 'Do members need to know crypto?',
     'landing.faq.a3':
       'No. You sign in with the Google, Apple or Facebook account you already have, and your wallet is set up for you. There is no app to install and no recovery phrase to write down.',
-    'landing.faq.q4': 'What happens when I switch between testnet and mainnet?',
+    'landing.faq.q4': 'What happens when I switch between the test network and the real one?',
     'landing.faq.a4':
-      'Your wallet address changes because each network has its own state. The app clears the current session so the selected environment stays clean and consistent.',
+      'Your wallet address is different on each. The app signs you out when you switch, so the two never get mixed up.',
     'landing.tradition.eyebrow': 'A global tradition',
     'landing.tradition.title': 'One tradition, many names.',
     'landing.tradition.body':
-      'Communities across the world already understand rotating savings. Njangi On-Chain is designed to respect that history rather than flatten it into a generic fintech pattern.',
+      'People all over the world already save this way. Njangi On-Chain is built to fit how your circle already works.',
     'landing.footer.tagline':
-      'Built on Sui with zkLogin for low-friction community access.',
+      'Built on the Sui network. Sign in with an account you already have.',
     'landing.footer.rights': '© {year} Njangi On-Chain. All rights reserved.',
     // Auth page
     'auth.title': 'Sign in',
@@ -607,22 +607,22 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'pricing.eyebrow': 'Pricing',
     'pricing.title': 'Simple pricing that never touches your savings',
     'pricing.subtitle':
-      'Run a circle for free, forever. Premium adds coordination conveniences for larger groups — your contributions, payouts, and recovery stay non-custodial and free on every plan.',
-    'pricing.comingSoonBanner': 'Premium is launching soon — every plan keeps your funds non-custodial and free.',
+      'Run a circle for free, forever. Premium adds extras for larger groups. Paying in, payouts and recovery are free on every plan, and we never hold your money (the app is non-custodial).',
+    'pricing.comingSoonBanner': 'Premium is launching soon. On every plan we never hold your money, and using it stays free.',
     'pricing.breadcrumbHome': 'Home',
     'pricing.breadcrumbPricing': 'Pricing',
     'pricing.free': 'Free',
     'pricing.alwaysFreeBadge': 'Always free',
     'pricing.forever': 'forever',
     'pricing.freeBlurb':
-      'Everything a small circle needs to save together with on-chain clarity.',
+      'Everything a small circle needs to save together, with a record every member can check.',
     'pricing.premium': 'Premium',
     'pricing.comingSoon': 'Launching soon',
     'pricing.yourPlan': 'Your plan',
     'pricing.forOrganizers': 'For organizers',
     'pricing.perMonth': 'per month',
     'pricing.premiumBlurb':
-      'For admins coordinating bigger groups — more members, more circles, and updates where your members already chat.',
+      'For organizers of bigger groups: more members, more circles, and updates where your members already chat.',
     'pricing.billedMonthly':
       'Billed monthly through Stripe. Cancel anytime — your circles and funds are unaffected when a subscription ends.',
     'pricing.ctaComingSoon': 'Launching soon',
@@ -637,11 +637,11 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'Checkout was cancelled — nothing was charged. You can upgrade whenever you’re ready.',
     'pricing.assuranceTitle': 'Your money is never behind a paywall',
     'pricing.assuranceBody':
-      'Njangi On-Chain is non-custodial: contributions sit in per-circle escrow on Sui, payouts go straight to members’ own wallets, and stopping a circle early goes to a member vote. Contributing, collecting a payout, taking part in recovery, and withdrawing funds work the same on the Free and Premium plans — a subscription only adds coordination conveniences, never access to your savings.',
+      'Njangi On-Chain is non-custodial, which means we never hold your money: each circle’s contributions sit in its own escrow contract on Sui, payouts go straight to members’ own wallets, and stopping a circle early goes to a member vote. Contributing, collecting a payout, taking part in recovery, and withdrawing funds work the same on the Free and Premium plans. A subscription only adds extras for running the circle, never access to your savings.',
     'pricing.faqTitle': 'Common questions',
     'pricing.faq.whoPays.q': 'Who pays for Premium?',
     'pricing.faq.whoPays.a':
-      'The circle admin. One subscription covers every circle they run — members never pay for it.',
+      'The organizer. One subscription covers every circle they run, and members never pay for it.',
     'pricing.faq.cancel.q': 'What happens if I cancel?',
     'pricing.faq.cancel.a':
       'Your circles keep running and every member keeps full access to their funds. You simply return to the Free plan limits for new circles and features.',
@@ -655,7 +655,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       'Premium covers coordination features only. It is not financial advice, custody, or a guarantee of returns. Cryptocurrency use carries risk — check the rules that apply in your country.',
     'pricing.free.feature.circles': '{count} savings circle',
     'pricing.free.feature.members': 'Up to {count} members per circle',
-    'pricing.free.feature.escrow': 'Core escrow rounds — contribute and collect on rotation',
+    'pricing.free.feature.escrow': 'Escrow rounds: pay in, and collect when it is your turn',
     'pricing.free.feature.recovery': 'Emergency stop by member vote, always included',
     'pricing.free.feature.zklogin': 'Sign in with Google, Apple or Facebook. Your wallet stays yours.',
     'pricing.premium.feature.members': 'Up to {count} members per circle',
