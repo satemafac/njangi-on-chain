@@ -289,7 +289,7 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
                 Your goal pools
               </h3>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                Pots you opened to pool money toward a shared goal. Watch each one fill, then release it to the beneficiary.
+                Pots you opened to collect money toward one goal. Watch each one fill, then pay it out to the person it is for.
               </p>
             </div>
 

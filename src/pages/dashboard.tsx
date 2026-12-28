@@ -6752,7 +6752,7 @@ export default function Dashboard() {
                 Mobile Navigation
               </p>
               <p className="mt-1 text-sm text-slate-600">
-                Flip the order or jump straight to an older circle without scrolling through every card.
+                Change the order, or pick a circle by name.
               </p>
             </div>
 
@@ -7051,7 +7051,7 @@ export default function Dashboard() {
                               Circle Types
                             </p>
                             <p className="mt-1 text-sm text-slate-600">
-                              Jump straight to the right circle view.
+                              See the circles you run or belong to.
                             </p>
                           </div>
                           <button
@@ -7422,7 +7422,7 @@ export default function Dashboard() {
                         Address and tools
                       </p>
                       <p className="mt-1 text-xs leading-5 text-slate-500">
-                        Currency, history, and funding actions.
+                        Your address, past activity and ways to add money.
                       </p>
                     </button>
 
@@ -7680,6 +7680,259 @@ export default function Dashboard() {
             </aside>
           </div>
 
+          {/* Njangi Circles Section. Sits right under the greeting and wallet:
+              a member comes here for their circles, so they are not below the
+              swap tool and the notices. */}
+          <section
+            ref={circlePortfolioSectionRef}
+            className={primarySurfaceClass}
+          >
+            <div className="p-8 sm:p-10">
+              <div className="flex flex-col gap-8">
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">
+                      Circle Portfolio
+                    </p>
+                    <h3 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
+                      My Njangi circles
+                    </h3>
+                    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                      Every circle you run or belong to, and what each one needs from you.
+                    </p>
+                  </div>
+
+                  {!circlesUnknown && (
+                    <div className="flex flex-wrap gap-3">
+                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
+                        {circleTotalChipText(circles.length, circleListStatus)}
+                      </div>
+                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
+                        {circleCountText(adminCircles.length, circleListStatus)} admin
+                      </div>
+                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
+                        {circleCountText(activeCirclesCount, circleListStatus)} active
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {circleListStatus === 'finding' ? (
+                  <div className="space-y-6" role="status">
+                    <div>
+                      <h4 className="text-base font-semibold text-slate-950">{CIRCLE_LIST_FINDING_TITLE}</h4>
+                      <p className="mt-1 text-sm text-slate-500">{CIRCLE_LIST_FINDING_BODY}</p>
+                    </div>
+                    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                      {Array.from({ length: 6 }, (_, i) => (
+                        <CircleCardSkeleton key={i} />
+                      ))}
+                    </div>
+                    <div className="max-w-xl">
+                      <div className="flex items-center justify-between text-sm text-slate-500">
+                        <span>{CIRCLE_LIST_FINDING_TITLE}</span>
+                        <span>
+                          {loadingProgress.total > 0
+                            ? Math.round((loadingProgress.current / loadingProgress.total) * 100)
+                            : 0}
+                          %
+                        </span>
+                      </div>
+                      <div className="mt-3 h-2 rounded-full bg-stone-200">
+                        <div
+                          className="h-2 rounded-full bg-slate-950 transition-all duration-300"
+                          style={{
+                            width: `${loadingProgress.total > 0 ? (loadingProgress.current / loadingProgress.total) * 100 : 0}%`,
+                          }}
+                        ></div>
+                      </div>
+                    </div>
+                  </div>
+                ) : error ? (
+                  <div className="rounded-[28px] border border-red-200 bg-red-50 px-6 py-10 text-center">
+                    <svg
+                      className="mx-auto h-12 w-12 text-red-400"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                      />
+                    </svg>
+                    <h3 className="mt-4 text-base font-semibold text-red-900">{error}</h3>
+                    <p className="mt-2 text-sm text-red-700">Please try again in a moment.</p>
+                    <div className="mt-6">
+                      <button
+                        type="button"
+                        onClick={() => fetchUserCircles()}
+                        className={circleDangerActionClass}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  </div>
+                ) : circles.length > 0 ? (
+                  <>
+                  {circleListStatus === 'still-loading' && (
+                    <div
+                      role="status"
+                      className="mb-5 inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700"
+                    >
+                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      {CIRCLE_LIST_STILL_LOADING}
+                    </div>
+                  )}
+                  <Tab.Group
+                    selectedIndex={circleViewIndex}
+                    onChange={(index) => {
+                      setCircleViewIndex(index);
+                    }}
+                  >
+                    <Tab.List className="inline-flex w-full flex-col gap-2 rounded-[28px] border border-stone-200 bg-stone-50 p-2 sm:w-auto sm:flex-row">
+                      <Tab
+                        className={({ selected }) =>
+                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
+                            selected
+                              ? 'bg-white text-slate-950 shadow-sm'
+                              : 'text-slate-500 hover:text-slate-900'
+                          }`
+                        }
+                      >
+                        All circles ({circles.length})
+                      </Tab>
+                      <Tab
+                        className={({ selected }) =>
+                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
+                            selected
+                              ? 'bg-white text-slate-950 shadow-sm'
+                              : 'text-slate-500 hover:text-slate-900'
+                          }`
+                        }
+                      >
+                        Administering ({adminCircles.length})
+                      </Tab>
+                      <Tab
+                        className={({ selected }) =>
+                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
+                            selected
+                              ? 'bg-white text-slate-950 shadow-sm'
+                              : 'text-slate-500 hover:text-slate-900'
+                          }`
+                        }
+                      >
+                        Member only ({memberCircles.length})
+                      </Tab>
+                    </Tab.List>
+
+                    <Tab.Panels className="mt-8">
+                      <Tab.Panel>
+                        {renderCirclePanel(circles, 'all', {
+                          includeServerState: true,
+                          emptyMessage: 'No circles match this view yet.',
+                        })}
+                      </Tab.Panel>
+                      <Tab.Panel>
+                        {renderCirclePanel(adminCircles, 'admin', {
+                          emptyMessage: 'You are not administering any circles yet.',
+                        })}
+                      </Tab.Panel>
+                      <Tab.Panel>
+                        {renderCirclePanel(memberCircles, 'member', {
+                          emptyMessage: 'You do not have member-only circles yet.',
+                        })}
+                      </Tab.Panel>
+                    </Tab.Panels>
+                  </Tab.Group>
+                  </>
+                ) : circlesUnknown ? (
+                  <div className="rounded-[28px] border border-amber-200 bg-amber-50/70 px-6 py-14 text-center">
+                    <h3 className="text-base font-semibold text-amber-950">Your circles couldn&apos;t be loaded</h3>
+                    <p className="mx-auto mt-2 max-w-md text-sm text-amber-900">
+                      This list is empty because the network didn&apos;t answer, not because you have no circles.
+                    </p>
+                    <div className="mt-6">
+                      <button
+                        type="button"
+                        onClick={handleManualRefresh}
+                        disabled={loading || isBackgroundRefreshing}
+                        className={secondaryActionClass}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-[28px] border border-dashed border-stone-300 bg-stone-50/80 px-6 py-14 text-center">
+                    <svg
+                      className="mx-auto h-12 w-12 text-stone-400"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0z"
+                      />
+                    </svg>
+                    <h3 className="mt-4 text-base font-semibold text-slate-950">{t('dashboard.emptyTitle')}</h3>
+                    <p className="mt-2 text-sm text-slate-500">
+                      {t('dashboard.emptyBody')}
+                    </p>
+                    <OtherSignInHint loading={loading} circleCount={circles.length} readFailed={Boolean(error) || networkError.type !== null} readIncomplete={circleScanNoticeText !== null} />
+                    {/* Create first: on a phone the buttons stack, and the
+                        primary action should be the one the eye lands on. */}
+                    <div className="mt-6 flex flex-wrap justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          invalidateCirclesCache();
+                          router.push('/create-circle');
+                        }}
+                        className={primaryActionClass}
+                      >
+                        <svg
+                          className="mr-2 h-4 w-4"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="2"
+                            d="M12 4v16m8-8H4"
+                          />
+                        </svg>
+                        {t('dashboard.emptyCreate')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsJoinDialogOpen(true)}
+                        className={secondaryActionClass}
+                      >
+                        <Users className="mr-2 h-4 w-4" />
+                        {t('dashboard.emptyJoin')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {circleScanNoticeText && !loading && !circlesUnknown && (
+                  <p role="note" className="mt-4 text-sm text-slate-500">
+                    {circleScanNoticeText}
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
           {circlesMissingReceipts.length > 0 && (
             // Circles made before the contract kept a membership receipt for
             // each member are found only by an event lookup that can fail.
@@ -7755,7 +8008,7 @@ export default function Dashboard() {
                     Manual swap
                   </h3>
                   <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                    Convert between SUI and USDC from the same wallet when you need to rebalance or prepare for a contribution.
+                    Change SUI into USDC, or back, when your circle pays in a coin you are short of.
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -7782,7 +8035,7 @@ export default function Dashboard() {
             {!isManualSwapOpen ? (
               <div className="px-8 py-6">
                 <div className="rounded-[24px] border border-dashed border-stone-300 bg-stone-50/80 px-5 py-5 text-sm text-slate-600">
-                  Manual swap is hidden. Open it only when you need to convert between SUI and USDC.
+                  Most members never need this. Open it only to change SUI into USDC or back.
                 </div>
               </div>
             ) : (
@@ -8028,257 +8281,6 @@ export default function Dashboard() {
               </div>
             )}
           </div>
-
-          {/* Njangi Circles Section */}
-          <section
-            ref={circlePortfolioSectionRef}
-            className={primarySurfaceClass}
-          >
-            <div className="p-8 sm:p-10">
-              <div className="flex flex-col gap-8">
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">
-                      Circle Portfolio
-                    </p>
-                    <h3 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
-                      My Njangi circles
-                    </h3>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                      Review membership, payouts, and required actions without hunting through separate views.
-                    </p>
-                  </div>
-
-                  {!circlesUnknown && (
-                    <div className="flex flex-wrap gap-3">
-                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {circleTotalChipText(circles.length, circleListStatus)}
-                      </div>
-                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {circleCountText(adminCircles.length, circleListStatus)} admin
-                      </div>
-                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {circleCountText(activeCirclesCount, circleListStatus)} active
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {circleListStatus === 'finding' ? (
-                  <div className="space-y-6" role="status">
-                    <div>
-                      <h4 className="text-base font-semibold text-slate-950">{CIRCLE_LIST_FINDING_TITLE}</h4>
-                      <p className="mt-1 text-sm text-slate-500">{CIRCLE_LIST_FINDING_BODY}</p>
-                    </div>
-                    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                      {Array.from({ length: 6 }, (_, i) => (
-                        <CircleCardSkeleton key={i} />
-                      ))}
-                    </div>
-                    <div className="max-w-xl">
-                      <div className="flex items-center justify-between text-sm text-slate-500">
-                        <span>{CIRCLE_LIST_FINDING_TITLE}</span>
-                        <span>
-                          {loadingProgress.total > 0
-                            ? Math.round((loadingProgress.current / loadingProgress.total) * 100)
-                            : 0}
-                          %
-                        </span>
-                      </div>
-                      <div className="mt-3 h-2 rounded-full bg-stone-200">
-                        <div
-                          className="h-2 rounded-full bg-slate-950 transition-all duration-300"
-                          style={{
-                            width: `${loadingProgress.total > 0 ? (loadingProgress.current / loadingProgress.total) * 100 : 0}%`,
-                          }}
-                        ></div>
-                      </div>
-                    </div>
-                  </div>
-                ) : error ? (
-                  <div className="rounded-[28px] border border-red-200 bg-red-50 px-6 py-10 text-center">
-                    <svg
-                      className="mx-auto h-12 w-12 text-red-400"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                      />
-                    </svg>
-                    <h3 className="mt-4 text-base font-semibold text-red-900">{error}</h3>
-                    <p className="mt-2 text-sm text-red-700">Please try again in a moment.</p>
-                    <div className="mt-6">
-                      <button
-                        type="button"
-                        onClick={() => fetchUserCircles()}
-                        className={circleDangerActionClass}
-                      >
-                        Try again
-                      </button>
-                    </div>
-                  </div>
-                ) : circles.length > 0 ? (
-                  <>
-                  {circleListStatus === 'still-loading' && (
-                    <div
-                      role="status"
-                      className="mb-5 inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700"
-                    >
-                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                      {CIRCLE_LIST_STILL_LOADING}
-                    </div>
-                  )}
-                  <Tab.Group
-                    selectedIndex={circleViewIndex}
-                    onChange={(index) => {
-                      setCircleViewIndex(index);
-                    }}
-                  >
-                    <Tab.List className="inline-flex w-full flex-col gap-2 rounded-[28px] border border-stone-200 bg-stone-50 p-2 sm:w-auto sm:flex-row">
-                      <Tab
-                        className={({ selected }) =>
-                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                            selected
-                              ? 'bg-white text-slate-950 shadow-sm'
-                              : 'text-slate-500 hover:text-slate-900'
-                          }`
-                        }
-                      >
-                        All circles ({circles.length})
-                      </Tab>
-                      <Tab
-                        className={({ selected }) =>
-                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                            selected
-                              ? 'bg-white text-slate-950 shadow-sm'
-                              : 'text-slate-500 hover:text-slate-900'
-                          }`
-                        }
-                      >
-                        Administering ({adminCircles.length})
-                      </Tab>
-                      <Tab
-                        className={({ selected }) =>
-                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                            selected
-                              ? 'bg-white text-slate-950 shadow-sm'
-                              : 'text-slate-500 hover:text-slate-900'
-                          }`
-                        }
-                      >
-                        Member only ({memberCircles.length})
-                      </Tab>
-                    </Tab.List>
-
-                    <Tab.Panels className="mt-8">
-                      <Tab.Panel>
-                        {renderCirclePanel(circles, 'all', {
-                          includeServerState: true,
-                          emptyMessage: 'No circles match this view yet.',
-                        })}
-                      </Tab.Panel>
-                      <Tab.Panel>
-                        {renderCirclePanel(adminCircles, 'admin', {
-                          emptyMessage: 'You are not administering any circles yet.',
-                        })}
-                      </Tab.Panel>
-                      <Tab.Panel>
-                        {renderCirclePanel(memberCircles, 'member', {
-                          emptyMessage: 'You do not have member-only circles yet.',
-                        })}
-                      </Tab.Panel>
-                    </Tab.Panels>
-                  </Tab.Group>
-                  </>
-                ) : circlesUnknown ? (
-                  <div className="rounded-[28px] border border-amber-200 bg-amber-50/70 px-6 py-14 text-center">
-                    <h3 className="text-base font-semibold text-amber-950">Your circles couldn&apos;t be loaded</h3>
-                    <p className="mx-auto mt-2 max-w-md text-sm text-amber-900">
-                      This list is empty because the network didn&apos;t answer, not because you have no circles.
-                    </p>
-                    <div className="mt-6">
-                      <button
-                        type="button"
-                        onClick={handleManualRefresh}
-                        disabled={loading || isBackgroundRefreshing}
-                        className={secondaryActionClass}
-                      >
-                        Try again
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-[28px] border border-dashed border-stone-300 bg-stone-50/80 px-6 py-14 text-center">
-                    <svg
-                      className="mx-auto h-12 w-12 text-stone-400"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0z"
-                      />
-                    </svg>
-                    <h3 className="mt-4 text-base font-semibold text-slate-950">{t('dashboard.emptyTitle')}</h3>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {t('dashboard.emptyBody')}
-                    </p>
-                    <OtherSignInHint loading={loading} circleCount={circles.length} readFailed={Boolean(error) || networkError.type !== null} readIncomplete={circleScanNoticeText !== null} />
-                    {/* Create first: on a phone the buttons stack, and the
-                        primary action should be the one the eye lands on. */}
-                    <div className="mt-6 flex flex-wrap justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          invalidateCirclesCache();
-                          router.push('/create-circle');
-                        }}
-                        className={primaryActionClass}
-                      >
-                        <svg
-                          className="mr-2 h-4 w-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M12 4v16m8-8H4"
-                          />
-                        </svg>
-                        {t('dashboard.emptyCreate')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsJoinDialogOpen(true)}
-                        className={secondaryActionClass}
-                      >
-                        <Users className="mr-2 h-4 w-4" />
-                        {t('dashboard.emptyJoin')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {circleScanNoticeText && !loading && !circlesUnknown && (
-                  <p role="note" className="mt-4 text-sm text-slate-500">
-                    {circleScanNoticeText}
-                  </p>
-                )}
-              </div>
-            </div>
-          </section>
 
           {/* Goal Pools Section (additive — non-rotating Smart Goal pools) */}
           <GoalPoolsSection userAddress={userAddress} network={network} />

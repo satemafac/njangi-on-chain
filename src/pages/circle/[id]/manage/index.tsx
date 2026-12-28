@@ -5457,7 +5457,7 @@ export default function ManageCircle() {
                       <p className={sectionEyebrowClass}>Overview</p>
                       <h3 className={`${sectionTitleClass} mt-2`}>Circle Details</h3>
                       <p className="mt-2 text-sm leading-6 text-slate-500">
-                        A concise operational view of this circle&apos;s cadence, contribution settings, and capacity.
+                        How much each member pays, how often, and how many seats are filled.
                       </p>
                     </div>
                     {circle.isActive && (

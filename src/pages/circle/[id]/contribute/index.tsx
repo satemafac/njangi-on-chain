@@ -4346,7 +4346,7 @@ export default function ContributeToCircle() {
                       <div>
                         <p className={sectionEyebrowClass}>Payment Snapshot</p>
                         <p className="mt-1 text-sm text-slate-600">
-                          Jump to wallet, circle, or payment details without stepping through the whole page.
+                          Your wallet, this circle and your payment at a glance.
                         </p>
                       </div>
                       <button
@@ -4457,7 +4457,7 @@ export default function ContributeToCircle() {
                       {/* Nothing is submitted on an ended circle. */}
                       {!circleEnded ? (
                         <p className="mt-2 text-sm leading-6 text-slate-500">
-                          Confirm available balance and the connected address before you submit a deposit or contribution.
+                          Check that you have enough before you pay your deposit or your share.
                         </p>
                       ) : null}
                     </div>

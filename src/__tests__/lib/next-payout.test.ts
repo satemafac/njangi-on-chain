@@ -154,7 +154,7 @@ describe('nextPayoutView: the lifecycle answers first', () => {
       nextPayoutView({ isActive: true, pausedAfterCycle: true, started: 'started', round: { status: 'unknown' } }),
     ).toEqual({
       headline: 'Everyone has been paid once',
-      detail: 'The next round opens after the circle admin resumes the cycle.',
+      detail: 'The next round opens once the organizer starts the next lap.',
     });
   });
 
