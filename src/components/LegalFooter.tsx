@@ -1,9 +1,8 @@
-// LegalFooter — compact legal link row (Terms · Privacy · Risk Disclosure ·
-// Data Deletion · Contract check, and the privacy contact once
+// LegalFooter — compact legal link row (Terms, Privacy, Risk Disclosure,
+// Data Deletion, Contract check, and the privacy contact once
 // NEXT_PUBLIC_PRIVACY_EMAIL is set) shared by the landing footer and the
 // /legal and /contract pages.
 
-import React from 'react';
 import Link from 'next/link';
 import { getPrivacyEmail } from '../lib/constants';
 
@@ -29,42 +28,31 @@ export function LegalFooter({
   return (
     <nav
       aria-label="Legal"
-      className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${
-        dark ? 'text-mist-3' : 'text-sm text-[#6b7280]'
+      className={`flex flex-wrap items-center gap-x-5 gap-y-2 leading-relaxed ${
+        dark ? 'text-mist-3' : 'text-[15px] text-soot-3'
       } ${className ?? ''}`}
     >
-      {LEGAL_FOOTER_LINKS.map((link, index) => (
-        <React.Fragment key={link.href}>
-          {index > 0 && (
-            <span aria-hidden="true" className={dark ? 'text-mist-4' : 'text-[#9ca3af]'}>
-              ·
-            </span>
-          )}
-          <Link
-            href={link.href}
-            className={`underline-offset-4 transition-colors hover:underline ${
-              dark ? 'hover:text-mist' : 'hover:text-[#111827]'
-            }`}
-          >
-            {link.label}
-          </Link>
-        </React.Fragment>
+      {LEGAL_FOOTER_LINKS.map((link) => (
+        <Link
+          key={link.href}
+          href={link.href}
+          className={`underline-offset-4 transition-colors hover:underline ${
+            dark ? 'hover:text-mist' : 'hover:text-[#111827]'
+          }`}
+        >
+          {link.label}
+        </Link>
       ))}
       {privacyEmail ? (
-        <>
-          <span aria-hidden="true" className={dark ? 'text-mist-4' : 'text-[#9ca3af]'}>
-            ·
-          </span>
-          <a
-            href={`mailto:${privacyEmail}`}
-            data-testid="legal-footer-privacy-email"
-            className={`underline-offset-4 transition-colors hover:underline ${
-              dark ? 'hover:text-mist' : 'hover:text-[#111827]'
-            }`}
-          >
-            Privacy contact: {privacyEmail}
-          </a>
-        </>
+        <a
+          href={`mailto:${privacyEmail}`}
+          data-testid="legal-footer-privacy-email"
+          className={`underline-offset-4 transition-colors hover:underline ${
+            dark ? 'hover:text-mist' : 'hover:text-[#111827]'
+          }`}
+        >
+          Privacy contact: {privacyEmail}
+        </a>
       ) : null}
     </nav>
   );

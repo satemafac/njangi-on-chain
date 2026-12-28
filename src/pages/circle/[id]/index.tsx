@@ -14,8 +14,6 @@ import {
   Copy,
   Link2,
   RefreshCw,
-  Shield,
-  Users,
   Wallet,
 } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
@@ -81,7 +79,7 @@ import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { recoveryCoinTypeErrorMessage, resolveRecoveryCoinType } from '@/lib/recovery-coin-type';
 import { readCircleCompletion, type CircleCompletionRecord } from '@/lib/v11-circle-tx';
 import { circleStatusBadge, recoveryStateCardLabel, type CircleStatusTone } from '@/lib/circle-status-badge';
-import { circleStartedFromFields } from '@/lib/cycle-escrow-discovery';
+import { circleStartedFromFields, potBaseUnits } from '@/lib/cycle-escrow-discovery';
 import { nextPayoutView } from '@/lib/next-payout';
 import { useCurrentRounds } from '@/hooks/useCurrentRounds';
 import { logSuiReadError } from '@/services/sui-rpc-failover';
@@ -90,6 +88,30 @@ import { getCurrentCoinTypes, getCurrentNetwork, getCurrentRpcUrl } from '../../
 import { waitForTxIndexed } from '@/lib/wait-for-tx-indexed';
 import { humanizeErrorMessage, moveAbortUserMessage } from '@/lib/user-error-messages';
 import { isMemberStopVoteEnabled } from '@/config/feature-flags';
+import {
+  Button,
+  ButtonLink,
+  EmptyState,
+  Facts,
+  More,
+  Notice,
+  RingAmount,
+  RotationRing,
+  Screen,
+  Section,
+  Skeleton,
+  StageHeader,
+  Status,
+  type RingSeat,
+} from '@/components/njangi';
+import { PayoutOrderList, type PayoutOrderRow, type PayoutOrderWords } from '@/components/circle/PayoutOrderList';
+import { placeholderSeats, roundRingSeats } from '@/components/circle/ringSeats';
+import { useCircleRound } from '@/components/circle/useCircleRound';
+import { resolveEscrowStage, type EscrowStage } from '@/lib/cycle-escrow-collect';
+import { resolveRoundMemberStatus } from '@/lib/round-member-status';
+import { whoseTurnLabel } from '@/lib/round-panel-labels';
+import { formatEscrowAmount, resolveEscrowCoin } from '@/lib/escrow-coin';
+import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
 
 // Define a proper Circle type to fix linter errors
 interface Circle {
@@ -117,15 +139,39 @@ interface Circle {
   };
 }
 
-/** The header badge's colours, by the tone circleStatusBadge gives. */
-const STATUS_TONE_CLASS: Record<CircleStatusTone, string> = {
-  active: 'border-[#cfe2d5] bg-[#eef7f0] text-[#24553a]',
-  waiting: 'border-[#e5dac9] bg-[#fcf7ef] text-[#8a5a21]',
-  warning: 'border-[#e5dac9] bg-[#fcf7ef] text-[#8a5a21]',
-  stopped: 'border-[#f0d0cc] bg-[#fdf1ef] text-[#9b2c1f]',
-  neutral: 'border-[#dde5ef] bg-white text-[#51627b]',
-  unknown: 'border-[#dde5ef] bg-white text-[#51627b]',
+/** The header status dot, by the tone circleStatusBadge gives. The label carries the meaning. */
+const STATUS_DOT: Record<CircleStatusTone, 'idle' | 'done' | 'attention' | 'danger'> = {
+  active: 'done',
+  waiting: 'attention',
+  warning: 'attention',
+  stopped: 'danger',
+  neutral: 'idle',
+  unknown: 'idle',
 };
+
+const ORDER_WORDS: PayoutOrderWords = {
+  you: 'You',
+  collected: 'Collected this lap',
+  current: 'Collects this round',
+  upcoming: 'Waiting for their turn',
+  paid: 'Paid',
+  due: 'Not paid yet',
+  none: 'Nothing to pay',
+  yourTurn: {
+    collected: 'You collected this lap',
+    current: 'You collect this round',
+    upcoming: 'Waiting for your turn',
+  },
+};
+
+/** The one thing the stage asks of this viewer. Links only: nothing signs on this page. */
+interface CircleNextStep {
+  sentence: string;
+  action?:
+    | { kind: 'link'; href: string; label: string; tone: 'gold' | 'quiet' }
+    | { kind: 'retry'; label: string; onClick: () => void };
+  secondary?: { href: string; label: string } | null;
+}
 
 /**
  * What a stop gives back (njangi_circles.move, njangi_cycle_escrow.move):
@@ -1082,11 +1128,11 @@ export default function CircleDetails() {
     if (coinTerms.status === 'unknown') {
       return (
         <p className={className}>
-          <span className="text-[#667085]">{"Couldn't read the circle's coin terms"}</span>
+          <span className="text-soot-2">{"Couldn't read the circle's coin terms"}</span>
           <button
             type="button"
             onClick={reloadCoinTerms}
-            className="ml-2 text-sm font-medium text-[#1d4ed8] underline"
+            className="ms-2 text-[15px] font-semibold text-soot underline underline-offset-4"
           >
             Try again
           </button>
@@ -1127,7 +1173,7 @@ export default function CircleDetails() {
           </Tooltip.Trigger>
           <Tooltip.Portal>
             <Tooltip.Content
-              className="rounded-xl border border-[#d9d0c4] bg-[#1d2533] px-3 py-2 text-sm text-white shadow-[0_18px_48px_-24px_rgba(15,23,42,0.55)]"
+              className="rounded-xl bg-night px-3 py-2 text-sm text-mist shadow-lg"
               sideOffset={5}
             >
               <div className="space-y-1">
@@ -1138,7 +1184,7 @@ export default function CircleDetails() {
                     : `Current SUI price: 1 SUI = ${formatUSD(suiPrice)}${isPriceStale ? ' (cached)' : ''}`}
                 </p>
               </div>
-              <Tooltip.Arrow className="fill-[#1d2533]" />
+              <Tooltip.Arrow className="fill-night" />
             </Tooltip.Content>
           </Tooltip.Portal>
         </Tooltip.Root>
@@ -1181,6 +1227,15 @@ export default function CircleDetails() {
   // that matters; for any other the lifecycle alone answers.
   const currentRounds = useCurrentRounds(
     circle && circle.isActive === true && circle.pausedAfterCycle !== true ? [circle.id] : [],
+    getCurrentNetwork() as NetworkType,
+    circle,
+  );
+
+  // The same round, with its members and who has paid, for the ring and the
+  // payout order (useCircleRound). Read for any circle that has started; a
+  // circle that never started has no round to read.
+  const circleRound = useCircleRound(
+    circle && circle.started !== 'never-started' ? circle.id : null,
     getCurrentNetwork() as NetworkType,
     circle,
   );
@@ -1294,14 +1349,9 @@ export default function CircleDetails() {
         round: currentRounds[circle.id] ?? 'loading',
       })
     : null;
-  const pageSurfaceClass =
-    'rounded-[30px] border border-[#ddd5c9] bg-white/88 shadow-[0_30px_90px_-62px_rgba(15,23,42,0.42)] backdrop-blur';
-  const detailCardClass =
-    'rounded-[24px] border border-[#e9e1d6] bg-[#fbfaf7] shadow-[0_24px_60px_-56px_rgba(15,23,42,0.42)]';
-  const detailLabelClass =
-    'text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7a818e]';
-  const pillBaseClass =
-    'inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-medium';
+  // The safety cards: a recessed panel, a plain label. No card in a card.
+  const detailCardClass = 'rounded-2xl bg-paper-sunk';
+  const detailLabelClass = 'text-[15px] font-semibold text-soot-2';
 
   // The contract decides who may call one (an active member with a deposit,
   // who has not had the pot this lap); its refusals are in
@@ -1603,261 +1653,510 @@ export default function CircleDetails() {
     }
   };
 
+  // ── The circle, live: the ring, the payout order and this viewer's one
+  // next step. Display only. Who owes what comes from the same helpers the
+  // round panel uses (resolveEscrowStage, resolveRoundMemberStatus), fed by
+  // the round read above; nothing here signs, and every button is a link to
+  // the page where the action lives.
+  const roundRead = circleRound.round;
+  const roundState = roundRead.status === 'round' ? roundRead.state : null;
+  const roundContributors = roundRead.status === 'round' ? roundRead.contributors : [];
+  const viewerLower = (userAddress ?? '').toLowerCase();
+  const roundStage: EscrowStage = resolveEscrowStage({
+    loading: roundRead.status === 'loading',
+    state: roundState,
+    paidSoFar: roundState?.contributorsSoFar ?? 0,
+    totalRequired: roundState?.requiredContributors ?? 0,
+    chainNowMs: roundRead.status === 'round' ? roundRead.chainNowMs : null,
+  });
+  const viewerRoundStatus = resolveRoundMemberStatus({
+    stage: roundStage,
+    loadError: roundRead.status === 'unknown',
+    userHasPaid: !!viewerLower && roundContributors.some((c) => c.toLowerCase() === viewerLower),
+    isUserRecipient: !!viewerLower && !!roundState?.recipient && roundState.recipient.toLowerCase() === viewerLower,
+    isRoundMember:
+      roundState && roundState.members.length > 0
+        ? roundState.members.some((m) => m.toLowerCase() === viewerLower)
+        : null,
+  });
+  const roundIsOpen =
+    roundStage === 'in-progress' || roundStage === 'stalled' || roundStage === 'full-waiting-for-claim';
+  const memberLabel = (address: string): string => {
+    const label = whoseTurnLabel({
+      recipient: address,
+      viewer: userAddress ?? null,
+      memberNames: circleRound.names,
+      adminAddress: circle?.admin,
+    });
+    switch (label.kind) {
+      case 'you':
+        return 'You';
+      case 'name':
+        return label.name;
+      case 'organizer':
+        return 'The organizer';
+      case 'address':
+        return shortenId(label.address);
+      default:
+        return '';
+    }
+  };
+  const lapDone = circle?.pausedAfterCycle === true;
+  const ringSeats: RingSeat[] =
+    circle && roundState && roundState.members.length > 0
+      ? roundRingSeats({
+          members: roundState.members,
+          recipient: roundState.recipient,
+          contributors: roundContributors,
+          viewer: userAddress,
+          // The seat shows an initial: "O" for the organizer, a place number
+          // for an account with no name.
+          labelFor: (address) => {
+            const label = memberLabel(address);
+            return label === 'The organizer' ? 'Organizer' : /^0x/i.test(label) ? '' : label;
+          },
+          collected: roundState.claimed,
+          lapDone,
+          hidePaid: !roundIsOpen && roundStage !== 'claim-expired',
+        })
+      : circle
+        ? placeholderSeats(circle.currentMembers, circle.maxMembers, lapDone)
+        : [];
+  const orderKnown = !!roundState && roundState.members.length > 0;
+  const orderRows: PayoutOrderRow[] = orderKnown
+    ? ringSeats.map((seat) => ({
+        id: seat.id,
+        name: memberLabel(seat.id),
+        you: seat.you,
+        turn: seat.turn === 'open' ? 'upcoming' : seat.turn,
+        share: !roundIsOpen ? undefined : seat.turn === 'current' ? 'none' : seat.paid ? 'paid' : 'due',
+      }))
+    : [];
+  const roundCoin = roundRead.status === 'round'
+    ? resolveEscrowCoin(roundRead.state, roundRead.summary, getCurrentNetwork() as NetworkType)
+    : null;
+  const roundAmount = (base: string): string | null => {
+    const text = formatEscrowAmount(base, roundCoin, UNSUPPORTED_COIN_LABEL);
+    return text === '—' ? null : text;
+  };
+  const shareText = roundState ? roundAmount(roundState.contributionAmount) : null;
+  const potNowText = roundState ? roundAmount(potBaseUnits(roundState)) : null;
+  const potFullText = (() => {
+    if (!roundState) return null;
+    try {
+      return roundAmount((BigInt(roundState.contributionAmount) * BigInt(roundState.requiredContributors)).toString());
+    } catch {
+      return null;
+    }
+  })();
+  const recipientName = roundState?.recipient ? memberLabel(roundState.recipient) : null;
+  const collectedCount = ringSeats.filter((seat) => seat.turn === 'collected').length;
+  // The ring's centre while no pot is filling: how far the lap has come, or
+  // how many places are taken before the circle starts.
+  const ringCount: { amount: string; note: string } | null = !circle
+    ? null
+    : orderKnown
+      ? { amount: `${collectedCount} of ${ringSeats.length}`, note: 'collected this lap' }
+      : circle.currentMembers !== null
+        ? lapDone
+          ? { amount: `${circle.currentMembers} of ${circle.currentMembers}`, note: 'collected this lap' }
+          : { amount: `${circle.currentMembers} of ${circle.maxMembers}`, note: 'places taken' }
+        : null;
+  const ringLabel = circle
+    ? orderKnown
+      ? `${circle.name}: ${ringSeats.length} members seated in payout order. ${collectedCount} have collected this lap.${
+          roundIsOpen && recipientName
+            ? ` This round pays ${recipientName === 'You' ? 'you' : recipientName}; ${roundState?.contributorsSoFar ?? 0} of ${roundState?.requiredContributors ?? 0} shares are in.`
+            : ''
+        }`
+      : `${circle.name}: ${circle.currentMembers ?? 'an unknown number of'} of ${circle.maxMembers} places taken.`
+    : '';
+  const contributeHref = circle ? `/circle/${circle.id}/contribute` : '/dashboard';
+  const manageHref = circle ? `/circle/${circle.id}/manage` : '/dashboard';
+  const manageLink = isAdmin ? { href: manageHref, label: 'Manage circle' } : null;
+  const circleEnded = recoveryStatus?.rawState === 2 || recoveryStatus?.rawState === 3;
+  const nextStep: CircleNextStep = (() => {
+    if (!circle) return { sentence: '' };
+    if (circleEnded) {
+      return {
+        sentence:
+          recoveryStatus?.rawState === 2
+            ? 'This circle has ended. If your security deposit has not come back yet, you can get it back under Safety below.'
+            : 'This circle has ended, and the security deposits were returned.',
+        action: { kind: 'link', href: '#safety', label: 'See what happened', tone: 'quiet' },
+        secondary: manageLink,
+      };
+    }
+    if (circle.isActive === null) {
+      return {
+        sentence: "We couldn't read this circle's status, so we can't say what is due. Nothing has changed in your circle.",
+        action: { kind: 'retry', label: 'Try again', onClick: () => void fetchCircleDetails() },
+        secondary: manageLink,
+      };
+    }
+    if (!circle.isActive) {
+      if (circle.started === 'never-started') {
+        return isAdmin
+          ? {
+              sentence:
+                'Your circle has not started. Approve members, check that every security deposit is in, then start it.',
+              action: { kind: 'link', href: manageHref, label: 'Set up and start the circle', tone: 'gold' },
+              secondary: { href: contributeHref, label: 'Your security deposit' },
+            }
+          : {
+              sentence:
+                'Each member pays a security deposit before the organizer can start the circle. Check that yours is in.',
+              action: { kind: 'link', href: contributeHref, label: 'Your security deposit', tone: 'gold' },
+            };
+      }
+      return {
+        sentence: isAdmin
+          ? "This circle isn't running. See what it needs on the manage page."
+          : "Nothing to do: this circle isn't running.",
+        action: isAdmin ? { kind: 'link', href: manageHref, label: 'Manage circle', tone: 'gold' } : undefined,
+      };
+    }
+    if (lapDone) {
+      return isAdmin
+        ? {
+            sentence: 'The lap is complete. Start the next lap when your members are ready, then open its first round.',
+            action: { kind: 'link', href: manageHref, label: 'Start the next lap', tone: 'gold' },
+          }
+        : { sentence: 'Nothing to do: the organizer starts the next lap.' };
+    }
+    const organizerOpens = (sentence: string, label: string): CircleNextStep =>
+      isAdmin
+        ? { sentence, action: { kind: 'link', href: manageHref, label, tone: 'gold' } }
+        : { sentence: 'Nothing to do: the organizer opens the next round.' };
+    switch (viewerRoundStatus) {
+      case 'checking':
+        return { sentence: 'Checking this round…', secondary: manageLink };
+      case 'unknown':
+        return {
+          sentence: "We couldn't check this round, so we can't say whether anything is due. Nothing has changed in your circle.",
+          action: { kind: 'retry', label: 'Try again', onClick: circleRound.reload },
+          secondary: manageLink,
+        };
+      case 'no-round':
+        return organizerOpens('No round is open. Open the next round so members can pay in.', 'Open the next round');
+      case 'due':
+        return {
+          sentence: `Your share${shareText ? ` of ${shareText}` : ''} is due. It goes into ${
+            recipientName ? `${recipientName === 'The organizer' ? "the organizer's" : `${recipientName}'s`} payout` : "this round's pot"
+          }.`,
+          action: {
+            kind: 'link',
+            href: contributeHref,
+            label: shareText ? `Pay your share · ${shareText}` : 'Pay your share',
+            tone: 'gold',
+          },
+          secondary: manageLink,
+        };
+      case 'recipient':
+        return roundStage === 'full-waiting-for-claim'
+          ? {
+              sentence: `It's your turn, and everyone has paid. Your payout${potNowText ? ` of ${potNowText}` : ''} is ready.`,
+              action: {
+                kind: 'link',
+                href: `${contributeHref}#${COLLECT_ANCHOR}`,
+                label: potNowText ? `Collect your payout · ${potNowText}` : 'Collect your payout',
+                tone: 'gold',
+              },
+              secondary: manageLink,
+            }
+          : {
+              sentence:
+                "It's your turn this round, so you pay nothing. You can collect the pot as soon as everyone else has paid.",
+              secondary: manageLink,
+            };
+      case 'paid':
+        return {
+          sentence:
+            roundStage === 'full-waiting-for-claim'
+              ? `Nothing to do: everyone has paid, and ${recipientName ?? 'the recipient'} can collect.`
+              : `Nothing to do: your share is in. ${recipientName ?? 'The recipient'} collects once everyone has paid.`,
+          secondary: manageLink,
+        };
+      case 'not-in-round':
+        return {
+          sentence: `Nothing to do: ${recipientName ?? 'another member'} collects this round, and it doesn't include you.`,
+          secondary: manageLink,
+        };
+      case 'nothing-due':
+        if (roundStage === 'claim-expired') {
+          return {
+            sentence:
+              "This round's payout wasn't collected in time. Any member of the round can send the shares back to the members who paid.",
+            action: { kind: 'link', href: contributeHref, label: 'Open this round', tone: 'gold' },
+            secondary: manageLink,
+          };
+        }
+        if (roundStage === 'refunded') {
+          return organizerOpens(
+            'This round closed without a payout, and its shares went back. Open the round again when members are ready.',
+            'Open the round again',
+          );
+        }
+        return organizerOpens(
+          `${recipientName === 'You' ? 'You have' : `${recipientName ?? 'The recipient'} has`} collected. Open the next round so members can pay in.`,
+          'Open the next round',
+        );
+    }
+  })();
   return (
-    <div className="min-h-screen bg-[#f6f3ee] text-[#171923]">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(circle_at_top_left,_rgba(108,122,147,0.16),_transparent_34%),radial-gradient(circle_at_85%_8%,_rgba(218,204,178,0.28),_transparent_24%),linear-gradient(180deg,_rgba(255,255,255,0.58)_0%,_rgba(246,243,238,0)_72%)]" />
+    <>
+      <Screen
+        stage={
+          <>
+            <StageHeader
+              back={{ href: '/dashboard', label: 'Back to dashboard' }}
+              title={circle ? circle.name : loading ? 'Your circle' : 'Circle'}
+              status={
+                !loading && circle && headerStatus ? (
+                  <Status onNight tone={STATUS_DOT[headerStatus.tone]}>
+                    {headerStatus.label}
+                  </Status>
+                ) : null
+              }
+            >
+              {!loading && circle ? (
+                <>
+                  {isAdmin ? 'You organize this circle.' : 'You are a member of this circle.'}{' '}
+                  {circle.currentMembers === null
+                    ? 'Member count unavailable.'
+                    : `${circle.currentMembers} of ${circle.maxMembers} members.`}
+                  {coinTerms.status === 'pinned' && coinTerms.symbol ? (
+                    <> {`Paid in ${coinTerms.symbol}`}.</>
+                  ) : null}
+                </>
+              ) : null}
+            </StageHeader>
 
-      <main className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-        <div className="mb-6 flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => router.push('/dashboard')}
-            className="inline-flex items-center gap-2 rounded-full border border-[#d7cec1] bg-white px-4 py-2.5 text-sm font-semibold text-[#334155] shadow-[0_18px_36px_-30px_rgba(15,23,42,0.42)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to dashboard
-          </button>
-
-          {!loading && circle && headerStatus && (
-            <span className={`${pillBaseClass} ${STATUS_TONE_CLASS[headerStatus.tone]}`}>
-              {headerStatus.tone === 'active' ? (
-                <CheckCircle2 className="h-4 w-4" />
-              ) : headerStatus.tone === 'stopped' ? (
-                <AlertTriangle className="h-4 w-4" />
-              ) : (
-                <CircleDot className="h-4 w-4" />
-              )}
-              {headerStatus.label}
-            </span>
-          )}
-        </div>
-
-        {loading ? (
-          <div className={`${pageSurfaceClass} p-12 text-center`}>
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-[#d9d0c4] bg-white">
-              <svg
-                className="h-7 w-7 animate-spin text-[#6b7b92]"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                />
-              </svg>
-            </div>
-            <h2 className="mt-5 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-              Loading circle details
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[#667085] sm:text-base">
-              Fetching membership, configuration, and payout timing from the
-              selected network.
-            </p>
-          </div>
-        ) : circle ? (
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_360px]">
-            <section className="space-y-6">
-              <div className={`${pageSurfaceClass} overflow-hidden`}>
-                <div className="border-b border-[#e7dfd4] bg-[linear-gradient(135deg,rgba(243,246,251,0.95),rgba(251,250,247,0.9))] px-6 py-6 sm:px-8 sm:py-8">
-                  <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="max-w-2xl">
-                      <span className={detailLabelClass}>Your circle</span>
-                      <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.4rem]">
-                        {circle.name}
-                      </h1>
-                      <p className="mt-3 max-w-xl text-sm leading-7 text-[#5f6674] sm:text-base">
-                        {isAdmin
-                          ? 'You manage this circle.'
-                          : 'You are a member of this circle.'}{' '}
-                        {schedule?.sentence}
-                      </p>
-
-                      <div className="mt-5 flex flex-wrap gap-3">
-                        <span className={`${pillBaseClass} border-[#dde5ef] bg-white text-[#51627b]`}>
-                          <Users className="h-4 w-4" />
-                          {circle.currentMembers === null
-                            ? 'Member count unavailable'
-                            : `${circle.currentMembers}/${circle.maxMembers} members`}
-                        </span>
-                        <span className={`${pillBaseClass} border-[#dde5ef] bg-white text-[#51627b]`}>
-                          <CalendarDays className="h-4 w-4" />
-                          {`Rounds due ${schedule?.roundsDue.toLowerCase() ?? ''}`}
-                        </span>
-                        {coinTerms.status === 'pinned' && coinTerms.symbol ? (
-                          <span className={`${pillBaseClass} border-[#dde5ef] bg-white text-[#51627b]`}>
-                            <Wallet className="h-4 w-4" />
-                            {`Paid in ${coinTerms.symbol}`}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <div className={`${detailCardClass} w-full max-w-sm p-5`}>
-                      <p className={detailLabelClass}>Next payout</p>
-                      <div className="mt-4 flex items-start gap-3">
-                        <CalendarDays className="mt-1 h-5 w-5 text-[#70819a]" />
-                        <div>
-                          <p className="text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                            {nextPayout?.headline}
-                          </p>
-                          {nextPayout?.detail ? (
-                            <p className="mt-2 text-sm leading-6 text-[#5f6674]">{nextPayout.detail}</p>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* On a phone the side column lands below everything else, so
-                      the two things a member comes here to do sit right here. */}
-                  <div className="mt-6 flex flex-col gap-3 sm:flex-row xl:hidden">
-                    <button
-                      onClick={() => router.push(`/circle/${circle.id}/contribute`)}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1d2533] px-4 py-3.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#101723]"
-                    >
-                      Pay or collect
-                      <ArrowUpRight className="h-4 w-4" />
-                    </button>
-                    {isAdmin && (
-                      <button
-                        onClick={() => router.push(`/circle/${circle.id}/manage`)}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3.5 text-sm font-semibold text-[#334155] transition-colors duration-200 hover:bg-[#fbfaf7]"
-                      >
-                        Manage circle
-                        <ArrowUpRight className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+            {loading ? (
+              <div className="mt-7 grid items-center gap-7 md:grid-cols-[minmax(0,1fr)_300px]" aria-busy="true">
+                <div className="order-2 space-y-3 md:order-1">
+                  <Skeleton onNight className="h-6 w-3/4" />
+                  <Skeleton onNight className="h-5 w-full" />
+                  <Skeleton onNight className="h-[52px] w-full rounded-full sm:w-64" />
+                  <span className="sr-only">Loading circle details</span>
                 </div>
-
-                <div className="p-6 sm:p-8">
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <div className={`${detailCardClass} p-5`}>
-                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#e3dbcf] bg-white text-[#6b7b92]">
-                        <Wallet className="h-4 w-4" />
+                <div className="order-1 mx-auto aspect-square w-full max-w-[300px] rounded-full border border-dashed border-white/15 md:order-2" />
+              </div>
+            ) : circle ? (
+              <div className="mt-7 grid items-center gap-7 md:grid-cols-[minmax(0,1fr)_300px]">
+                <div className="order-1 mx-auto w-full max-w-[300px] md:order-2">
+                  <RotationRing seats={ringSeats} label={ringLabel}>
+                    {roundIsOpen && potNowText ? (
+                      <RingAmount
+                        amount={potNowText}
+                        note={
+                          roundStage === 'full-waiting-for-claim'
+                            ? 'The pot is full'
+                            : potFullText
+                              ? `in the pot, of ${potFullText}`
+                              : 'in the pot'
+                        }
+                      />
+                    ) : ringCount ? (
+                      <RingAmount amount={ringCount.amount} note={ringCount.note} />
+                    ) : null}
+                  </RotationRing>
+                </div>
+                <div className="order-2 md:order-1">
+                  <p className="text-[19px] font-semibold leading-snug text-mist">{nextPayout?.headline}</p>
+                  {nextPayout?.detail ? (
+                    <p className="mt-1.5 text-base leading-relaxed text-mist-2">{nextPayout.detail}</p>
+                  ) : null}
+                  <div className="mt-5 border-t border-white/10 pt-5" data-testid="circle-next-step">
+                    <p className="text-[17px] leading-relaxed text-mist">{nextStep.sentence}</p>
+                    {nextStep.action ? (
+                      <div className="mt-4">
+                        {nextStep.action.kind === 'link' ? (
+                          <ButtonLink
+                            href={nextStep.action.href}
+                            tone={nextStep.action.tone}
+                            onNight
+                            full
+                            className="sm:w-auto"
+                            icon={nextStep.action.tone === 'gold' ? undefined : <ArrowUpRight aria-hidden className="h-4 w-4 rtl:-scale-x-100" />}
+                          >
+                            {nextStep.action.label}
+                          </ButtonLink>
+                        ) : (
+                          <Button
+                            tone="quiet"
+                            onNight
+                            full
+                            className="sm:w-auto"
+                            onClick={nextStep.action.onClick}
+                            icon={<RefreshCw aria-hidden className="h-4 w-4" />}
+                          >
+                            {nextStep.action.label}
+                          </Button>
+                        )}
                       </div>
-                      <p className={`mt-5 ${detailLabelClass}`}>Contribution amount</p>
-                      {renderCircleAmount('contribution', 'mt-3 text-lg font-semibold text-[#171923]')}
-                    </div>
-
-                    <div className={`${detailCardClass} p-5`}>
-                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#e3dbcf] bg-white text-[#6b7b92]">
-                        <Shield className="h-4 w-4" />
+                    ) : null}
+                    {nextStep.secondary ? (
+                      <div className="mt-2">
+                        <ButtonLink href={nextStep.secondary.href} tone="text" onNight size="sm">
+                          {nextStep.secondary.label}
+                        </ButtonLink>
                       </div>
-                      <p className={`mt-5 ${detailLabelClass}`}>Security deposit</p>
-                      {renderCircleAmount('deposit', 'mt-3 text-lg font-semibold text-[#171923]')}
-                    </div>
-
-                    <div className={`${detailCardClass} p-5`}>
-                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#e3dbcf] bg-white text-[#6b7b92]">
-                        <Users className="h-4 w-4" />
-                      </div>
-                      <p className={`mt-5 ${detailLabelClass}`}>Members</p>
-                      <p className="mt-3 text-lg font-semibold text-[#171923]">
-                        {circle.currentMembers === null
-                          ? 'Unknown'
-                          : `${circle.currentMembers} / ${circle.maxMembers}`}
-                      </p>
-                    </div>
-
-                    <div className={`${detailCardClass} p-5`}>
-                      <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#e3dbcf] bg-white text-[#6b7b92]">
-                        <CalendarDays className="h-4 w-4" />
-                      </div>
-                      <p className={`mt-5 ${detailLabelClass}`}>Rounds due</p>
-                      <p className="mt-3 text-lg font-semibold text-[#171923]">
-                        {schedule?.roundsDue}
-                      </p>
-                      {schedule?.fullTurn ? (
-                        <p className="mt-1 text-sm leading-6 text-[#5f6674]">{schedule.fullTurn}</p>
-                      ) : null}
-                    </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
-
-              {isGoalCircle && (
-                <div className={`${pageSurfaceClass} p-6 sm:p-8`}>
-                  <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="max-w-xl text-center sm:text-left">
-                      <span className={detailLabelClass}>Shared goal</span>
-                      <h2 className={`${goalDisplayFont.className} mt-3 text-2xl font-semibold tracking-[-0.02em] text-[#171923]`}>
-                        {goalIsAchieved ? 'Goal reached together 🎉' : 'Watch the pot grow'}
-                      </h2>
-                      <p className="mt-3 text-sm leading-7 text-[#5f6674]">
-                        Everyone chips in toward one shared goal. Progress is read straight from
-                        settled rounds on chain — nothing here moves funds.
-                      </p>
-                      <div className="mt-5 flex flex-wrap justify-center gap-3 sm:justify-start">
-                        <span className={`${pillBaseClass} border-[#dde5ef] bg-white text-[#51627b]`}>
-                          {goalCtx?.goalKind === 'date' ? (
-                            <>
-                              <CalendarDays className="h-4 w-4" />
-                              {goalCtx?.targetDateRaw
-                                ? `By ${new Date(Number(goalCtx.targetDateRaw) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
-                                : 'Target date'}
-                            </>
-                          ) : (
-                            <>
-                              <Wallet className="h-4 w-4" />
-                              {goalCtx?.targetAmountLocalCents
-                                ? `Goal ${(Number(goalCtx.targetAmountLocalCents) / 100).toLocaleString()} ${circle.currencyType || 'USD'}`
-                                : 'Shared savings goal'}
-                            </>
-                          )}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => router.push(`/circle/${goalCircleId}/goals`)}
-                          className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
-                        >
-                          View goal &amp; milestones
-                        </button>
-                      </div>
-                    </div>
-
-                    <GoalPotProgress
-                      percent={goalOverallPercent}
-                      size={170}
-                      achieved={goalIsAchieved}
-                      goalKind={goalCtx?.goalKind === 'date' ? 'date' : 'amount'}
-                      title={circle.name}
-                      primaryLabel={
-                        goalCtx?.goalKind === 'date'
-                          ? (goalCtx?.targetDateRaw
-                              ? new Date(Number(goalCtx.targetDateRaw) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-                              : 'Target date')
-                          : (goalCtx?.targetAmountLocalCents
-                              ? `Goal: ${(Number(goalCtx.targetAmountLocalCents) / 100).toLocaleString()} ${circle.currencyType || 'USD'}`
-                              : 'Shared savings goal')
-                      }
-                      secondaryLabel={
-                        goalIsAchieved
-                          ? 'Goal reached!'
-                          : !goalHasMilestones
-                            ? 'Set milestones to track the pot'
-                            : goalOverallPercent > 0
-                              ? `${goalOverallPercent}% pooled so far`
-                              : 'Just getting started'
-                      }
-                    />
-                  </div>
+            ) : null}
+          </>
+        }
+      >
+        {loading ? (
+          <div className="space-y-4" aria-hidden>
+            <Skeleton className="h-7 w-40" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        ) : circle ? (
+          <>
+            <Section
+              title="Payout order"
+              intro={
+                orderRows.length > 0
+                  ? circle.pausedAfterCycle === true
+                    ? 'Everyone has collected once this lap. The same order starts again with the next lap.'
+                    : 'Each round, everyone except the member whose turn it is pays a share, and that member collects the pot.'
+                  : undefined
+              }
+            >
+              {orderRows.length > 0 ? (
+                <PayoutOrderList rows={orderRows} words={ORDER_WORDS} />
+              ) : roundRead.status === 'loading' ? (
+                <div className="space-y-3" aria-hidden>
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
                 </div>
+              ) : roundRead.status === 'unknown' ? (
+                <Notice
+                  tone="attention"
+                  title="We couldn't check the payout order just now"
+                  action={
+                    <Button size="sm" tone="quiet" onClick={circleRound.reload} icon={<RefreshCw aria-hidden className="h-4 w-4" />}>
+                      Try again
+                    </Button>
+                  }
+                >
+                  The network did not answer. Nothing here has changed in your circle.
+                </Notice>
+              ) : (
+                <p className="max-w-prose text-base leading-relaxed text-soot-2">
+                  The payout order shows here once the first round opens.
+                  {isAdmin ? ' You set it on the manage page before you start the circle.' : ' The organizer sets it before the circle starts.'}
+                </p>
               )}
+            </Section>
 
+            <Section title="What you pay" intro={<>{schedule?.sentence}</>}>
+              <Facts
+                items={[
+                  {
+                    label: 'Share each round',
+                    value: renderCircleAmount('contribution', ''),
+                    note: 'Nothing in the round you collect',
+                  },
+                  {
+                    label: 'Security deposit',
+                    value: renderCircleAmount('deposit', ''),
+                    note: 'Paid once, before the circle starts',
+                  },
+                  {
+                    label: 'Rounds due',
+                    value: schedule?.roundsDue,
+                    note: schedule?.fullTurn ?? undefined,
+                  },
+                  {
+                    label: 'Members',
+                    value:
+                      circle.currentMembers === null
+                        ? 'Unknown'
+                        : `${circle.currentMembers} of ${circle.maxMembers}`,
+                  },
+                ]}
+              />
+              <p className="mt-5 max-w-prose text-[15px] leading-relaxed text-soot-2">
+                About the security deposit: you get it back when the organizer closes the circle after everyone has
+                had their turn. It also comes back if the organizer removes you before the circle starts, or if the
+                circle is stopped or recovered.
+              </p>
+            </Section>
+            {isGoalCircle && (
+              <Section title="Shared goal">
+                <div className="flex flex-col items-center gap-7 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="max-w-xl text-center sm:text-start">
+                    <p className={`${goalDisplayFont.className} text-2xl font-semibold text-soot`}>
+                      {goalIsAchieved ? 'Goal reached together 🎉' : 'Watch the pot grow'}
+                    </p>
+                    <p className="mt-2 text-base leading-relaxed text-soot-2">
+                      Everyone chips in toward one shared goal. Progress is read straight from
+                      settled rounds on chain — nothing here moves funds.
+                    </p>
+                    <p className="mt-3 flex items-center justify-center gap-2 text-base font-semibold text-soot sm:justify-start">
+                      {goalCtx?.goalKind === 'date' ? (
+                        <>
+                          <CalendarDays aria-hidden className="h-4 w-4" />
+                          {goalCtx?.targetDateRaw
+                            ? `By ${new Date(Number(goalCtx.targetDateRaw) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+                            : 'Target date'}
+                        </>
+                      ) : (
+                        <>
+                          <Wallet aria-hidden className="h-4 w-4" />
+                          {goalCtx?.targetAmountLocalCents
+                            ? `Goal ${(Number(goalCtx.targetAmountLocalCents) / 100).toLocaleString()} ${circle.currencyType || 'USD'}`
+                            : 'Shared savings goal'}
+                        </>
+                      )}
+                    </p>
+                    <div className="mt-4">
+                      <ButtonLink href={`/circle/${goalCircleId}/goals`} tone="ink" size="sm">
+                        View goal &amp; milestones
+                      </ButtonLink>
+                    </div>
+                  </div>
+
+                  <GoalPotProgress
+                    percent={goalOverallPercent}
+                    size={170}
+                    achieved={goalIsAchieved}
+                    goalKind={goalCtx?.goalKind === 'date' ? 'date' : 'amount'}
+                    title={circle.name}
+                    primaryLabel={
+                      goalCtx?.goalKind === 'date'
+                        ? (goalCtx?.targetDateRaw
+                            ? new Date(Number(goalCtx.targetDateRaw) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                            : 'Target date')
+                        : (goalCtx?.targetAmountLocalCents
+                            ? `Goal: ${(Number(goalCtx.targetAmountLocalCents) / 100).toLocaleString()} ${circle.currencyType || 'USD'}`
+                            : 'Shared savings goal')
+                    }
+                    secondaryLabel={
+                      goalIsAchieved
+                        ? 'Goal reached!'
+                        : !goalHasMilestones
+                          ? 'Set milestones to track the pot'
+                          : goalOverallPercent > 0
+                            ? `${goalOverallPercent}% pooled so far`
+                            : 'Just getting started'
+                    }
+                  />
+                </div>
+              </Section>
+            )}
+            <Section id="safety">
               {(circleSafetyView.kind !== 'full' || shouldShowRecoverySection) && (
-                <div className={`${pageSurfaceClass} p-6 sm:p-8`}>
+                <div>
                   {circleSafetyView.kind !== 'full' ? (
-                    <div className={safetyCardsOpen ? 'mb-6 border-b border-[#e8e1d6] pb-6' : undefined}>
+                    <div className={safetyCardsOpen ? 'mb-6 border-b border-paper-line pb-6' : undefined}>
                       <SafetySummary
                         view={circleSafetyView}
                         expanded={safetyCardsOpen}
@@ -1877,7 +2176,7 @@ export default function CircleDetails() {
                   <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                     <div className="max-w-2xl">
                       <span className={detailLabelClass}>Stopping the circle</span>
-                      <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
+                      <h2 className="mt-3 text-2xl font-semibold text-soot">
                         {recoveryStatus?.rawState === 3
                           ? 'Recovery completed'
                           : recoveryStatus?.rawState === 2
@@ -1888,7 +2187,7 @@ export default function CircleDetails() {
                                 ? ORGANIZER_AWAY_EYEBROW
                                 : 'How this circle can be stopped'}
                       </h2>
-                      <p className="mt-3 text-sm leading-7 text-[#5f6674]">
+                      <p className="mt-3 text-base leading-relaxed text-soot-2">
                         {recoveryStatus?.rawState === 3
                           ? 'The circle has stopped, and the security deposits were returned.'
                           : recoveryStatus?.rawState === 2
@@ -1918,7 +2217,7 @@ export default function CircleDetails() {
                             void fetchRecoveryLivenessState();
                           }}
                           disabled={loadingRecoveryStatus || loadingRecoveryExecution || loadingRecoveryLiveness}
-                          className="inline-flex items-center gap-2 rounded-full border border-[#d7cec1] bg-white px-3 py-2 text-xs font-semibold text-[#334155] transition-colors hover:bg-[#fbfaf7] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-soot transition-colors hover:bg-paper-sunk disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <RefreshCw className={`h-3.5 w-3.5 ${(loadingRecoveryStatus || loadingRecoveryExecution || loadingRecoveryLiveness) ? 'animate-spin' : ''}`} />
                           Refresh
@@ -1932,7 +2231,7 @@ export default function CircleDetails() {
                         />
                       </div>
 
-                      <p className="mt-3 text-sm leading-6 text-[#5f6674]">
+                      <p className="mt-3 text-[15px] leading-relaxed text-soot-2">
                         {recoveryProposal
                           ? `Proposal deadline: ${formatDate(recoveryProposal.deadline, true)}`
                           : recoveryExecution?.startedAt
@@ -1941,7 +2240,7 @@ export default function CircleDetails() {
                               ? `Away period runs out: ${recoveryStatus.autoReleaseTriggerTime ? formatDate(recoveryStatus.autoReleaseTriggerTime, true) : 'Not set up'}`
                               : 'No stop vote is open right now.'}
                       </p>
-                      <p className="mt-1 text-sm leading-6 text-[#5f6674]">
+                      <p className="mt-1 text-[15px] leading-relaxed text-soot-2">
                         {recoveryProposalUi?.deadlineSummary
                           ? recoveryProposalUi.deadlineSummary
                           : recoveryProposal && !recoveryDeadlinePassed
@@ -1962,13 +2261,13 @@ export default function CircleDetails() {
                   {canCallStopVote && (
                     <div className={`${detailCardClass} mt-6 p-5`}>
                       <p className={detailLabelClass}>Stop vote</p>
-                      <p className="mt-3 text-sm leading-6 text-[#5f6674]">{CALL_STOP_VOTE_LINE}</p>
-                      <p className="mt-1 text-sm leading-6 text-[#5f6674]">{CALL_STOP_VOTE_LIMITS}</p>
+                      <p className="mt-3 text-[15px] leading-relaxed text-soot-2">{CALL_STOP_VOTE_LINE}</p>
+                      <p className="mt-1 text-[15px] leading-relaxed text-soot-2">{CALL_STOP_VOTE_LIMITS}</p>
                       <button
                         type="button"
                         onClick={handleCallStopVote}
                         disabled={isSubmittingRecoveryVote || loadingRecoveryStatus}
-                        className="mt-4 inline-flex items-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3 text-sm font-semibold text-[#8f3f34] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white min-h-[44px] px-5 py-2.5 text-[15px] font-semibold text-camwood-700 transition-all duration-200 hover:bg-paper-sunk disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <AlertTriangle className="h-4 w-4" />
                         Call a stop vote
@@ -2000,16 +2299,16 @@ export default function CircleDetails() {
                         void fetchRecoveryLivenessState();
                       }}
                       loading={loadingRecoveryStatus || loadingRecoveryExecution || loadingRecoveryLiveness}
-                      className="mt-6 border-[#e9e1d6] bg-[#fbfaf7]"
+                      className="mt-6 border-transparent bg-paper-sunk"
                       footerTags={
                         <>
                           {currentUserVote && (
-                            <span className="inline-flex items-center rounded-full bg-[#eef7f0] px-3 py-1 text-xs font-medium text-[#24553a]">
+                            <span className="inline-flex items-center rounded-full bg-leaf-50 px-3 py-1 text-sm font-medium text-leaf-800">
                               You voted {currentUserVote.approved ? 'yes' : 'no'}
                             </span>
                           )}
                           {!currentUserVote && currentUserEligibleToVote && (
-                            <span className="inline-flex items-center rounded-full bg-[#fff5e7] px-3 py-1 text-xs font-medium text-[#8a5a21]">
+                            <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800">
                               Your vote is still required
                             </span>
                           )}
@@ -2017,9 +2316,9 @@ export default function CircleDetails() {
                       }
                       actionArea={
                         canVoteOnRecoveryProposal ? (
-                          <div className="rounded-[24px] border border-[#e9e1d6] bg-white p-5">
+                          <div className="rounded-2xl border border-transparent bg-white p-5">
                             <p className={detailLabelClass}>Cast your vote</p>
-                            <p className="mt-3 text-sm leading-7 text-[#5f6674]">
+                            <p className="mt-3 text-base leading-relaxed text-soot-2">
                               Each member votes for themselves. Once you confirm, your vote can&apos;t be changed.
                             </p>
                             <div className="mt-5 flex flex-wrap gap-3">
@@ -2027,7 +2326,7 @@ export default function CircleDetails() {
                                 type="button"
                                 onClick={() => handleVoteEmergencyStop(true)}
                                 disabled={isSubmittingRecoveryVote}
-                                className="inline-flex items-center gap-2 rounded-2xl bg-[#d28a2d] px-4 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#b97721] disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex items-center gap-2 rounded-full bg-soot min-h-[44px] px-5 py-2.5 text-[15px] font-semibold text-white transition-all duration-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <CheckCircle2 className="h-4 w-4" />
                                 Vote yes
@@ -2036,7 +2335,7 @@ export default function CircleDetails() {
                                 type="button"
                                 onClick={() => handleVoteEmergencyStop(false)}
                                 disabled={isSubmittingRecoveryVote}
-                                className="inline-flex items-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3 text-sm font-semibold text-[#334155] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7] disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white min-h-[44px] px-5 py-2.5 text-[15px] font-semibold text-soot transition-all duration-200 hover:bg-paper-sunk disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <CircleDot className="h-4 w-4" />
                                 Vote no
@@ -2044,12 +2343,12 @@ export default function CircleDetails() {
                             </div>
                           </div>
                         ) : (
-                          <div className={`rounded-[18px] border p-4 text-sm leading-6 ${
+                          <div className={`rounded-2xl border p-4 text-[15px] leading-relaxed ${
                             recoveryProposalUi.closedVoteTone === 'success'
-                              ? 'border-[#cfe2d5] bg-[#eef7f0] text-[#24553a]'
+                              ? 'border-transparent bg-leaf-50 text-leaf-800'
                               : recoveryProposalUi.closedVoteTone === 'danger'
-                                ? 'border-[#ead6d0] bg-[#fdf2f1] text-[#8f3f34]'
-                                : 'border-[#e9e1d6] bg-white text-[#5f6674]'
+                                ? 'border-transparent bg-camwood-50 text-camwood-700'
+                                : 'border-transparent bg-white text-soot-2'
                           }`}>
                             {recoveryProposalUi.closedVoteMessage}
                           </div>
@@ -2059,12 +2358,12 @@ export default function CircleDetails() {
                   )}
 
                   {recoveryProposal && recoveryProposalPassed && (recoveryStatus?.rawState ?? 1) < 2 && (
-                    <div className={`${detailCardClass} mt-6 border-[#ead6d0] bg-[#fdf2f1] p-5`}>
+                    <div className={`${detailCardClass} mt-6 border-transparent bg-camwood-50 p-5`}>
                       <p className={detailLabelClass}>Execute</p>
-                      <h3 className="mt-2 text-xl font-semibold tracking-[-0.03em] text-[#8f3f34]">
+                      <h3 className="mt-2 text-xl font-semibold text-camwood-700">
                         Stop the circle
                       </h3>
-                      <p className="mt-2 text-sm leading-6 text-[#5f6674]">
+                      <p className="mt-2 text-[15px] leading-relaxed text-soot-2">
                         The stop vote passed, so any member can do this. It doesn&apos;t wait for the
                         organizer. {STOP_REFUND_LINE}
                       </p>
@@ -2072,13 +2371,13 @@ export default function CircleDetails() {
                         type="button"
                         onClick={() => void handleExecuteRecoveryAsMember()}
                         disabled={isExecutingRecovery || !circle?.custody?.walletId}
-                        className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-[#a5443a] px-4 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#8f3f34] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-camwood-600 min-h-[44px] px-5 py-2.5 text-[15px] font-semibold text-white transition-all duration-200 hover:bg-camwood-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <AlertTriangle className="h-4 w-4" />
                         {isExecutingRecovery ? 'Stopping…' : 'Stop the circle'}
                       </button>
                       {!circle?.custody?.walletId && (
-                        <p className="mt-2 text-xs text-[#8f3f34]/80">
+                        <p className="mt-2 text-sm text-camwood-700">
                           Still finding the circle&rsquo;s wallet, which the stop needs. Refresh if
                           this persists.
                         </p>
@@ -2091,10 +2390,10 @@ export default function CircleDetails() {
                       {completionRecord ? (
                         <>
                           <p className={detailLabelClass}>Circle closed</p>
-                          <h3 className="mt-3 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
+                          <h3 className="mt-3 text-xl font-semibold text-soot">
                             Closed by the organizer
                           </h3>
-                          <p className="mt-3 text-sm leading-7 text-[#5f6674]">
+                          <p className="mt-3 text-base leading-relaxed text-soot-2">
                             The organizer closed this circle on{' '}
                             {new Date(completionRecord.completedAtMs).toLocaleDateString()} after lap{' '}
                             {completionRecord.cycleNo}. Every security deposit goes back to the member who paid it, and
@@ -2104,10 +2403,10 @@ export default function CircleDetails() {
                       ) : (
                         <>
                           <p className={detailLabelClass}>Proposal</p>
-                          <h3 className="mt-3 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
+                          <h3 className="mt-3 text-xl font-semibold text-soot">
                             Vote window closed
                           </h3>
-                          <p className="mt-3 text-sm leading-7 text-[#5f6674]">
+                          <p className="mt-3 text-base leading-relaxed text-soot-2">
                             The circle has stopped, so there is nothing left to vote on.
                             {completionReadFailed
                               ? ' We could not check whether the organizer closed it; refresh to try again.'
@@ -2121,11 +2420,11 @@ export default function CircleDetails() {
                             type="button"
                             onClick={() => void handleClaimOwnRefund()}
                             disabled={isClaimingOwnRefund}
-                            className="inline-flex items-center gap-2 rounded-2xl bg-[#171923] px-4 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#2b2f3a] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex items-center gap-2 rounded-full bg-soot min-h-[44px] px-5 py-2.5 text-[15px] font-semibold text-white transition-all duration-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {isClaimingOwnRefund ? 'Sending...' : 'Get my security deposit back'}
                           </button>
-                          <p className="mt-2 text-xs leading-5 text-[#7a818e]">
+                          <p className="mt-2 text-sm leading-5 text-soot-3">
                             Only your own recorded deposit, paid to you. Nothing happens if it has already come back.
                           </p>
                         </div>
@@ -2137,10 +2436,10 @@ export default function CircleDetails() {
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div>
                         <p className={detailLabelClass}>{ORGANIZER_AWAY_EYEBROW}</p>
-                        <h3 className="mt-2 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
+                        <h3 className="mt-2 text-xl font-semibold text-soot">
                           {recoveryStatus?.autoReleaseEnabled ? 'Delegate first, then members' : 'No delegate for this circle'}
                         </h3>
-                        <p className="mt-2 text-sm leading-6 text-[#5f6674]">
+                        <p className="mt-2 text-[15px] leading-relaxed text-soot-2">
                           {recoveryStatus?.autoReleaseEnabled
                             ? 'When the away period runs out, the delegate gets the first 24 hours to stop the circle. If the delegate is no longer a member by then, or doesn’t act within 24 hours, any other member can.'
                             : 'This circle was set up without a delegate, so stopping it needs a stop vote and a majority of members to vote yes.'}
@@ -2151,7 +2450,7 @@ export default function CircleDetails() {
                           type="button"
                           onClick={handleTriggerAutoRelease}
                           disabled={isSubmittingAutoRelease || loadingRecoveryExecution}
-                          className="inline-flex items-center gap-2 rounded-2xl bg-[#d28a2d] px-4 py-3 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#b97721] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex items-center gap-2 rounded-full bg-soot min-h-[44px] px-5 py-2.5 text-[15px] font-semibold text-white transition-all duration-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <AlertTriangle className="h-4 w-4" />
                           {isSubmittingAutoRelease ? 'Stopping…' : 'Stop the circle'}
@@ -2160,14 +2459,14 @@ export default function CircleDetails() {
                     </div>
 
                     <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                      <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
+                      <div className={`${detailCardClass} border-transparent bg-white p-4 shadow-none`}>
                         <p className={detailLabelClass}>Away period last started</p>
-                        <p className="mt-2 text-sm font-semibold text-[#171923]">
+                        <p className="mt-2 text-sm font-semibold text-soot">
                           {recoveryStatus?.autoReleaseEnabled
                             ? formatDate(recoveryStatus.lastAdminHeartbeatAt, true)
                             : 'Not set up'}
                         </p>
-                        <p className="mt-1 text-xs text-[#5f6674]">
+                        <p className="mt-1 text-sm text-soot-2">
                           {recoveryStatus?.autoReleaseEnabled
                             ? autoReleaseUi.ready
                               ? 'The away period has run out.'
@@ -2175,16 +2474,16 @@ export default function CircleDetails() {
                             : 'This circle has no away period.'}
                         </p>
                       </div>
-                      <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
+                      <div className={`${detailCardClass} border-transparent bg-white p-4 shadow-none`}>
                         <p className={detailLabelClass}>Members can act from</p>
-                        <p className="mt-2 text-sm font-semibold text-[#171923]">
+                        <p className="mt-2 text-sm font-semibold text-soot">
                           {recoveryStatus?.autoReleaseEnabled && awayDelegate === 'unknown'
                             ? 'Checking…'
                             : autoReleaseUi.memberFallbackUnlockTime
                               ? formatDate(autoReleaseUi.memberFallbackUnlockTime, true)
                               : 'Not set up'}
                         </p>
-                        <p className="mt-1 text-xs text-[#5f6674]">
+                        <p className="mt-1 text-sm text-soot-2">
                           {recoveryStatus?.autoReleaseEnabled
                             ? awayDelegate === 'unknown'
                               ? 'Checking whether the delegate is still a member.'
@@ -2198,16 +2497,16 @@ export default function CircleDetails() {
                             : 'This circle has no away period.'}
                         </p>
                       </div>
-                      <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
+                      <div className={`${detailCardClass} border-transparent bg-white p-4 shadow-none`}>
                         <p className={detailLabelClass}>Delegate</p>
-                        <p className="mt-2 break-all font-mono text-sm font-semibold text-[#171923]">
+                        <p className="mt-2 break-all font-mono text-sm font-semibold text-soot">
                           {autoReleaseUi.configuredDelegate
                             ? autoReleaseUi.configuredDelegate
                             : awayDelegate === 'to-choose'
                               ? 'Not chosen yet'
                               : 'None set'}
                         </p>
-                        <p className="mt-1 text-xs text-[#5f6674]">
+                        <p className="mt-1 text-sm text-soot-2">
                           {awayDelegate === 'valid'
                             ? 'Gets the first 24 hours to act once the away period runs out.'
                             : awayDelegate === 'unknown'
@@ -2221,9 +2520,9 @@ export default function CircleDetails() {
                                   : 'This circle needs a delegate, and none is set.'}
                         </p>
                       </div>
-                      <div className={`${detailCardClass} border-[#e9e1d6] bg-white p-4 shadow-none`}>
+                      <div className={`${detailCardClass} border-transparent bg-white p-4 shadow-none`}>
                         <p className={detailLabelClass}>Your role</p>
-                        <p className="mt-2 text-sm font-semibold text-[#171923]">
+                        <p className="mt-2 text-sm font-semibold text-soot">
                           {autoReleaseUi.viewerRole === 'admin'
                             ? 'Organizer'
                             : autoReleaseUi.viewerRole === 'delegate'
@@ -2234,7 +2533,7 @@ export default function CircleDetails() {
                                   ? 'Member, after the delegate'
                                   : 'Can’t use this'}
                         </p>
-                        <p className="mt-1 text-xs text-[#5f6674]">
+                        <p className="mt-1 text-sm text-soot-2">
                           {autoReleaseUi.viewerRole === 'admin'
                             ? recoveryStatus?.autoReleaseEnabled
                               ? 'Starting the circle, a new round or a new lap starts the away period again. You can’t use this stop yourself.'
@@ -2262,12 +2561,12 @@ export default function CircleDetails() {
                       </div>
                     </div>
 
-                    <div className={`mt-5 rounded-[18px] border p-4 text-sm leading-6 ${
+                    <div className={`mt-5 rounded-2xl border p-4 text-[15px] leading-relaxed ${
                       canTriggerAutoRelease
-                        ? 'border-[#e6c28f] bg-[#fff5e7] text-[#8a5a21]'
+                        ? 'border-transparent bg-amber-50 text-amber-800'
                         : autoReleaseUi.ready
-                          ? 'border-[#e9e1d6] bg-white text-[#5f6674]'
-                          : 'border-[#e9e1d6] bg-white text-[#5f6674]'
+                          ? 'border-transparent bg-white text-soot-2'
+                          : 'border-transparent bg-white text-soot-2'
                     }`}>
                       {recoveryStatus?.rawState === 2 || recoveryStatus?.rawState === 3 ? (
                         'This circle has already been stopped.'
@@ -2292,15 +2591,15 @@ export default function CircleDetails() {
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <p className={detailLabelClass}>Execution</p>
-                          <h3 className="mt-2 text-xl font-semibold tracking-[-0.03em] text-[#171923]">Refund progress</h3>
-                          <p className="mt-2 text-sm leading-6 text-[#5f6674]">
+                          <h3 className="mt-2 text-xl font-semibold text-soot">Refund progress</h3>
+                          <p className="mt-2 text-[15px] leading-relaxed text-soot-2">
                             Each refund shows here as it goes through, with a summary when they&apos;re done.
                           </p>
                         </div>
-                        <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                        <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${
                           recoveryExecutionCompleted
-                            ? 'bg-[#eef7f0] text-[#24553a]'
-                            : 'bg-[#fff5e7] text-[#8a5a21]'
+                            ? 'bg-leaf-50 text-leaf-800'
+                            : 'bg-amber-50 text-amber-800'
                         }`}>
                           {loadingRecoveryExecution
                             ? 'Refreshing execution...'
@@ -2315,35 +2614,35 @@ export default function CircleDetails() {
                           <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                             <div className={`${detailCardClass} p-5`}>
                               <p className={detailLabelClass}>Started</p>
-                              <p className="mt-3 text-sm font-semibold text-[#171923]">
+                              <p className="mt-3 text-sm font-semibold text-soot">
                                 {formatDate(recoveryExecution.startedAt, true)}
                               </p>
-                              <p className="mt-1 text-sm text-[#5f6674]">
+                              <p className="mt-1 text-sm text-soot-2">
                                 by {recoveryExecution.executor.slice(0, 6)}...{recoveryExecution.executor.slice(-4)}
                               </p>
                             </div>
                             <div className={`${detailCardClass} p-5`}>
                               <p className={detailLabelClass}>Path</p>
-                              <p className="mt-3 text-sm font-semibold text-[#171923]">
+                              <p className="mt-3 text-sm font-semibold text-soot">
                                 {recoveryExecution.usedAutoRelease ? STOP_PATH_LABEL.organizerAway : STOP_PATH_LABEL.memberVote}
                               </p>
-                              <p className="mt-1 text-sm text-[#5f6674]">
+                              <p className="mt-1 text-sm text-soot-2">
                                 {recoveryExecutionCompleted ? 'Finished' : 'Still in progress'}
                               </p>
                             </div>
                             <div className={`${detailCardClass} p-5`}>
                               <p className={detailLabelClass}>Members refunded</p>
-                              <p className="mt-3 text-2xl font-semibold text-[#171923]">
+                              <p className="mt-3 text-2xl font-semibold text-soot">
                                 {recoveryExecution.refundedMembers} / {recoveryExecution.totalMembers}
                               </p>
-                              <p className="mt-1 text-sm text-[#5f6674]">Members with non-zero refunds processed</p>
+                              <p className="mt-1 text-sm text-soot-2">Members with non-zero refunds processed</p>
                             </div>
                             <div className={`${detailCardClass} p-5`}>
                               <p className={detailLabelClass}>Completed</p>
-                              <p className="mt-3 text-sm font-semibold text-[#171923]">
+                              <p className="mt-3 text-sm font-semibold text-soot">
                                 {recoveryExecution.completedAt ? formatDate(recoveryExecution.completedAt, true) : 'Pending'}
                               </p>
-                              <p className="mt-1 text-sm text-[#5f6674]">
+                              <p className="mt-1 text-sm text-soot-2">
                                 {recoveryStatus?.stateLabel || 'Recovery state unavailable'}
                               </p>
                             </div>
@@ -2351,15 +2650,15 @@ export default function CircleDetails() {
 
                           <div className="mt-6">
                             <div className="mb-2 flex items-center justify-between gap-3">
-                              <p className="text-sm font-medium text-[#334155]">Execution progress</p>
-                              <p className="text-xs text-[#7a818e]">
+                              <p className="text-sm font-medium text-soot">Execution progress</p>
+                              <p className="text-sm text-soot-3">
                                 {recoveryExecution.refundedMembers} / {Math.max(recoveryExecution.totalMembers, 1)} members
                               </p>
                             </div>
-                            <div className="h-3 rounded-full bg-[#e8e0d3]">
+                            <div className="h-3 rounded-full bg-paper-line">
                               <div
                                 className={`h-3 rounded-full transition-all duration-500 ${
-                                  recoveryExecutionCompleted ? 'bg-[#2f7a51]' : 'bg-[#d28a2d]'
+                                  recoveryExecutionCompleted ? 'bg-leaf-500' : 'bg-gold'
                                 }`}
                                 style={{ width: `${recoveryExecutionProgress}%` }}
                               />
@@ -2369,13 +2668,13 @@ export default function CircleDetails() {
                           <div className="mt-6 grid gap-4 sm:grid-cols-2">
                             <div className={`${detailCardClass} p-5`}>
                               <p className={detailLabelClass}>Total SUI refund</p>
-                              <p className="mt-3 text-sm font-semibold text-[#171923]">
+                              <p className="mt-3 text-sm font-semibold text-soot">
                                 {formatRecoveryAssetAmount(recoveryExecution.totalSuiRefundRaw, 9, 'SUI')}
                               </p>
                             </div>
                             <div className={`${detailCardClass} p-5`}>
                               <p className={detailLabelClass}>Total stablecoin refund</p>
-                              <p className="mt-3 text-sm font-semibold text-[#171923]">
+                              <p className="mt-3 text-sm font-semibold text-soot">
                                 {formatRecoveryAssetAmount(
                                   recoveryExecution.totalStablecoinRefundRaw,
                                   recoveryStablecoinMeta.decimals,
@@ -2399,11 +2698,11 @@ export default function CircleDetails() {
                             title="Recent refund events"
                             emptyMessage="No member refund events have been emitted yet."
                             maxItems={6}
-                            className="mt-6 border-[#e9e1d6] bg-[#fbfaf7]"
+                            className="mt-6 border-transparent bg-paper-sunk"
                           />
                         </>
                       ) : (
-                        <div className="mt-6 rounded-[18px] border border-[#e9e1d6] bg-white p-4 text-sm leading-6 text-[#5f6674]">
+                        <div className="mt-6 rounded-2xl border border-transparent bg-white p-4 text-[15px] leading-relaxed text-soot-2">
                           {recoveryExecutionReadFailed
                             ? 'We couldn’t read the recovery execution events just now. Use Refresh to try again.'
                             : 'The circle is in a recovery lifecycle state, but the current RPC response has not returned execution events yet.'}
@@ -2415,131 +2714,75 @@ export default function CircleDetails() {
                   ) : null}
                 </div>
               )}
-            </section>
+            </Section>
 
-            <aside className="space-y-6">
-              <div className={`${pageSurfaceClass} p-6`}>
-                <p className={detailLabelClass}>What you can do</p>
-                <h2 className="mt-3 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
-                  {isAdmin ? 'Run this circle' : 'Pay in and collect'}
-                </h2>
-                <p className="mt-3 text-sm leading-6 text-[#5f6674]">
-                  {isAdmin
-                    ? 'Pay your share or collect your payout. As the organizer you also approve members and open each round.'
-                    : 'Pay your share, see who has paid, and collect the pot when it is your turn.'}
-                </p>
-
-                <div className="mt-6 space-y-3">
-                  <button
-                    onClick={() => router.push(`/circle/${circle.id}/contribute`)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1d2533] px-4 py-3.5 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#101723]"
-                  >
-                    Pay or collect
-                    <ArrowUpRight className="h-4 w-4" />
-                  </button>
-
-                  {isAdmin && (
-                    <button
-                      onClick={() => router.push(`/circle/${circle.id}/manage`)}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3.5 text-sm font-semibold text-[#334155] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7]"
-                    >
-                      Manage circle
-                      <ArrowUpRight className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className={`${pageSurfaceClass} p-6`}>
-                <p className={detailLabelClass}>Circle details</p>
-                <div className="mt-5 space-y-4">
-                  <div className={`${detailCardClass} p-4`}>
-                    <p className={detailLabelClass}>Circle number</p>
-                    <div className="mt-3 flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-[#171923]">
-                        {shortenId(circle.id)}
-                      </p>
-                      <button
-                        onClick={() => copyToClipboard(circle.id, 'id')}
-                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-colors duration-200 ${
-                          copiedId
-                            ? 'border-[#cfe2d5] bg-[#eef7f0] text-[#24553a]'
-                            : 'border-[#d7cec1] bg-white text-[#334155] hover:bg-[#fbfaf7]'
-                        }`}
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        {copiedId ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className={`${detailCardClass} p-4`}>
-                    <p className={detailLabelClass}>Organizer&apos;s account</p>
-                    <p className="mt-3 break-all text-sm font-medium leading-6 text-[#334155]">
-                      {shortenId(circle.admin)}
-                    </p>
-                  </div>
-
-                  {isAdmin && (
-                    <button
-                      onClick={() => copyToClipboard(circle.id, 'link')}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#d7cec1] bg-white px-4 py-3 text-sm font-semibold text-[#334155] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7]"
-                    >
-                      <Link2 className="h-4 w-4" />
+            <div className="mt-2">
+              <More summary="More about this circle">
+                <Facts
+                  items={[
+                    {
+                      label: 'Circle number',
+                      value: (
+                        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                          <span className="font-mono text-[15px]">{shortenId(circle.id)}</span>
+                          <Button size="sm" tone="quiet" onClick={() => copyToClipboard(circle.id, 'id')} icon={<Copy aria-hidden className="h-4 w-4" />}>
+                            {copiedId ? 'Copied' : 'Copy'}
+                          </Button>
+                        </span>
+                      ),
+                    },
+                    {
+                      label: <>Organizer&apos;s account</>,
+                      value: <span className="font-mono text-[15px]">{shortenId(circle.admin)}</span>,
+                    },
+                  ]}
+                />
+                {isAdmin && (
+                  <div className="mt-5">
+                    <Button tone="quiet" onClick={() => copyToClipboard(circle.id, 'link')} icon={<Link2 aria-hidden className="h-4 w-4" />}>
                       Copy invite link
-                    </button>
-                  )}
-                </div>
-              </div>
-
-            </aside>
-          </div>
-        ) : loadError ? (
-          <div className={`${pageSurfaceClass} p-12 text-center`}>
-            <AlertTriangle className="mx-auto h-8 w-8 text-[#b45309]" />
-            <h2 className="mt-4 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-              Couldn&apos;t load this circle just now
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-[#667085] sm:text-base">
-              The network did not answer when we read this circle. That is not
-              the same as the circle being gone, so try again in a moment.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                onClick={() => {
-                  void fetchCircleDetails();
-                }}
-                className="inline-flex items-center gap-2 rounded-full bg-[#171923] px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5"
-              >
-                <RefreshCw className="h-4 w-4" />
-                Try again
-              </button>
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="inline-flex items-center gap-2 rounded-full border border-[#d7cec1] bg-white px-4 py-2.5 text-sm font-semibold text-[#334155] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back to dashboard
-              </button>
+                    </Button>
+                  </div>
+                )}
+              </More>
             </div>
-          </div>
+          </>
+        ) : loadError ? (
+          <EmptyState
+            title={<>Couldn&apos;t load this circle just now</>}
+            action={
+              <>
+                <Button
+                  tone="ink"
+                  onClick={() => {
+                    void fetchCircleDetails();
+                  }}
+                  icon={<RefreshCw aria-hidden className="h-4 w-4" />}
+                >
+                  Try again
+                </Button>
+                <ButtonLink href="/dashboard" tone="quiet">
+                  Back to dashboard
+                </ButtonLink>
+              </>
+            }
+          >
+            The network did not answer when we read this circle. That is not
+            the same as the circle being gone, so try again in a moment.
+          </EmptyState>
         ) : (
-          <div className={`${pageSurfaceClass} p-12 text-center`}>
-            <h2 className="text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-              Circle not found
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-[#667085] sm:text-base">
-              This circle is unavailable or you no longer have access to view it.
-            </p>
-            <button
-              onClick={() => router.push('/dashboard')}
-              className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#d7cec1] bg-white px-4 py-2.5 text-sm font-semibold text-[#334155] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fbfaf7]"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to dashboard
-            </button>
-          </div>
+          <EmptyState
+            title="Circle not found"
+            action={
+              <ButtonLink href="/dashboard" tone="quiet" icon={<ArrowLeft aria-hidden className="h-4 w-4 rtl:rotate-180" />}>
+                Back to dashboard
+              </ButtonLink>
+            }
+          >
+            This circle is unavailable or you no longer have access to view it.
+          </EmptyState>
         )}
-      </main>
+      </Screen>
 
       <ConfirmationModal
         isOpen={recoveryConfirmation !== null}
@@ -2557,6 +2800,6 @@ export default function CircleDetails() {
         confirmText={recoveryConfirmation?.confirmText}
         confirmButtonVariant={recoveryConfirmation?.confirmButtonVariant}
       />
-    </div>
+    </>
   );
 }

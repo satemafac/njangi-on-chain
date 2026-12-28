@@ -45,7 +45,7 @@ export function RelatedTiles({
 }) {
   return (
     <section aria-labelledby={id} className="mx-auto max-w-[1100px] px-5 pb-8 pt-16 sm:px-8 md:pt-24">
-      <h2 id={id} className="type-headline text-mist">
+      <h2 id={id} className="font-display text-[clamp(1.5rem,1.3rem+0.9vw,2rem)] font-semibold leading-[1.12] text-mist">
         {title}
       </h2>
       <div className={`mt-8 grid gap-4 md:gap-5 ${posts.length > 2 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
@@ -53,13 +53,13 @@ export function RelatedTiles({
           <Link
             key={`${post.href}-${post.title}`}
             href={post.href}
-            className={`group flex flex-col rounded-[28px] bg-ink-surface p-7 transition-colors duration-200 hover:bg-[#1b1b1e] sm:p-8 ${focusRing}`}
+            className={`group flex flex-col rounded-2xl bg-ink-surface p-7 transition-colors duration-200 hover:bg-night-raised sm:p-8 ${focusRing}`}
           >
-            {post.category && <span className="mb-4 text-[13px] font-semibold text-gold">{post.category}</span>}
-            <span className="text-[21px] font-semibold leading-snug tracking-[0.011em] text-mist">
+            {post.category && <span className="mb-4 text-[14px] font-semibold text-gold">{post.category}</span>}
+            <span className="text-[21px] font-semibold leading-snug text-mist">
               {keepBrand(post.title)}
             </span>
-            <span className="type-caption mt-2 flex-1 text-mist-3">{post.description}</span>
+            <span className="text-[15px] leading-6 mt-2 flex-1 text-mist-3">{post.description}</span>
             <span className="mt-6 inline-flex items-center gap-0.5 text-[15px] text-gold">
               Read
               <span aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180">
@@ -83,15 +83,10 @@ export type ClosingCtaProps = {
 export function ClosingCta({ title, body, primary, secondary }: ClosingCtaProps) {
   return (
     <section className="px-5 pt-20 sm:px-8 md:pt-28">
-      <div className="relative mx-auto max-w-[1100px] overflow-hidden rounded-[32px] bg-ink-surface px-7 py-14 text-center sm:px-12 md:py-20">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 -top-40 mx-auto h-80 max-w-[720px] rounded-full"
-          style={{ background: 'radial-gradient(closest-side, rgba(232,176,75,0.16), transparent)' }}
-        />
-        <h2 className="type-section relative mx-auto max-w-[18ch] text-balance text-mist">{title}</h2>
-        <p className="type-intro relative mx-auto mt-5 max-w-[38rem] text-balance text-mist-2">{body}</p>
-        <div className="relative mt-10 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-8">
+      <div className="mx-auto max-w-[1100px] rounded-2xl bg-ink-surface p-6 sm:p-10 md:p-14">
+        <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] max-w-[18ch] text-balance text-mist">{title}</h2>
+        <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-5 max-w-[38rem] text-balance text-mist-2">{body}</p>
+        <div className="relative mt-10 flex flex-col gap-x-8 gap-y-3 sm:flex-row sm:items-center">
           <Link href={primary.href} className={goldButtonClass}>
             {primary.label}
           </Link>
@@ -114,8 +109,8 @@ export function ShareLinks({ path, title }: { path: string; title: string }) {
     { label: 'WhatsApp', href: `https://wa.me/?text=${enc(`${title} ${url}`)}` },
   ];
   return (
-    <section aria-label="Share" className="px-5 pt-14 text-center sm:px-8">
-      <p className="type-caption text-mist-3">Share this article:</p>
+    <section aria-label="Share" className="px-5 pt-14 sm:px-8">
+      <p className="text-[15px] leading-6 text-mist-3">Share this article:</p>
       <ul className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-2">
         {targets.map((target) => (
           <li key={target.label}>
@@ -138,7 +133,7 @@ export function ShareLinks({ path, title }: { path: string; title: string }) {
 export function Disclaimer({ label = 'Disclaimer:', children }: { label?: string; children?: ReactNode }) {
   return (
     <aside className="px-5 pb-16 pt-20 sm:px-8">
-      <p className="type-fine mx-auto max-w-[44rem] text-center text-mist-3">
+      <p className="mx-auto max-w-[1100px] text-[14px] leading-5 text-mist-3">
         <strong className="font-semibold text-mist-2">{label}</strong>{' '}
         {children ?? (
           <>

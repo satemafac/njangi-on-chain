@@ -10,7 +10,7 @@ import { ChevronLink, focusRing, goldButtonClass } from '../../components/landin
 
 const TOPICS = [
   {
-    title: 'Traditional Systems',
+    title: 'The tradition',
     points: [
       'Historical origins and cultural significance',
       'How rotating savings circles work',
@@ -19,7 +19,7 @@ const TOPICS = [
     ],
   },
   {
-    title: 'What Makes One Safer',
+    title: 'What makes one safer',
     points: [
       'Nobody holds the pot \u2014 not even us',
       'Every contribution visible to every member',
@@ -28,7 +28,7 @@ const TOPICS = [
     ],
   },
   {
-    title: 'Funding Through Your Exchange',
+    title: 'Funding through your exchange',
     points: [
       'Withdraw USDC to your wallet over the Sui network',
       'Cash out the same way: send to your exchange, then sell',
@@ -137,29 +137,22 @@ export default function LearnIndexPage() {
 
       <MarketingShell legacy={false}>
         {/* ================= HERO ================= */}
-        <header className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_460px_at_50%_-12%,rgba(232,176,75,0.10),transparent_64%)]"
-          />
-          <div className="relative mx-auto max-w-[1100px] px-5 pb-16 pt-8 text-center sm:px-8 md:pb-24 md:pt-12">
+        <header>
+          <div className="mx-auto max-w-[1164px] px-5 pb-10 pt-6 sm:px-8 md:pb-16 md:pt-10">
             <Breadcrumbs
-              className="flex justify-center"
-              items={[{ label: 'Home', href: '/' }, { label: 'Learn' }]}
+                            items={[{ label: 'Home', href: '/' }, { label: 'Learn' }]}
             />
-            <h1 className="type-hero mx-auto mt-12 max-w-[14ch] text-balance text-mist">
+            <h1 className="font-display text-[clamp(2.125rem,1.5rem+3vw,3.75rem)] font-semibold leading-[1.06] mt-6 max-w-[14ch] text-balance text-mist">
               One tradition, many names.
             </h1>
-            <p className="type-intro mx-auto mt-6 max-w-[44rem] text-balance text-mist-2">
+            <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-6 max-w-[44rem] text-balance text-mist-2">
               Njangi, tontine, susu, chama, stokvel &mdash; the same practice, wherever it is found.
               How it works, where it comes from, and how to run one where nobody has to hold the
               money.
             </p>
-            <div className="mt-10 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-8">
-              <Link href="/create-circle" className={goldButtonClass}>
-                Start Learning by Doing
-              </Link>
-              <ChevronLink href="#articles">Browse Articles</ChevronLink>
+            <div className="mt-4 flex flex-wrap gap-x-8">
+              <ChevronLink href="#articles">Browse the guides</ChevronLink>
+              <ChevronLink href="#glossary">All the names</ChevronLink>
             </div>
           </div>
         </header>
@@ -168,8 +161,8 @@ export default function LearnIndexPage() {
             round numbers — a global participant count, an annual volume, and a
             country count that exceeded the number of countries that exist —
             with nothing behind any of them. */}
-        <section aria-label="Savings circles, by the numbers" className="px-5 pb-24 sm:px-8 md:pb-32">
-          <div className="mx-auto grid max-w-[1100px] grid-cols-1 gap-y-12 border-y border-white/[0.08] py-12 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-4">
+        <section aria-label="Savings circles, by the numbers" className="px-5 pb-12 sm:px-8 md:pb-20">
+          <div className="mx-auto grid max-w-[1100px] grid-cols-1 gap-y-12 border-y border-night-line py-8 sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-4">
             <SourcedStat fact={REMITTANCES_AFRICA} />
             <SourcedStat fact={REMITTANCE_COST_AFRICA} />
             <SourcedStat fact={SAVINGS_CLUB_PARTICIPATION} />
@@ -181,41 +174,35 @@ export default function LearnIndexPage() {
         </section>
 
         {/* ================= ARTICLES ================= */}
-        <section id="articles" className="scroll-mt-[72px] px-5 pb-24 sm:px-8 md:pb-32">
+        <section id="articles" className="scroll-mt-[72px] px-5 pb-14 sm:px-8 md:pb-24">
           <div className="mx-auto max-w-[1100px]">
-            <div className="mx-auto max-w-[44rem] text-center">
-              <h2 className="type-section text-balance text-mist">Educational Articles</h2>
-              <p className="type-intro mt-5 text-balance text-mist-2">
+            <div className="max-w-[44rem]">
+              <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] text-balance text-mist">The guides</h2>
+              <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-5 text-balance text-mist-2">
                 Start with the fundamentals and work through the regional variations &mdash; how
                 these circles work, and what changes when the rules cannot be quietly rewritten.
               </p>
             </div>
 
-            <div className="mt-14 grid gap-4 md:grid-cols-2 md:gap-5">
+            <ul className="mt-6 border-b border-night-line">
               {articles.map((article) => (
-                <Link
-                  key={article.href}
-                  href={article.href}
-                  className={`group flex flex-col rounded-[28px] bg-ink-surface p-7 transition-colors duration-200 hover:bg-[#1b1b1e] sm:p-9 ${focusRing}`}
-                >
-                  <span className="flex items-center justify-between gap-4">
-                    <span className="text-[13px] font-semibold text-gold">{article.tag}</span>
-                    <span className="text-[13px] text-mist-3">{article.readTime}</span>
-                  </span>
-                  <h3 className="type-tile mt-5 text-mist">{article.title}</h3>
-                  <p className="mt-2 text-[17px] font-medium tracking-[-0.022em] text-mist-2">
-                    {article.subtitle}
-                  </p>
-                  <p className="type-body mt-3 flex-1 text-mist-3">{article.description}</p>
-                  <span className="mt-7 inline-flex items-center gap-0.5 text-[15px] text-gold">
-                    Read Article
-                    <span aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180">
-                      ›
+                <li key={article.href} className="border-t border-night-line">
+                  <Link
+                    href={article.href}
+                    className={`group grid gap-x-10 gap-y-1 rounded-lg py-5 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] md:items-baseline ${focusRing}`}
+                  >
+                    <span>
+                      <span className="block font-display text-[22px] font-semibold leading-tight text-mist group-hover:text-gold">
+                        {article.title}
+                      </span>
+                      <span className="mt-1 block text-[15px] font-medium text-gold">{article.subtitle}</span>
                     </span>
-                  </span>
-                </Link>
+                    <span className="text-[16px] leading-6 text-mist-2">{article.description}</span>
+                    <span className="text-[14px] text-mist-3">{article.readTime}</span>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         </section>
 
@@ -227,33 +214,29 @@ export default function LearnIndexPage() {
             from the sitemap. Shipping 14 more sitemap-only URLs would repeat
             exactly that. Internal links from an already-indexed page are how
             crawl priority is actually allocated, and /learn is indexed. */}
-        <section id="glossary" className="scroll-mt-[72px] px-5 pb-24 sm:px-8 md:pb-32">
+        <section id="glossary" className="scroll-mt-[72px] px-5 pb-14 sm:px-8 md:pb-24">
           <div className="mx-auto max-w-[1100px]">
             <div className="max-w-[44rem]">
-              <h2 className="type-section text-balance text-mist">One tradition, many names</h2>
-              <p className="type-intro mt-5 text-mist-2">
+              <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] text-balance text-mist">One tradition, many names</h2>
+              <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-5 text-mist-2">
                 The same rotating savings circle runs on every inhabited continent under a
                 different name. Each entry covers where it comes from, how the turn order gets
                 decided, and what makes that version distinct.
               </p>
             </div>
 
-            <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="mt-6 grid gap-x-10 border-b border-night-line md:grid-cols-2">
               {ROSCA_TERMS.filter((term) => !term.hasPillarPage).map((term) => (
-                <li key={term.slug}>
+                <li key={term.slug} className="border-t border-night-line">
                   <Link
                     href={`/learn/${term.slug}`}
-                    className={`group flex h-full flex-col rounded-[22px] bg-ink-surface p-6 transition-colors duration-200 hover:bg-[#1b1b1e] ${focusRing}`}
+                    className={`group flex h-full flex-col rounded-lg py-4 ${focusRing}`}
                   >
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="text-[19px] font-semibold tracking-[0.012em] text-mist">
-                        {term.term}
-                      </span>
-                      <span className="shrink-0 text-[12px] font-medium text-gold">
-                        {term.region.split(',')[0]}
-                      </span>
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span className="text-[19px] font-semibold text-mist group-hover:text-gold">{term.term}</span>
+                      <span className="text-[14px] font-medium text-gold">{term.region.split(',')[0]}</span>
                     </span>
-                    <span className="type-caption mt-2 text-mist-3">{term.shortDefinition}</span>
+                    <span className="mt-1 text-[15px] leading-6 text-mist-3">{term.shortDefinition}</span>
                   </Link>
                 </li>
               ))}
@@ -261,65 +244,24 @@ export default function LearnIndexPage() {
           </div>
         </section>
 
-        {/* ================= LEARNING PATH ================= */}
-        <section className="px-5 pb-24 sm:px-8 md:pb-32">
-          <div className="mx-auto max-w-[860px]">
-            <div className="text-center">
-              <h2 className="type-section text-balance text-mist">Recommended Learning Path</h2>
-              <p className="type-intro mx-auto mt-5 max-w-[40rem] text-balance text-mist-2">
-                Follow this sequence to build a complete picture of how rotating savings circles
-                work.
-              </p>
-            </div>
-
-            <ol className="mt-14 border-b border-white/[0.1]">
-              {articles.map((article, index) => (
-                <li key={article.href} className="border-t border-white/[0.1]">
-                  <Link
-                    href={article.href}
-                    className={`group flex items-start gap-6 rounded-lg py-7 sm:gap-10 ${focusRing}`}
-                  >
-                    <span className="w-10 shrink-0 text-[28px] font-semibold leading-none tracking-[-0.01em] text-gold tabular-nums sm:w-14 sm:text-[40px]">
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-medium text-mist-3">{article.tag}</span>
-                      <span className="mt-1 block text-[21px] font-semibold tracking-[0.011em] text-mist">
-                        {article.title}
-                      </span>
-                      <span className="type-caption mt-2 block text-mist-3">{article.description}</span>
-                      <span className="mt-3 inline-flex items-center gap-0.5 text-[15px] text-gold">
-                        Start Reading
-                        <span aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180">
-                          ›
-                        </span>
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
         {/* ================= TOPICS ================= */}
-        <section className="px-5 pb-24 sm:px-8 md:pb-32">
+        <section className="px-5 pb-14 sm:px-8 md:pb-24">
           <div className="mx-auto max-w-[1100px]">
-            <div className="text-center">
-              <h2 className="type-section text-balance text-mist">Topics Covered</h2>
-              <p className="type-intro mx-auto mt-5 max-w-[40rem] text-balance text-mist-2">
+            <div>
+              <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] text-balance text-mist">What the guides cover</h2>
+              <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-5 max-w-[40rem] text-balance text-mist-2">
                 How these circles work, where they come from, and what makes one safer to run.
               </p>
             </div>
 
-            <div className="mt-14 grid gap-4 md:grid-cols-3 md:gap-5">
+            <div className="mt-6 grid gap-x-10 border-b border-night-line md:grid-cols-3">
               {TOPICS.map((topic) => (
-                <div key={topic.title} className="rounded-[28px] bg-ink-surface p-7 sm:p-9">
-                  <h3 className="text-[21px] font-semibold tracking-[0.011em] text-mist">{topic.title}</h3>
-                  <ul className="mt-5 space-y-3">
+                <div key={topic.title} className="border-t border-night-line py-6">
+                  <h3 className="text-[19px] font-semibold text-mist">{topic.title}</h3>
+                  <ul className="mt-3 space-y-2">
                     {topic.points.map((point) => (
-                      <li key={point} className="type-caption flex items-start gap-2.5 text-mist-2">
-                        <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-gold" strokeWidth={2.2} />
+                      <li key={point} className="flex items-start gap-2.5 text-[15px] leading-6 text-mist-2">
+                        <Check aria-hidden className="mt-1 h-4 w-4 shrink-0 text-gold" strokeWidth={2.2} />
                         <span>{point}</span>
                       </li>
                     ))}
@@ -331,33 +273,28 @@ export default function LearnIndexPage() {
         </section>
 
         {/* ================= CTA ================= */}
-        <section className="px-5 pb-24 sm:px-8 md:pb-32">
-          <div className="relative mx-auto max-w-[1100px] overflow-hidden rounded-[32px] bg-ink-surface px-7 py-16 text-center sm:px-12 md:py-24">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 -top-40 mx-auto h-80 max-w-[720px] rounded-full"
-              style={{ background: 'radial-gradient(closest-side, rgba(232,176,75,0.16), transparent)' }}
-            />
-            <h2 className="type-section relative mx-auto max-w-[18ch] text-balance text-mist">
-              Ready to Apply What You&rsquo;ve Learned?
+        <section className="px-5 pb-14 sm:px-8 md:pb-24">
+          <div className="mx-auto max-w-[1100px] rounded-2xl bg-ink-surface p-6 sm:p-10 md:p-14">
+            <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] max-w-[18ch] text-balance text-mist">
+              Ready to run your own circle?
             </h2>
-            <p className="type-intro relative mx-auto mt-5 max-w-[40rem] text-balance text-mist-2">
+            <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-5 max-w-[40rem] text-balance text-mist-2">
               Run the circle your family already trusts &mdash; with a pot that nobody, including
               us, can move, and a record every member can check for themselves.
             </p>
-            <div className="relative mt-10 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-8">
+            <div className="relative mt-10 flex flex-col gap-x-8 gap-y-3 sm:flex-row sm:items-center">
               <Link href="/create-circle" className={goldButtonClass}>
-                Create Your Circle
+                Start a circle
               </Link>
-              <ChevronLink href="/dashboard">View Dashboard</ChevronLink>
+              <ChevronLink href="/dashboard">Open dashboard</ChevronLink>
             </div>
           </div>
         </section>
 
         {/* ================= DISCLAIMER ================= */}
         <aside className="px-5 pb-16 sm:px-8">
-          <p className="type-fine mx-auto max-w-[44rem] text-center text-mist-3">
-            <strong className="font-semibold text-mist-2">Educational Disclaimer:</strong> This
+          <p className="mx-auto max-w-[1100px] text-[14px] leading-5 text-mist-3">
+            <strong className="font-semibold text-mist-2">Disclaimer:</strong> This
             content is for educational purposes only and does not constitute financial advice.
             Njangi On-Chain is coordination software for savings circles: it never holds your money,
             never offers an investment, and never pays a return. Take part only with an amount your

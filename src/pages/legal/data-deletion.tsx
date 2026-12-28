@@ -9,22 +9,14 @@
 // the zkLogin salt at every sign-in, so no row we delete derives an address.
 
 import { useEffect, useState } from 'react';
+import { buttonClass } from '@/components/njangi/Button';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import localFont from 'next/font/local';
 import { getLocale, setLocale } from '../../lib/i18n';
 import { isLegalLocale, type LegalLocale } from '../../lib/legal-acceptance';
 import { LegalFooter } from '../../components/LegalFooter';
 import { Seo } from '../../components/Seo';
 import { breadcrumbs } from '../../lib/structured-data';
-
-// Manrope's variable Latin file, bundled (src/fonts, SIL OFL 1.1) so a build never downloads it; see src/lib/fonts.ts.
-const bodyFont = localFont({
-  src: '../../fonts/manrope/manrope-latin-wght-normal.woff2',
-  weight: '200 800',
-  style: 'normal',
-  display: 'swap',
-});
 
 const SUI_ADDRESS_RE = /^0x[a-fA-F0-9]{1,64}$/;
 
@@ -183,7 +175,7 @@ export default function DataDeletionPage() {
   };
 
   const inputClass =
-    'w-full rounded-lg border border-[#ddd5ca] bg-white px-3 py-2.5 text-sm text-[#111827] placeholder:text-[#9ca3af] focus:border-[#111827] focus:outline-none';
+    'w-full rounded-xl border border-night-line bg-night-raised px-3.5 py-3 text-[17px] text-mist placeholder:text-mist-3 focus:border-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold';
 
   return (
     <>
@@ -197,19 +189,19 @@ export default function DataDeletionPage() {
         ]}
       />
 
-      <div className={`${bodyFont.className} min-h-screen bg-[#f6f2ea] text-[#374151]`}>
-        <header className="border-b border-[#e6ddd1] bg-[#f1ece4]/80">
-          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-            <nav className="flex items-center gap-4 text-sm">
-              <Link href="/" className="font-semibold text-[#111827] hover:underline">
+      <div className={`min-h-screen bg-night text-[17px] text-mist-2`}>
+        <header className="border-b border-night-line">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
+            <nav className="flex items-center gap-4 text-base">
+              <Link href="/" className="inline-flex min-h-[44px] items-center font-semibold text-mist hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
                 {t.home}
               </Link>
-              <span className="rounded-full border border-[#ddd5ca] bg-white px-3 py-1 font-semibold text-[#111827]">
+              <span className="inline-flex min-h-[44px] items-center rounded-full bg-white/10 px-4 font-semibold text-mist">
                 {t.title}
               </span>
             </nav>
             <div
-              className="inline-flex overflow-hidden rounded-full border border-[#ddd5ca] bg-white text-xs font-semibold"
+              className="inline-flex overflow-hidden rounded-full border border-white/25 text-[15px] font-semibold"
               role="group"
               aria-label="Language"
             >
@@ -221,8 +213,8 @@ export default function DataDeletionPage() {
                   aria-pressed={lang === code}
                   className={
                     lang === code
-                      ? 'bg-[#111827] px-3 py-1.5 text-white'
-                      : 'px-3 py-1.5 text-[#556070] hover:text-[#111827]'
+                      ? 'min-h-[44px] min-w-[48px] bg-mist px-3 text-night focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold'
+                      : 'min-h-[44px] min-w-[48px] px-3 text-mist-2 hover:text-mist focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold'
                   }
                 >
                   {code.toUpperCase()}
@@ -232,39 +224,39 @@ export default function DataDeletionPage() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6" lang={lang}>
-          <h1 className="text-2xl font-bold tracking-tight text-[#111827]">{t.title}</h1>
-          <p className="mt-3 text-sm leading-relaxed">{t.intro}</p>
+        <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-14" lang={lang}>
+          <h1 className="font-display text-[clamp(1.875rem,1.5rem+1.9vw,2.75rem)] font-bold leading-[1.08] tracking-tight text-mist">{t.title}</h1>
+          <p className="mt-4 max-w-prose text-[17px] leading-relaxed">{t.intro}</p>
 
-          <div className="mt-5 rounded-xl border border-[#ddd5ca] bg-white p-4">
-            <h2 className="text-sm font-semibold text-[#111827]">{t.chainTitle}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#556070]">{t.chainBody}</p>
+          <div className="mt-10 border-t border-night-line pt-8">
+            <h2 className="text-[21px] font-semibold leading-tight tracking-tight text-mist">{t.chainTitle}</h2>
+            <p className="mt-2 text-base leading-relaxed text-mist-2">{t.chainBody}</p>
           </div>
 
-          <div className="mt-4 rounded-xl border border-[#ddd5ca] bg-white p-4">
-            <h2 className="text-sm font-semibold text-[#111827]">{t.walletTitle}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#556070]">{t.walletBody}</p>
+          <div className="mt-10 border-t border-night-line pt-8">
+            <h2 className="text-[21px] font-semibold leading-tight tracking-tight text-mist">{t.walletTitle}</h2>
+            <p className="mt-2 text-base leading-relaxed text-mist-2">{t.walletBody}</p>
           </div>
 
           {state.kind === 'success' ? (
             <div
               role="status"
-              className="mt-6 rounded-2xl border border-emerald-300 bg-emerald-50 p-6 text-emerald-900"
+              className="mt-8 rounded-2xl bg-leaf-50 p-6 text-leaf-800"
             >
               <h2 className="text-base font-semibold">{t.successTitle}</h2>
-              <p className="mt-2 text-sm leading-relaxed">
+              <p className="mt-2 text-base leading-relaxed">
                 {state.alreadyPending ? t.alreadyPending : t.successBody}
               </p>
             </div>
           ) : (
             <form
               onSubmit={handleSubmit}
-              className="mt-6 rounded-2xl border border-[#e6ddd1] bg-[#fbfaf7] p-6 sm:p-8"
+              className="mt-8 rounded-2xl bg-night-tile p-5 sm:p-7"
               noValidate
             >
               <div className="grid gap-5">
                 <div>
-                  <label htmlFor="deletion-email" className="mb-1.5 block text-sm font-semibold text-[#111827]">
+                  <label htmlFor="deletion-email" className="mb-1.5 block text-base font-semibold text-mist">
                     {t.emailLabel}
                   </label>
                   <input
@@ -280,7 +272,7 @@ export default function DataDeletionPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="deletion-address" className="mb-1.5 block text-sm font-semibold text-[#111827]">
+                  <label htmlFor="deletion-address" className="mb-1.5 block text-base font-semibold text-mist">
                     {t.addressLabel}
                   </label>
                   <input
@@ -295,7 +287,7 @@ export default function DataDeletionPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="deletion-details" className="mb-1.5 block text-sm font-semibold text-[#111827]">
+                  <label htmlFor="deletion-details" className="mb-1.5 block text-base font-semibold text-mist">
                     {t.detailsLabel}
                   </label>
                   <textarea
@@ -322,18 +314,18 @@ export default function DataDeletionPage() {
                   />
                 </div>
 
-                <label className="flex items-start gap-3 text-sm leading-relaxed">
+                <label className="flex items-start gap-3 text-base leading-relaxed">
                   <input
                     type="checkbox"
                     checked={confirmed}
                     onChange={(e) => setConfirmed(e.target.checked)}
-                    className="mt-1 h-4 w-4 shrink-0 rounded border-[#ddd5ca]"
+                    className="mt-1 h-5 w-5 shrink-0 rounded accent-gold"
                   />
                   <span>{t.confirmLabel}</span>
                 </label>
 
                 {state.kind === 'error' && (
-                  <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+                  <p role="alert" className="rounded-2xl bg-camwood-50 px-4 py-3 text-base text-camwood-800">
                     {state.message}
                   </p>
                 )}
@@ -341,7 +333,7 @@ export default function DataDeletionPage() {
                 <button
                   type="submit"
                   disabled={state.kind === 'submitting'}
-                  className="inline-flex items-center justify-center rounded-full bg-[#111827] px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+                  className={buttonClass({ tone: 'gold', onNight: true })}
                 >
                   {state.kind === 'submitting' ? t.submitting : t.submit}
                 </button>
@@ -349,8 +341,8 @@ export default function DataDeletionPage() {
             </form>
           )}
 
-          <div className="mt-8 border-t border-[#ddd5c9] pt-4">
-            <LegalFooter />
+          <div className="mt-12 border-t border-night-line pt-6">
+            <LegalFooter tone="dark" />
           </div>
         </main>
       </div>

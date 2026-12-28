@@ -30,6 +30,17 @@ import { CHECKOUT_COPY, COINBASE_AGREEMENTS, PRIVACY_POLICY_PATH } from '../../l
 import type { RampGeoResponse } from '../../lib/ramp-geo';
 
 jest.mock('react-hot-toast', () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
+// The shared Sheet draws through a portal, which a static server render
+// leaves out: show its title, description and content in place.
+jest.mock('@/components/njangi/Sheet', () => {
+  const { createElement: h } = jest.requireActual<typeof import('react')>('react');
+  type Node = import('react').ReactNode;
+  type SheetProps = { open: boolean; title?: Node; description?: Node; children?: Node; footer?: Node };
+  return {
+    Sheet: ({ open, title, description, children, footer }: SheetProps) =>
+      open ? h('div', { role: 'dialog' }, h('h2', null, title), description ? h('p', null, description) : null, children, footer) : null,
+  };
+});
 jest.mock('qrcode.react', () => ({ QRCodeSVG: () => null }));
 jest.mock('@/lib/funds-arrival', () => ({
   ...jest.requireActual<Record<string, unknown>>('@/lib/funds-arrival'),

@@ -100,17 +100,17 @@ export function LegalUpdateNoticeBanner({
       role="region"
       aria-label={headline}
       data-testid="legal-update-notice"
-      className="border-b border-[#e6ddd1] bg-[#fbfaf7] text-[#111827]"
+      className="border-b border-paper-line bg-paper-sunk text-soot"
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
-        <p className="min-w-0 flex-1">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-[15px] leading-snug sm:px-8">
+        <p className="min-w-0 flex-1 basis-64 py-1">
           <span className="font-semibold">{headline}</span> {copy.readLead}{' '}
           {docs.map((doc, index) => (
             <span key={doc}>
               {index > 0 ? ' · ' : null}
               <Link
                 href={`${legalVersionPath(doc, release.versions[doc] as string)}?lang=${lang}`}
-                className="font-medium underline underline-offset-4"
+                className="font-semibold underline decoration-slate-400 underline-offset-4 hover:decoration-soot"
               >
                 {LEGAL_DOC_LABELS[lang][doc]}
               </Link>
@@ -120,7 +120,7 @@ export function LegalUpdateNoticeBanner({
         <button
           type="button"
           onClick={onDismiss}
-          className="shrink-0 rounded-full border border-[#ddd5ca] px-3 py-1 text-xs font-semibold text-[#556070] hover:text-[#111827]"
+          className="-me-2 inline-flex min-h-[44px] shrink-0 items-center rounded-full px-3 text-[15px] font-semibold text-soot-2 hover:bg-white/70 hover:text-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
         >
           {copy.dismiss}
         </button>

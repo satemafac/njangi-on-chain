@@ -64,6 +64,13 @@ jest.mock('react/jsx-runtime', () => {
 });
 jest.mock('react-hot-toast', () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 jest.mock('qrcode.react', () => ({ QRCodeSVG: 'QRCodeSVG' }));
+// The shared design-system parts need the whole of React (forwardRef, a
+// portal), which the hook stub above is not: name them as plain element
+// types, so the walk below still reaches everything the guide puts in them.
+jest.mock('lucide-react', () => ({ ChevronDown: 'ChevronDown' }));
+jest.mock('@/components/njangi/Sheet', () => ({ Sheet: 'Sheet' }));
+jest.mock('@/components/njangi/Button', () => ({ buttonClass: () => '' }));
+jest.mock('@/components/njangi/layout', () => ({ Notice: 'Notice' }));
 jest.mock('@/lib/copy-to-clipboard', () => ({
   ...jest.requireActual<Record<string, unknown>>('@/lib/copy-to-clipboard'),
   copyToClipboard: jest.fn(),

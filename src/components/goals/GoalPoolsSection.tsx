@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { goalDisplayFont } from '@/lib/fonts';
-import GoalPotProgress from '@/components/goals/GoalPotProgress';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { getNetworkConfig } from '@/services/network-config';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
@@ -171,11 +169,14 @@ const ROLE_LABEL: Record<GoalRole, string> = {
   contributor: 'You chipped in',
 };
 
-const STATUS_BADGE: Record<Exclude<PoolView['status'], 'active'>, { label: string; className: string }> = {
-  released: { label: 'Released', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-  cancelled: { label: 'Cancelled', className: 'border-stone-200 bg-stone-100 text-stone-600' },
-  verify: { label: 'Verification', className: 'border-amber-200 bg-amber-50 text-amber-800' },
+const STATUS_BADGE: Record<Exclude<PoolView['status'], 'active'>, { label: string }> = {
+  released: { label: 'Released' },
+  cancelled: { label: 'Cancelled' },
+  verify: { label: 'Verification' },
 };
+
+// The status filter shows only when there are more goals than this.
+const FILTERS_FROM = 6;
 
 type PoolFilter = 'all' | 'active' | 'released' | 'cancelled';
 const FILTERS: { key: PoolFilter; label: string }[] = [
@@ -192,9 +193,9 @@ function matchesFilter(view: PoolView, filter: PoolFilter): boolean {
 }
 
 /**
- * "Your goal pools" — a dashboard band that lists the non-rotating goal pools
- * the signed-in user opened, chipped in to or receives, each shown as a
- * friendly savings-pot jar that links to its full pool page. Additive to the circles list; renders nothing when the
+ * "Your shared goals": a dashboard section that lists the non-rotating goals
+ * the signed-in user opened, chipped in to or receives, one row each, like
+ * the circles above it; a row links to the goal's own page. Additive to the circles list; renders nothing when the
  * user has no pools so it never clutters the dashboard for the common case.
  */
 export default function GoalPoolsSection({ userAddress, network }: Props) {
@@ -286,95 +287,111 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
   const filtered = views.filter((v) => matchesFilter(v, filter));
 
   return (
-    <section className="rounded-[32px] border border-stone-200 bg-white shadow-[0_24px_70px_-42px_rgba(15,23,42,0.32)]">
-      <div className="p-8 sm:p-10">
-        <div className="flex flex-col gap-8">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-700/80">
-                Shared goals
-              </p>
-              <h3 className={`${goalDisplayFont.className} mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl`}>
-                Your shared goals
-              </h3>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                Shared goals you opened, chipped in to, or receive the pot from. Open one to pay in, pay it out, or take a refund.
-              </p>
-            </div>
+    <section id="goals" aria-labelledby="goals-heading" className="scroll-mt-24 border-t border-paper-line py-8">
+      <h2 id="goals-heading" className="text-[21px] font-semibold leading-tight tracking-tight text-soot">
+        Your shared goals
+      </h2>
+      <p className="mt-2.5 max-w-prose text-base leading-relaxed text-soot-2">
+        Shared goals you opened, chipped in to, or receive the pot from. Open one to pay in, pay it out, or take a refund.
+      </p>
 
-            {/* Status filter */}
-            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 p-1" role="tablist" aria-label="Filter goal pools by status">
-              {FILTERS.map(({ key, label }) => {
-                const isActive = filter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setFilter(key)}
-                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
-                      isActive ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {label} <span className={isActive ? 'text-white/70' : 'text-slate-400'}>{counts[key]}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+      {/* Status filter: only once the list is long enough to need one. */}
+      {views.length > FILTERS_FROM ? (
+        <div className="-mx-1 mt-3 flex max-w-full gap-2 overflow-x-auto px-1 py-1" role="tablist" aria-label="Filter goal pools by status">
+          {FILTERS.map(({ key, label }) => {
+            const isActive = filter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setFilter(key)}
+                className={`min-h-[44px] whitespace-nowrap rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                  isActive ? 'bg-soot text-paper' : 'bg-paper-sunk text-soot-2 hover:text-soot'
+                }`}
+              >
+                {label} ({counts[key]})
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
-          {filtered.length === 0 ? (
-            <p className="rounded-[20px] border border-dashed border-stone-200 bg-stone-50/60 px-5 py-8 text-center text-sm text-slate-500">
-              No {filter === 'all' ? '' : `${filter} `}shared goals.
-            </p>
-          ) : (
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((view) => {
-              const badge = view.status === 'active' ? null : STATUS_BADGE[view.status];
-              return (
+      {filtered.length === 0 ? (
+        <p className="py-6 text-base text-soot-2">
+          No {filter === 'all' ? '' : `${filter} `}shared goals.
+        </p>
+      ) : (
+        <ul className="mt-2 divide-y divide-paper-line">
+          {filtered.map((view) => {
+            const badge = view.status === 'active' ? null : STATUS_BADGE[view.status];
+            return (
+              <li key={view.poolId}>
                 <Link
-                  key={view.poolId}
                   href={`/pool/${view.poolId}`}
                   aria-label={`Open shared goal ${view.name}`}
-                  className="group flex flex-col items-center rounded-[24px] border border-[#e7dfd4] bg-[#fbfaf7] p-5 text-center transition duration-150 hover:-translate-y-0.5 hover:border-[#d8cdba] hover:bg-white hover:shadow-[0_18px_40px_-28px_rgba(15,23,42,0.4)] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+                  className="-mx-2 flex items-center gap-3.5 rounded-2xl px-2 py-3.5 hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold sm:gap-4"
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <h4 className={`${goalDisplayFont.className} min-w-0 flex-1 truncate text-left text-base font-semibold text-slate-950`}>
-                      {view.name}
-                    </h4>
-                    {badge ? (
-                      <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${badge.className}`}>
-                        {badge.label}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <p className="mt-1 w-full text-left text-xs text-slate-500">{view.roles}</p>
-
-                  <GoalPotProgress
-                    percent={view.percent}
-                    size={132}
-                    goalKind={view.goalKind}
-                    achieved={view.achieved}
-                    primaryLabel={view.primaryLabel}
-                    secondaryLabel={view.secondaryLabel}
-                    className="mt-3"
-                  />
-
-                  <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 transition group-hover:gap-2.5">
-                    View pool
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
+                  <GoalMeter percent={view.percent} achieved={view.achieved} muted={view.status === 'cancelled'} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="min-w-0 truncate text-[17px] font-semibold leading-snug text-soot">{view.name}</span>
+                      {badge ? (
+                        <span className="shrink-0 rounded-full bg-paper-sunk px-2.5 py-0.5 text-sm font-medium text-soot-2">
+                          {badge.label}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="mt-0.5 block text-[15px] leading-snug text-soot-2 [overflow-wrap:anywhere]">
+                      <span className="font-medium text-soot">{view.primaryLabel}</span>
+                      <span aria-hidden> · </span>
+                      {view.secondaryLabel}
+                    </span>
+                    <span className="mt-0.5 block text-[15px] leading-snug text-soot-2">{view.roles}</span>
                   </span>
+                  <svg className="h-5 w-5 shrink-0 text-soot-3 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
                 </Link>
-              );
-            })}
-          </div>
-          )}
-        </div>
-      </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
+  );
+}
+
+/**
+ * A goal's avatar, the size of a circle's ring in the list above it: one pot,
+ * gold up to how far the goal has come. The words beside it say the amounts;
+ * this is the same fact as a picture, so it is hidden from screen readers.
+ */
+function GoalMeter({ percent, achieved, muted }: { percent: number; achieved: boolean; muted: boolean }) {
+  const p = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  const r = 22;
+  const length = 2 * Math.PI * r;
+  return (
+    <span aria-hidden className="relative block h-14 w-14 shrink-0">
+      <svg viewBox="0 0 56 56" className="h-full w-full -rotate-90">
+        <circle cx="28" cy="28" r={r} fill="none" stroke="#EBE1CF" strokeWidth="6" />
+        {p > 0 && (
+          <circle
+            cx="28"
+            cy="28"
+            r={r}
+            fill="none"
+            stroke={muted ? '#857963' : '#DFA236'}
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={`${(p / 100) * length} ${length}`}
+          />
+        )}
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-soot">
+        {achieved && !muted ? '✓' : `${Math.round(p)}%`}
+      </span>
+    </span>
   );
 }

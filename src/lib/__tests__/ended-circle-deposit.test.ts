@@ -216,8 +216,8 @@ describe('the contribute page on an ended circle', () => {
 
   it('the header and the Deposit Status tile come from the ended copy, never "Deposit required" or "Not Paid"', () => {
     expect(between(page, 'const paymentStatusLabel = endedCopy', ': depositStatusUnreadable')).toContain('endedCopy.depositTag');
-    const tile = between(page, '<p className={sectionEyebrowClass}>Deposit Status</p>', ') : fetchingBalance ? (');
-    expect(tile).toContain('{endedCopy.depositLabel}');
+    const tile = between(page, "label: 'Security deposit',", ': fetchingBalance');
+    expect(tile).toMatch(/note: endedCopy\s*\? endedCopy\.depositLabel/);
   });
 
   it('the round panel hides only a settled round, and only when the circle has ended', () => {

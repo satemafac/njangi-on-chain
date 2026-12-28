@@ -17,9 +17,9 @@ import { ChevronLink, goldButtonClass } from '../landing/ui';
 /** A row of cited figures set off from the prose (SourcedStat children). */
 export function Figures({ children, note }: { children: ReactNode; note?: ReactNode }) {
   return (
-    <div className="my-12 rounded-[28px] bg-ink-surface p-7 sm:p-9">
+    <div className="my-12 rounded-2xl bg-ink-surface p-7 sm:p-9">
       <div className="grid gap-9 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">{children}</div>
-      {note && <p className="type-caption mt-6 text-mist-3">{note}</p>}
+      {note && <p className="text-[15px] leading-6 mt-6 text-mist-3">{note}</p>}
     </div>
   );
 }
@@ -35,16 +35,16 @@ export function SideBySide({
       {columns.map((col, i) => (
         <div
           key={i}
-          className={`rounded-[22px] p-6 sm:p-7 ${
+          className={`rounded-2xl p-6 sm:p-7 ${
             col.highlight ? 'bg-gold/[0.08] ring-1 ring-gold/25' : 'bg-ink-surface'
           }`}
         >
-          <div className={`text-[17px] font-semibold tracking-[-0.01em] ${col.highlight ? 'text-gold' : 'text-mist'}`}>
+          <div className={`text-[17px] font-semibold ${col.highlight ? 'text-gold' : 'text-mist'}`}>
             {col.title}
           </div>
           <ul className="m-0 mt-4 list-none space-y-2.5 p-0">
             {col.points.map((point, j) => (
-              <li key={j} className="type-caption m-0 flex gap-2.5 p-0 text-mist-2">
+              <li key={j} className="text-[15px] leading-6 m-0 flex gap-2.5 p-0 text-mist-2">
                 <span aria-hidden className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-current opacity-60" />
                 <span>{point}</span>
               </li>
@@ -70,15 +70,15 @@ export function Callout({
 }) {
   return (
     <aside
-      className={`my-10 rounded-[22px] p-6 sm:p-7 ${tone === 'gold' ? 'bg-gold/[0.08]' : 'bg-ink-surface'}`}
+      className={`my-10 rounded-2xl p-6 sm:p-7 ${tone === 'gold' ? 'bg-gold/[0.08]' : 'bg-ink-surface'}`}
     >
       {(Icon || title) && (
-        <div className="flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.01em] text-mist">
+        <div className="flex items-center gap-2.5 text-[17px] font-semibold text-mist">
           {Icon && <Icon aria-hidden className="h-[18px] w-[18px] shrink-0 text-gold" strokeWidth={2} />}
           {title}
         </div>
       )}
-      <div className={`type-body text-mist-2 [&_strong]:font-semibold [&_strong]:text-mist ${Icon || title ? 'mt-3' : ''}`}>
+      <div className={`text-[17px] leading-7 text-mist-2 [&_strong]:font-semibold [&_strong]:text-mist ${Icon || title ? 'mt-3' : ''}`}>
         {children}
       </div>
     </aside>
@@ -89,15 +89,15 @@ export function Callout({
  *  English"): a hairline-divided definition list in one tile. */
 export function Definitions({ children }: { children: ReactNode }) {
   return (
-    <dl className="my-10 divide-y divide-white/[0.08] rounded-[22px] bg-ink-surface px-6 sm:px-8">{children}</dl>
+    <dl className="my-10 divide-y divide-white/[0.08] rounded-2xl bg-ink-surface px-6 sm:px-8">{children}</dl>
   );
 }
 
 export function Definition({ term, children }: { term: ReactNode; children: ReactNode }) {
   return (
     <div className="py-6">
-      <dt className="text-[14px] font-semibold tracking-[-0.005em] text-gold">{term}</dt>
-      <dd className="m-0 mt-2 text-[17px] leading-[1.6] tracking-[-0.01em] text-cream-muted">{children}</dd>
+      <dt className="text-[14px] font-semibold text-gold">{term}</dt>
+      <dd className="m-0 mt-2 text-[17px] leading-[1.6] text-cream-muted">{children}</dd>
     </div>
   );
 }
@@ -111,9 +111,9 @@ export function KeyPoints({ items, columns = 2 }: { items: Point[]; columns?: 2 
       className={`my-8 grid list-none gap-x-8 gap-y-7 p-0 sm:grid-cols-2 ${columns === 3 ? 'lg:grid-cols-3' : ''}`}
     >
       {items.map((item, i) => (
-        <li key={i} className="m-0 border-t border-white/[0.12] p-0 pt-4">
-          <p className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-mist">{item.title}</p>
-          <p className="type-caption m-0 mt-1.5 text-mist-3">{item.body}</p>
+        <li key={i} className="m-0 border-t border-night-line p-0 pt-4">
+          <p className="m-0 text-[17px] font-semibold text-mist">{item.title}</p>
+          <p className="text-[15px] leading-6 m-0 mt-1.5 text-mist-3">{item.body}</p>
         </li>
       ))}
     </ul>
@@ -133,8 +133,8 @@ export function Steps({ items }: { items: Point[] }) {
             {i + 1}
           </span>
           <div className="min-w-0 pt-1">
-            <p className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-mist">{item.title}</p>
-            <p className="type-caption m-0 mt-1.5 text-mist-3">{item.body}</p>
+            <p className="m-0 text-[17px] font-semibold text-mist">{item.title}</p>
+            <p className="text-[15px] leading-6 m-0 mt-1.5 text-mist-3">{item.body}</p>
           </div>
         </li>
       ))}
@@ -147,9 +147,9 @@ export function TermGrid({ items }: { items: Point[] }) {
   return (
     <ul className="my-8 grid list-none gap-3 p-0 sm:grid-cols-2">
       {items.map((item, i) => (
-        <li key={i} className="m-0 rounded-[18px] bg-ink-surface p-5">
-          <p className="m-0 text-[17px] font-semibold tracking-[-0.01em] text-mist">{item.title}</p>
-          <p className="type-caption m-0 mt-1 text-mist-3">{item.body}</p>
+        <li key={i} className="m-0 rounded-2xl bg-ink-surface p-5">
+          <p className="m-0 text-[17px] font-semibold text-mist">{item.title}</p>
+          <p className="text-[15px] leading-6 m-0 mt-1 text-mist-3">{item.body}</p>
         </li>
       ))}
     </ul>
@@ -185,7 +185,7 @@ export function ProseAction({
  *  horizontal overflow, so a bare <pre> would lose its long lines on a phone. */
 export function CodeBlock({ children }: { children: string }) {
   return (
-    <pre className="my-10 overflow-x-auto rounded-[22px] bg-ink-surface p-6 font-mono text-[13px] leading-[1.7] tracking-normal text-mist-2 sm:p-7">
+    <pre className="my-10 overflow-x-auto rounded-2xl bg-ink-surface p-6 font-mono text-[14px] leading-[1.7] tracking-normal text-mist-2 sm:p-7">
       <code>{children}</code>
     </pre>
   );

@@ -24,7 +24,7 @@ const page = stripComments(
 
 /** The pending-requests section: from its heading to the Round Controls card. */
 const approvals = (() => {
-  const start = page.indexOf('Pending Join Requests');
+  const start = page.indexOf('{pendingRequests.length > 0 && (');
   const end = page.indexOf('<CycleEscrowPanel', start);
   return start >= 0 && end > start ? page.slice(start, end) : '';
 })();
@@ -35,11 +35,11 @@ describe('manage page: join-request times (NJA-4812)', () => {
     expect(approvals).toMatch(/pendingRequests\.map/);
   });
 
-  it("formats each request's own created_at, in both layouts", () => {
+  it("formats each request's own created_at, in the one list every screen size shows", () => {
     const uses = approvals.match(
       /formatJoinRequestTime\(request\.created_at\) \?\? JOIN_REQUEST_TIME_UNKNOWN/g,
     );
-    expect(uses).toHaveLength(2);
+    expect(uses).toHaveLength(1);
   });
 
   it('never stands the time of the render in for a request time', () => {

@@ -60,7 +60,8 @@ const STOP_REFUND_CONSTANT = `const STOP_REFUND_LINE =\n  ${JSON.stringify(STOP_
 
 const manageRegions = {
   stopDialogs: between(manage, 'const handleProposeEmergencyStop = () => {', '// The planned close.'),
-  recoveryCard: between(manage, "setManageSectionRef('recovery', element)", "setManageSectionRef('members', element)"),
+  // The safety section now sits below the member list: it ends where "More" begins.
+  recoveryCard: between(manage, "setManageSectionRef('recovery', element)", '{/* More: details most organizers rarely need */}'),
 };
 
 describe('no stop screen overstates the refund or uses onchain/custody/unwind words', () => {

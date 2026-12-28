@@ -17,15 +17,15 @@ import type { SourcedFact } from '@/content/sourced-facts';
 export function SourcedStat({ fact }: { fact: SourcedFact }) {
   return (
     <div className="flex flex-col">
-      <div className="text-[2.25rem] font-semibold leading-none tracking-[-0.015em] text-gold">
+      <div className="text-[2.25rem] font-semibold leading-none text-gold">
         {fact.value}
       </div>
-      <div className="type-caption mt-3 text-sand">{fact.label}</div>
+      <div className="text-[15px] leading-6 mt-3 text-sand">{fact.label}</div>
       <a
         href={fact.url}
         target="_blank"
         rel="noopener noreferrer"
-        className="type-fine mt-2 text-sand-dim underline-offset-4 transition-colors hover:text-gold-hi hover:underline"
+        className="text-[14px] leading-5 mt-2 text-sand-dim underline-offset-4 transition-colors hover:text-gold-hi hover:underline"
       >
         {fact.source}, {fact.year}
       </a>
@@ -41,10 +41,10 @@ export function SourcedStat({ fact }: { fact: SourcedFact }) {
 export function PlainStat({ value, label }: { value: string; label: string }) {
   return (
     <div className="flex flex-col">
-      <div className="text-[2.25rem] font-semibold leading-none tracking-[-0.015em] text-cream">
+      <div className="text-[2.25rem] font-semibold leading-none text-cream">
         {value}
       </div>
-      <div className="type-caption mt-3 text-sand">{label}</div>
+      <div className="text-[15px] leading-6 mt-3 text-sand">{label}</div>
     </div>
   );
 }

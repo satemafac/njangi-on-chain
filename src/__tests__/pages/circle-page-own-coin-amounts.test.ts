@@ -27,7 +27,7 @@ const page = stripComments(
 
 /** The detail card whose label is `label`: from the label to the card's closing div. */
 const card = (label: string): string => {
-  const match = new RegExp(`${label}</p>([\\s\\S]*?)</div>`).exec(page);
+  const match = new RegExp(`label: '${label}',([\\s\\S]*?)\\}`).exec(page);
   return match?.[1] ?? '';
 };
 
@@ -37,7 +37,7 @@ describe("circle page: amounts in the circle's own coin (NJA-5055)", () => {
   });
 
   it('does not print the stored SUI figure beside a dollar figure for every circle', () => {
-    const contribution = card('Contribution amount');
+    const contribution = card('Share each round');
     const deposit = card('Security deposit');
     expect(contribution).not.toBe('');
     expect(deposit).not.toBe('');

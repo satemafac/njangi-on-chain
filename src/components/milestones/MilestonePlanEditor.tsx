@@ -52,7 +52,7 @@ export function MilestonePlanEditor({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm leading-6 text-gray-600">
+      <p className="text-base leading-relaxed text-gray-600">
         Sketch the milestones your circle will celebrate along the way —
         savings totals reached together, or dates the circle keeps going
         until. You&rsquo;ll publish them on the circle&rsquo;s goals page right
@@ -64,11 +64,11 @@ export function MilestonePlanEditor({
           {plan.map((entry, index) => (
             <li key={index} className="rounded-xl border border-gray-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-500">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500">
                   {entry.kind === 'monetary' ? (
-                    <Coins className="h-3.5 w-3.5" />
+                    <Coins className="h-4 w-4" />
                   ) : (
-                    <CalendarDays className="h-3.5 w-3.5" />
+                    <CalendarDays className="h-4 w-4" />
                   )}
                   Milestone {index + 1} ·{' '}
                   {entry.kind === 'monetary' ? 'Savings target' : 'Date target'}
@@ -76,10 +76,10 @@ export function MilestonePlanEditor({
                 <button
                   type="button"
                   onClick={() => remove(index)}
-                  className="rounded-full border border-gray-200 bg-white p-1.5 text-gray-400 transition-colors hover:text-red-600"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-soot-3 transition-colors hover:text-red-600"
                   aria-label={`Remove milestone ${index + 1}`}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -89,9 +89,9 @@ export function MilestonePlanEditor({
                     value={entry.description}
                     onChange={(e) => update(index, { description: e.target.value })}
                     placeholder='What are we celebrating? e.g. "Halfway to our goal"'
-                    className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
+                    className="block w-full rounded-xl border-slate-300 min-h-[44px] focus:border-soot focus:ring-gold text-base"
                   />
-                  <p className="mt-1 text-[11px] text-gray-400">
+                  <p className="mt-1 text-sm text-soot-3">
                     {descriptionByteLength(entry.description)}/{MAX_DESCRIPTION_BYTES}
                   </p>
                 </div>
@@ -110,7 +110,7 @@ export function MilestonePlanEditor({
                         });
                       }}
                       placeholder="Total saved together (USD)"
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
+                      className="block w-full rounded-xl border-slate-300 min-h-[44px] focus:border-soot focus:ring-gold text-base"
                     />
                   </div>
                 ) : (
@@ -123,10 +123,10 @@ export function MilestonePlanEditor({
                         targetTimestampMs: Number.isFinite(ms ?? NaN) ? ms : undefined,
                       });
                     }}
-                    className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
+                    className="block w-full rounded-xl border-slate-300 min-h-[44px] focus:border-soot focus:ring-gold text-base"
                   />
                 )}
-                <label className="flex items-center gap-2 text-xs text-gray-600">
+                <label className="flex items-center gap-2 text-[15px] text-gray-600">
                   <input
                     type="checkbox"
                     checked={entry.requiresVerification}
@@ -146,18 +146,18 @@ export function MilestonePlanEditor({
           type="button"
           onClick={() => add('monetary')}
           disabled={plan.length >= MAX_MILESTONES}
-          className="inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white min-h-[44px] px-4 py-2 text-[15px] font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           Savings milestone
         </button>
         <button
           type="button"
           onClick={() => add('time')}
           disabled={plan.length >= MAX_MILESTONES}
-          className="inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white min-h-[44px] px-4 py-2 text-[15px] font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           Date milestone
         </button>
       </div>
@@ -165,7 +165,7 @@ export function MilestonePlanEditor({
       {errors.length > 0 ? (
         <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3">
           {errors.map((error, i) => (
-            <li key={i} className="text-xs leading-5 text-amber-900">
+            <li key={i} className="text-[15px] leading-relaxed text-amber-900">
               {error}
             </li>
           ))}

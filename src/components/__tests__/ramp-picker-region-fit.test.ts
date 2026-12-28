@@ -11,7 +11,7 @@ const SOURCE = readFileSync(join(process.cwd(), 'src/components/RampPicker.tsx')
 
 it('caps the Region row at its container and keeps the word whole', () => {
   expect(SOURCE).toMatch(
-    /<label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-gray-500">\s*<span className="shrink-0 font-medium">Region<\/span>/,
+    /<label className="flex min-w-0 max-w-full items-center gap-2 [^"]*">\s*<span className="shrink-0 font-medium">Region<\/span>/,
   );
 });
 

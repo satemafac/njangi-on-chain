@@ -7,8 +7,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
-import Link from 'next/link';
-import { Loader2, Download, Link2, Printer, Trash2 } from 'lucide-react';
+import { Download, Link2, Printer, Trash2 } from 'lucide-react';
+import { Button, ButtonLink, Notice, Screen, Skeleton, StageHeader } from '@/components/njangi';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -173,62 +173,86 @@ export default function RecordPage() {
 
   if (!authLoading && !isAuthenticated) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold text-[#111827]">{t('record.page.signedOutTitle')}</h1>
-        <p className="mt-3 text-sm text-[#556070]">
+      <Screen stage={<StageHeader title={t('record.page.signedOutTitle')} />} width="normal">
+        <p className="max-w-prose text-[17px] leading-relaxed text-soot-2">
           {t('record.page.signedOutBody')}
         </p>
-        <Link
-          href="/"
-          className="mt-6 inline-block rounded-xl bg-[#111827] px-5 py-2.5 text-sm font-semibold text-white"
-        >
-          {t('record.page.signedOutCta')}
-        </Link>
-      </main>
+        <div className="mt-6">
+          <ButtonLink href="/" tone="gold" className="w-full sm:w-auto">
+            {t('record.page.signedOutCta')}
+          </ButtonLink>
+        </div>
+      </Screen>
     );
   }
 
+  if (loading || authLoading) {
+    return (
+      <Screen
+        stage={
+          <>
+            <p className="sr-only" role="status">{t('record.page.loading')}</p>
+            <Skeleton onNight className="h-10 w-56" />
+            <Skeleton onNight className="mt-4 h-5 w-72 max-w-full" />
+            <div className="mt-7 grid grid-cols-2 gap-6 sm:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} onNight className="h-14 w-full" />
+              ))}
+            </div>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-7 w-40" />
+          <Skeleton className="h-5 w-full" />
+          <Skeleton className="h-5 w-3/4" />
+        </div>
+      </Screen>
+    );
+  }
+
+  if (failed || !record) {
+    return (
+      <Screen stage={<StageHeader title={t('record.title')} />}>
+        <Notice
+          tone="attention"
+          role="alert"
+          action={
+            <Button tone="ink" size="sm" onClick={() => void loadRecord()}>
+              {t('record.page.retry')}
+            </Button>
+          }
+        >
+          <p>{t('record.page.loadFailed')}</p>
+        </Notice>
+      </Screen>
+    );
+  }
+
+  const liveStories = stories.filter((s) => s.status !== 'withdrawn');
+
   return (
-    <main className="min-h-screen bg-[#fbfaf7] px-4 py-10">
-      {loading || authLoading ? (
-        <div className="flex items-center justify-center py-24 text-[#556070]">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-          {t('record.page.loading')}
-        </div>
-      ) : failed || !record ? (
-        <div className="mx-auto max-w-md rounded-xl border border-[#e6ddd1] bg-white p-6 text-center">
-          <p className="text-sm text-[#374151]">
-            {t('record.page.loadFailed')}
+    <main className="min-h-screen bg-paper pb-[calc(var(--tabbar)+3rem)] text-soot print:pb-0">
+      <CircleRecordView record={record} badges={badges} />
+
+      <div className="mx-auto w-full max-w-3xl px-5 sm:px-8 print:hidden">
+        <section className="mt-10 border-t border-paper-line pt-8">
+          <h2 className="text-[21px] font-semibold leading-tight tracking-tight">
+            {t('record.share.heading')}
+          </h2>
+          <p className="mt-2 max-w-prose text-base leading-relaxed text-soot-2">
+            {t('record.share.blurb')}
           </p>
-          <button
-            type="button"
-            onClick={() => void loadRecord()}
-            className="mt-4 rounded-xl bg-[#111827] px-4 py-2 text-sm font-semibold text-white"
-          >
-            {t('record.page.retry')}
-          </button>
-        </div>
-      ) : (
-        <>
-          <CircleRecordView record={record} badges={badges} />
 
-          <section className="mx-auto mt-10 w-full max-w-3xl rounded-xl border border-[#e6ddd1] bg-white p-5 print:hidden">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-[#111827]">
-              {t('record.share.heading')}
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-[#556070]">
-              {t('record.share.blurb')}
-            </p>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <label className="text-xs text-[#556070]" htmlFor="ttl">
-                {t('record.share.lasts')}
-              </label>
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <label className="flex items-center gap-3 text-base text-soot-2" htmlFor="ttl">
+              <span className="shrink-0">{t('record.share.lasts')}</span>
               <select
                 id="ttl"
                 value={ttlDays}
                 onChange={(e) => setTtlDays(Number(e.target.value))}
-                className="rounded-lg border border-[#ddd5ca] bg-white px-2 py-1.5 text-sm"
+                className="min-h-[52px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base text-soot focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold sm:flex-none"
               >
                 {TTL_CHOICES.map((d) => (
                   <option key={d} value={d}>
@@ -236,101 +260,82 @@ export default function RecordPage() {
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                onClick={() => void createLink()}
-                disabled={creating}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#111827] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-              >
-                {creating ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Link2 className="h-4 w-4" />
-                )}
-                {t('record.share.create')}
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#ddd5ca] px-4 py-2 text-sm font-semibold text-[#111827]"
-              >
-                <Printer className="h-4 w-4" />
-                {t('record.share.print')}
-              </button>
-              <button
-                type="button"
-                onClick={downloadJson}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#ddd5ca] px-4 py-2 text-sm font-semibold text-[#111827]"
-              >
-                <Download className="h-4 w-4" />
-                {t('record.share.download')}
-              </button>
-            </div>
+            </label>
+            <Button
+              tone="gold"
+              onClick={() => void createLink()}
+              busy={creating}
+              icon={<Link2 aria-hidden className="h-5 w-5" />}
+            >
+              {t('record.share.create')}
+            </Button>
+          </div>
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+            <Button tone="quiet" onClick={() => window.print()} icon={<Printer aria-hidden className="h-5 w-5" />}>
+              {t('record.share.print')}
+            </Button>
+            <Button tone="quiet" onClick={downloadJson} icon={<Download aria-hidden className="h-5 w-5" />}>
+              {t('record.share.download')}
+            </Button>
+          </div>
 
-            {links.length > 0 ? (
-              <ul className="mt-4 space-y-2">
-                {links.map((l) => (
-                  <li
-                    key={l.token}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#eee9e1] bg-[#fbfaf7] px-3 py-2"
-                  >
-                    <span className="break-all font-mono text-[11px] text-[#556070]">
+          {links.length > 0 ? (
+            <ul className="mt-6 divide-y divide-paper-line border-y border-paper-line">
+              {links.map((l) => (
+                <li key={l.token} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                  <span className="min-w-0">
+                    <span className="block break-all font-mono text-[15px] text-soot" dir="ltr">
                       /record/s/{l.token.slice(0, 12)}…
                     </span>
-                    <span className="text-[11px] text-[#8a8578]">
+                    <span className="block text-[15px] text-soot-2">
                       {t('record.share.until', { date: new Date(l.expiresAtMs).toLocaleDateString(locale) })}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => void revokeLink(l.token)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8E2F3C]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      {t('record.share.revoke')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-
-          {stories.some((s) => s.status !== 'withdrawn') ? (
-            <section className="mx-auto mt-6 w-full max-w-3xl rounded-xl border border-[#e6ddd1] bg-white p-5 print:hidden">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-[#111827]">
-                {t('record.stories.heading')}
-              </h2>
-              <p className="mt-2 text-xs leading-relaxed text-[#556070]">
-                {t('record.stories.blurb')}
-              </p>
-              <ul className="mt-4 space-y-2">
-                {stories
-                  .filter((s) => s.status !== 'withdrawn')
-                  .map((s) => (
-                    <li
-                      key={s.id}
-                      className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-[#eee9e1] bg-[#fbfaf7] px-3 py-2"
-                    >
-                      <span className="max-w-[70%] text-xs leading-relaxed text-[#374151]">
-                        “{s.quote}”
-                        <span className="ml-2 text-[11px] text-[#8a8578]">
-                          {t(`record.stories.status.${s.status}`)}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void withdrawStory(s.id)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8E2F3C]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {t('record.stories.withdraw')}
-                      </button>
-                    </li>
-                  ))}
-              </ul>
-            </section>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void revokeLink(l.token)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-camwood-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                  >
+                    <Trash2 aria-hidden className="h-4 w-4" />
+                    {t('record.share.revoke')}
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : null}
-        </>
-      )}
+        </section>
+
+        {liveStories.length > 0 ? (
+          <section className="mt-10 border-t border-paper-line pt-8">
+            <h2 className="text-[21px] font-semibold leading-tight tracking-tight">
+              {t('record.stories.heading')}
+            </h2>
+            <p className="mt-2 max-w-prose text-base leading-relaxed text-soot-2">
+              {t('record.stories.blurb')}
+            </p>
+            <ul className="mt-4 divide-y divide-paper-line border-y border-paper-line">
+              {liveStories.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3">
+                  <span className="min-w-0 flex-1 text-base leading-relaxed text-soot">
+                    “{s.quote}”
+                    <span className="ms-2 text-[15px] text-soot-2">
+                      {t(`record.stories.status.${s.status}`)}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void withdrawStory(s.id)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-camwood-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                  >
+                    <Trash2 aria-hidden className="h-4 w-4" />
+                    {t('record.stories.withdraw')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
     </main>
   );
 }

@@ -8,6 +8,8 @@
 //    bump). Recovery/claim routes are never gated: see
 //    isLegalGateExemptPath in src/lib/legal-acceptance.ts.
 //  * LegalAcceptanceModal — the blocking dialog itself: no dismiss/escape,
+//    drawn like the shared Sheet but kept in the page's own markup with its
+//    own focus trap (nothing may close it),
 //    FR/EN toggle, one checkbox per document (no master checkbox), inline
 //    scrollable risk disclosure whose checkbox unlocks only after the
 //    reader reaches the end, and links opening the full pages in new tabs.
@@ -39,6 +41,7 @@ import {
 } from '../lib/legal-acceptance';
 import { getLocale, setLocale } from '../lib/i18n';
 import { trackFunnel } from '../lib/funnel-events';
+import { buttonClass } from './njangi';
 
 // ---------------------------------------------------------------------------
 // Localised UI strings (the legal documents themselves ship EN+FR only)
@@ -128,21 +131,21 @@ export const LEGAL_MODAL_UI_STRINGS: Record<
 // Scoped styles for the inline risk disclosure markdown (subset of the CSS
 // used by src/pages/legal/[doc].tsx, namespaced to the modal).
 const MODAL_DOC_CSS = `
-.legal-modal-doc { color: #374151; font-size: 0.85rem; line-height: 1.6; }
-.legal-modal-doc h1 { color: #111827; font-size: 1.05rem; font-weight: 700; margin: 1rem 0 0.5rem; }
-.legal-modal-doc h2 { color: #111827; font-size: 0.95rem; font-weight: 700; margin: 1rem 0 0.4rem; }
-.legal-modal-doc h3 { color: #111827; font-size: 0.9rem; font-weight: 600; margin: 0.85rem 0 0.35rem; }
+.legal-modal-doc { color: #554B3D; font-size: 0.9375rem; line-height: 1.6; }
+.legal-modal-doc h1 { color: #1A150F; font-size: 1.125rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+.legal-modal-doc h2 { color: #1A150F; font-size: 1.0625rem; font-weight: 700; margin: 1rem 0 0.4rem; }
+.legal-modal-doc h3 { color: #1A150F; font-size: 1rem; font-weight: 600; margin: 0.85rem 0 0.35rem; }
 .legal-modal-doc p { margin: 0.5rem 0; }
-.legal-modal-doc ul, .legal-modal-doc ol { margin: 0.5rem 0 0.5rem 1.2rem; display: grid; gap: 0.25rem; }
+.legal-modal-doc ul, .legal-modal-doc ol { margin: 0.5rem 0; margin-inline-start: 1.2rem; display: grid; gap: 0.25rem; }
 .legal-modal-doc ul { list-style: disc; }
 .legal-modal-doc ol { list-style: decimal; }
-.legal-modal-doc blockquote { border-left: 3px solid #d97706; background: #fffbeb; color: #92400e; padding: 0.5rem 0.75rem; border-radius: 0 0.4rem 0.4rem 0; margin: 0.75rem 0; font-size: 0.8rem; }
+.legal-modal-doc blockquote { border-inline-start: 3px solid #DFA236; background: #FBF3E0; color: #5C4310; padding: 0.5rem 0.75rem; border-radius: 0.5rem; margin: 0.75rem 0; font-size: 0.9375rem; }
 .legal-modal-doc blockquote p { margin: 0.2rem 0; }
-.legal-modal-doc code { background: #f1ece4; border: 1px solid #e6ddd1; border-radius: 0.3rem; padding: 0.05rem 0.3rem; font-size: 0.85em; color: #1f2937; }
-.legal-modal-doc strong { color: #111827; font-weight: 700; }
-.legal-modal-doc table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.8rem; display: block; overflow-x: auto; }
-.legal-modal-doc th, .legal-modal-doc td { border: 1px solid #e6ddd1; padding: 0.4rem 0.5rem; text-align: left; vertical-align: top; }
-.legal-modal-doc th { background: #f1ece4; color: #111827; font-weight: 600; }
+.legal-modal-doc code { background: #F3ECDF; border-radius: 0.3rem; padding: 0.05rem 0.3rem; font-size: 0.9em; color: #1A150F; }
+.legal-modal-doc strong { color: #1A150F; font-weight: 700; }
+.legal-modal-doc table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; display: block; overflow-x: auto; }
+.legal-modal-doc th, .legal-modal-doc td { border: 1px solid #E4DAC8; padding: 0.4rem 0.5rem; text-align: start; vertical-align: top; }
+.legal-modal-doc th { background: #F3ECDF; color: #1A150F; font-weight: 600; }
 `;
 
 const FOCUSABLE_SELECTOR =
@@ -329,8 +332,9 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
+      className="sheet-scrim fixed inset-0 z-[100] flex items-end justify-center bg-night/60 sm:items-center sm:p-4"
       role="presentation"
+      data-state="open"
     >
       <style dangerouslySetInnerHTML={{ __html: MODAL_DOC_CSS }} />
       <div
@@ -339,14 +343,15 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
         aria-modal="true"
         aria-labelledby="legal-acceptance-title"
         tabIndex={-1}
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#e6ddd1] bg-[#fbfaf7] shadow-2xl"
+        data-state="open"
+        className="sheet-up flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper text-soot shadow-2xl focus:outline-none sm:max-h-[90dvh] sm:max-w-xl sm:rounded-[28px]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-[#e6ddd1] bg-[#f1ece4]/80 px-5 py-4">
-          <h2 id="legal-acceptance-title" className="text-lg font-bold text-[#111827]">
+        <header className="flex items-start justify-between gap-4 px-6 pb-3 pt-6">
+          <h2 id="legal-acceptance-title" className="min-w-0 font-display text-[1.75rem] font-bold leading-tight">
             {ui.title}
           </h2>
           <div
-            className="inline-flex shrink-0 overflow-hidden rounded-full border border-[#ddd5ca] bg-white text-xs font-semibold"
+            className="inline-flex shrink-0 rounded-full bg-paper-sunk p-1 text-[15px] font-semibold"
             role="group"
             aria-label={ui.languageLabel}
           >
@@ -356,11 +361,9 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
                 type="button"
                 onClick={() => switchLang(code)}
                 aria-pressed={lang === code}
-                className={
-                  lang === code
-                    ? 'bg-[#111827] px-3 py-1.5 text-white'
-                    : 'px-3 py-1.5 text-[#556070] hover:text-[#111827]'
-                }
+                className={`min-h-[44px] min-w-[48px] rounded-full px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                  lang === code ? 'bg-soot text-paper' : 'text-soot-2 hover:text-soot'
+                }`}
               >
                 {code.toUpperCase()}
               </button>
@@ -368,24 +371,24 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6">
           {/* DRAFT banner — must remain until counsel signs off. */}
           <div
             role="status"
-            className="mb-4 flex items-start gap-2 rounded-xl border border-amber-400 bg-amber-50 p-3 text-amber-900"
+            className="mb-4 flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-amber-900"
           >
-            <span className="mt-0.5 shrink-0 rounded-md bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+            <span className="mt-0.5 shrink-0 rounded-md bg-amber-900 px-2 py-0.5 text-sm font-bold text-white">
               {draft.badge}
             </span>
-            <p className="text-xs leading-relaxed">{draft.body}</p>
+            <p className="text-[15px] leading-relaxed">{draft.body}</p>
           </div>
 
-          <p className="text-sm leading-relaxed text-[#374151]">{ui.intro}</p>
+          <p className="text-[17px] leading-relaxed text-soot-2">{ui.intro}</p>
           {isVersionBump ? (
-            <p className="mt-2 text-sm font-semibold text-[#111827]">{ui.versionBumpNote}</p>
+            <p className="mt-2 text-base font-semibold">{ui.versionBumpNote}</p>
           ) : null}
 
-          <div className="mt-4 space-y-4">
+          <div className="mt-2">
             {docs.map((doc) => {
               const version = CURRENT_LEGAL_VERSIONS[doc];
               const isRisk = doc === 'risk';
@@ -394,29 +397,29 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
               return (
                 <section
                   key={doc}
-                  className="rounded-xl border border-[#e6ddd1] bg-white p-4"
+                  className="border-t border-paper-line py-5 first:border-t-0"
                   aria-label={LEGAL_DOC_LABELS[lang][doc]}
                 >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[#111827]">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h3 className="text-[19px] font-semibold leading-tight">
                       {LEGAL_DOC_LABELS[lang][doc]}{' '}
-                      <span className="font-normal text-[#6b7280]">v{version}</span>
+                      <span className="text-base font-normal text-soot-3">v{version}</span>
                     </h3>
                     <a
                       href={`${LEGAL_DOC_ROUTES[doc]}?lang=${lang}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-sm font-semibold text-[#111827] underline underline-offset-4 hover:text-[#556070]"
+                      className="inline-flex min-h-[44px] items-center text-base font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                     >
                       {ui.read} ↗
                     </a>
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#6b7280]">
+                  <p className="text-base leading-relaxed text-soot-2">
                     {ui.summaries[doc]}
                   </p>
                   {changeNote ? (
-                    <p className="mt-2 rounded-lg border border-[#e6ddd1] bg-[#fbfaf7] px-3 py-2 text-xs leading-relaxed text-[#374151]">
-                      <span className="font-semibold text-[#111827]">{ui.changedLabel}</span>{' '}
+                    <p className="mt-3 rounded-2xl bg-ndop-50 px-4 py-3 text-[15px] leading-relaxed text-ndop-800">
+                      <span className="font-semibold">{ui.changedLabel}</span>{' '}
                       {changeNote}
                     </p>
                   ) : null}
@@ -426,7 +429,7 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
                       {riskRenders ? (
                         <div
                           ref={riskScrollRef}
-                          className="max-h-48 overflow-y-auto rounded-lg border border-[#e6ddd1] bg-[#fbfaf7] p-3"
+                          className="max-h-56 overflow-y-auto overscroll-contain rounded-2xl bg-white px-4 py-3 ring-1 ring-paper-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                           tabIndex={0}
                           aria-label={LEGAL_DOC_LABELS[lang].risk}
                         >
@@ -439,27 +442,27 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
                           <div ref={riskSentinelRef} aria-hidden="true" className="h-px" />
                         </div>
                       ) : riskLoadFailed ? (
-                        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                        <div className="rounded-2xl bg-camwood-50 px-4 py-3 text-[15px] leading-relaxed text-camwood-800">
                           {ui.riskLoadError}{' '}
                           <button
                             type="button"
                             onClick={() => setRiskFetchNonce((n) => n + 1)}
-                            className="font-semibold underline underline-offset-2"
+                            className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4"
                           >
                             {ui.retry}
                           </button>
                         </div>
                       ) : (
-                        <div className="h-24 animate-pulse rounded-lg border border-[#e6ddd1] bg-[#f1ece4]" />
+                        <div className="h-56 animate-pulse rounded-2xl bg-paper-sunk" />
                       )}
                       {riskCheckboxLocked && riskRenders ? (
-                        <p className="mt-2 text-xs text-[#92400e]">{ui.riskScrollHint}</p>
+                        <p className="mt-2 text-[15px] font-medium text-amber-800">{ui.riskScrollHint}</p>
                       ) : null}
                     </div>
                   ) : null}
 
                   <label
-                    className={`mt-3 flex items-start gap-2 text-sm ${
+                    className={`mt-3 flex min-h-[48px] items-start gap-3 rounded-2xl bg-paper-sunk px-4 py-3 text-base ${
                       riskCheckboxLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
                     }`}
                   >
@@ -470,9 +473,9 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
                       onChange={(event) =>
                         setChecked((prev) => ({ ...prev, [doc]: event.target.checked }))
                       }
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#ddd5ca] accent-[#111827]"
+                      className="mt-0.5 h-5 w-5 shrink-0 rounded accent-[#1A150F]"
                     />
-                    <span className="text-[#374151]">{ui.checkboxLabel(doc, version)}</span>
+                    <span className="font-medium leading-snug">{ui.checkboxLabel(doc, version)}</span>
                   </label>
                 </section>
               );
@@ -480,9 +483,9 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
           </div>
         </div>
 
-        <footer className="border-t border-[#e6ddd1] bg-[#f1ece4]/60 px-5 py-4">
+        <footer className="border-t border-paper-line px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">
           {submitFailed ? (
-            <p role="alert" className="mb-2 text-sm font-semibold text-red-700">
+            <p role="alert" className="mb-3 text-base font-semibold text-camwood-700">
               {ui.submitError}
             </p>
           ) : null}
@@ -490,7 +493,8 @@ export function LegalAcceptanceModal({ missing, updated, onAccepted }: LegalAcce
             type="button"
             onClick={handleContinue}
             disabled={!allChecked || submitting}
-            className="w-full rounded-xl bg-[#111827] px-4 py-3 text-sm font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+            aria-busy={submitting || undefined}
+            className={buttonClass({ tone: 'gold', full: true })}
           >
             {submitting ? ui.saving : submitFailed ? ui.retry : ui.continueLabel}
           </button>

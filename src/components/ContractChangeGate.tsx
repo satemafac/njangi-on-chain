@@ -21,12 +21,17 @@
 //     in a local build, where it can be dismissed.
 //
 // Copy lives in the shared i18n dictionary (contractGate.* keys, EN + FR).
-// Structure mirrors AddressDriftModal: same overlay, same dialog shell.
+//
+// The shell below draws the shared Sheet (a sheet from the bottom edge on a
+// phone, a centred panel on desktop) without its portal: these dialogs must
+// be in the page's own markup, cannot be closed by a tap outside or Escape,
+// and their tests render them to static markup.
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Facts, Notice, buttonClass } from '@/components/njangi';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '../lib/constants';
 import {
   contractAckKey,
@@ -83,21 +88,22 @@ function DialogShell({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="presentation">
+    <div className="sheet-scrim fixed inset-0 z-[100] flex items-end justify-center bg-night/60 sm:items-center sm:p-4" role="presentation" data-state="open">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#e6ddd1] bg-[#fbfaf7] shadow-2xl"
+        data-state="open"
+        className="sheet-up flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper text-soot shadow-2xl focus:outline-none sm:max-h-[86dvh] sm:max-w-lg sm:rounded-[28px]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-[#e6ddd1] bg-[#f1ece4]/80 px-5 py-4">
-          <h2 id={titleId} className="text-lg font-bold text-[#111827]">
+        <header className="flex items-start justify-between gap-4 px-6 pb-3 pt-6">
+          <h2 id={titleId} className="min-w-0 font-display text-[1.75rem] font-bold leading-tight">
             {title}
           </h2>
           <div
-            className="inline-flex shrink-0 overflow-hidden rounded-full border border-[#ddd5ca] bg-white text-xs font-semibold"
+            className="inline-flex shrink-0 rounded-full bg-paper-sunk p-1 text-[15px] font-semibold"
             role="group"
             aria-label={t('contractGate.languageLabel')}
           >
@@ -107,19 +113,17 @@ function DialogShell({
                 type="button"
                 onClick={() => setLocale(code)}
                 aria-pressed={locale === code}
-                className={
-                  locale === code
-                    ? 'bg-[#111827] px-3 py-1.5 text-white'
-                    : 'px-3 py-1.5 text-[#556070] hover:text-[#111827]'
-                }
+                className={`min-h-[44px] min-w-[48px] rounded-full px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                  locale === code ? 'bg-soot text-paper' : 'text-soot-2 hover:text-soot'
+                }`}
               >
                 {code.toUpperCase()}
               </button>
             ))}
           </div>
         </header>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        <footer className="border-t border-[#e6ddd1] bg-[#f1ece4]/60 px-5 py-4">{footer}</footer>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6">{children}</div>
+        <footer className="border-t border-paper-line px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">{footer}</footer>
       </div>
     </div>
   );
@@ -144,39 +148,41 @@ export function ContractChangedModal({ version, onConfirm }: ContractChangedModa
           type="button"
           onClick={onConfirm}
           data-testid="contract-changed-confirm"
-          className="w-full rounded-xl bg-[#111827] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937]"
+          className={buttonClass({ tone: 'ink', full: true })}
         >
           {t('contractGate.confirm', { version: version.version })}
         </button>
       }
     >
-      <p className="text-sm leading-relaxed text-[#374151]">
+      <p className="text-[17px] leading-relaxed">
         {t('contractGate.intro', {
           version: version.version,
           date: formatDate(version.publishedAt, locale),
         })}
       </p>
 
-      <div className="mt-4 space-y-3">
-        <div className="rounded-xl border border-[#e6ddd1] bg-white p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">
-            {t('contractGate.whatChanged')}
-          </p>
-          <p className="mt-1 text-sm leading-relaxed text-[#111827]">{summary}</p>
-        </div>
-        <div className="rounded-xl border border-[#e6ddd1] bg-white p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">
-            {t('contractGate.addressLabel')}
-          </p>
-          <p className="mt-1 break-all font-mono text-xs text-[#111827]" title={version.packageId}>
-            {shortenId(version.packageId)}
-          </p>
-          <p className="mt-2 text-sm">
+      <div className="my-5 border-y border-paper-line py-4">
+        <p className="text-base text-soot-2">{t('contractGate.whatChanged')}</p>
+        <p className="mt-1 text-base font-semibold leading-relaxed">{summary}</p>
+        <div className="mt-4 border-t border-paper-line pt-4">
+          <Facts
+            items={[
+              {
+                label: t('contractGate.addressLabel'),
+                value: (
+                  <span className="font-mono text-[15px]" title={version.packageId}>
+                    {shortenId(version.packageId)}
+                  </span>
+                ),
+              },
+            ]}
+          />
+          <p className="mt-2 text-base">
             <Link
               href="/contract"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-[#111827] underline underline-offset-4 hover:opacity-80"
+              className="inline-flex min-h-[44px] items-center font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
             >
               {t('contractGate.check')}
             </Link>
@@ -184,10 +190,8 @@ export function ContractChangedModal({ version, onConfirm }: ContractChangedModa
         </div>
       </div>
 
-      <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 p-3">
-        <p className="text-xs leading-relaxed text-emerald-900">{t('contractGate.reassure')}</p>
-      </div>
-      <p className="mt-4 text-sm font-semibold leading-relaxed text-[#111827]">{t('contractGate.fromNow')}</p>
+      <Notice tone="done">{t('contractGate.reassure')}</Notice>
+      <p className="mt-5 text-base font-semibold leading-relaxed">{t('contractGate.fromNow')}</p>
     </DialogShell>
   );
 }
@@ -209,24 +213,21 @@ export function ContractStopModal({ onDismiss }: ContractStopModalProps) {
           <button
             type="button"
             onClick={onDismiss}
-            className="w-full rounded-xl border border-[#ddd5ca] bg-white px-4 py-2.5 text-sm font-semibold text-[#111827] hover:bg-[#f6f2ea]"
+            className={`w-full ${buttonClass({ tone: 'quiet' })}`}
           >
             {t('contractGate.stopDismissDev')}
           </button>
         ) : (
-          <a
-            href={SUPPORT_MAILTO}
-            className="block w-full rounded-xl bg-[#111827] px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-[#1f2937]"
-          >
+          <a href={SUPPORT_MAILTO} className={buttonClass({ tone: 'ink', full: true })}>
             {SUPPORT_EMAIL}
           </a>
         )
       }
     >
-      <div className="rounded-xl border border-red-300 bg-red-50 p-3">
-        <p className="text-sm font-semibold leading-relaxed text-red-900">{t('contractGate.stopBody')}</p>
-      </div>
-      <p className="mt-4 text-sm leading-relaxed text-[#374151]">
+      <Notice tone="danger">
+        <p className="font-semibold">{t('contractGate.stopBody')}</p>
+      </Notice>
+      <p className="mt-5 text-base leading-relaxed text-soot-2">
         {t('contractGate.stopSupport', { email: SUPPORT_EMAIL })}
       </p>
     </DialogShell>

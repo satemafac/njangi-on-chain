@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import { Loader2 } from 'lucide-react';
+import { Button, Notice, Screen, Skeleton, StageHeader } from '@/components/njangi';
 import { CircleRecordView } from '@/components/CircleRecordView';
 import { Seo } from '@/components/Seo';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -61,36 +61,54 @@ export default function SharedRecordPage() {
         noindex
         nofollow
       />
-      <main className="min-h-screen bg-[#fbfaf7] px-4 py-10">
-        {state === 'loading' ? (
-          <div className="flex items-center justify-center py-24 text-[#556070]">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-            Loading…
+      {state === 'loading' ? (
+        <Screen
+          stage={
+            <>
+              <p className="sr-only" role="status">Loading…</p>
+              <Skeleton onNight className="h-10 w-56" />
+              <Skeleton onNight className="mt-4 h-5 w-72 max-w-full" />
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-5 w-full" />
+            <Skeleton className="h-5 w-3/4" />
           </div>
-        ) : state === 'missing' ? (
-          // Unknown, expired and revoked all land here — the API does not
-          // distinguish them, so neither can this page.
-          <div className="mx-auto max-w-md rounded-xl border border-[#e6ddd1] bg-white p-6 text-center">
-            <h1 className="text-lg font-bold text-[#111827]">
-              {t('record.shared.missingTitle')}
-            </h1>
-            <p className="mt-2 text-sm text-[#556070]">
-              {t('record.shared.missingBody')}
-            </p>
-          </div>
-        ) : state === 'error' || !record ? (
-          <div className="mx-auto max-w-md rounded-xl border border-[#e6ddd1] bg-white p-6 text-center">
-            <p className="text-sm text-[#374151]">
-              {t('record.shared.loadFailed')}
-            </p>
-          </div>
-        ) : (
+        </Screen>
+      ) : state === 'missing' ? (
+        // Unknown, expired and revoked all land here — the API does not
+        // distinguish them, so neither can this page.
+        <Screen stage={<StageHeader title={t('record.shared.missingTitle')} />}>
+          <p className="max-w-prose text-[17px] leading-relaxed text-soot-2">
+            {t('record.shared.missingBody')}
+          </p>
+        </Screen>
+      ) : state === 'error' || !record ? (
+        <Screen stage={<StageHeader title={t('record.title')} />}>
+          <Notice
+            tone="attention"
+            role="alert"
+            action={
+              token ? (
+                <Button tone="ink" size="sm" onClick={() => void load(token)}>
+                  {t('record.page.retry')}
+                </Button>
+              ) : undefined
+            }
+          >
+            <p>{t('record.shared.loadFailed')}</p>
+          </Notice>
+        </Screen>
+      ) : (
+        <main className="min-h-screen bg-paper pb-16 text-soot print:pb-0">
           <CircleRecordView
             record={record}
             headerNote={t('record.sharedNote')}
           />
-        )}
-      </main>
+        </main>
+      )}
     </>
   );
 }

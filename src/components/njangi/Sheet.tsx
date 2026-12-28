@@ -27,6 +27,12 @@ export function Sheet({ open, onClose, title, description, children, footer, dis
         <Dialog.Content
           onEscapeKeyDown={block}
           onInteractOutside={block}
+          // Focus the sheet itself, not its Close button: the title is read first.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)?.focus();
+          }}
+          tabIndex={-1}
           {...(description ? {} : { 'aria-describedby': undefined })}
           className="sheet-up fixed inset-x-0 bottom-0 z-[81] flex max-h-[92dvh] flex-col rounded-t-[28px] bg-paper text-soot shadow-2xl focus:outline-none sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[86dvh] sm:max-w-lg sm:rounded-[28px]"
         >

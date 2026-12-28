@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, GripVertical, User, Info, Shuffle } from 'lucid
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { shuffleDistinct } from '@/lib/rotation-shuffle';
 import { rotationMemberLabel } from '@/lib/rotation-member-label';
+import { buttonClass } from '@/components/njangi';
 import { organizerRowLabel, organizerTagShown } from '@/lib/member-list-label';
 import { moveByOne } from '@/lib/rotation-move';
 
@@ -87,44 +88,44 @@ const SortableMember: React.FC<SortableMemberProps> = ({
     <div 
       ref={setNodeRef} 
       style={style}
-      className="flex items-center p-3 mb-2 bg-white border border-gray-200 rounded-lg shadow-sm"
+      className="mb-2 flex items-center rounded-2xl border border-paper-line bg-white p-3"
     >
       <div 
-        className="flex items-center justify-center mr-3 cursor-move" 
+        className="me-2 flex h-11 w-8 cursor-move touch-none items-center justify-center" 
         {...attributes} 
         {...listeners}
       >
-        <GripVertical size={20} className="text-gray-400" />
+        <GripVertical size={20} className="text-soot-3" />
       </div>
       <div className="flex items-center flex-1 min-w-0">
-        <div className="h-8 w-8 shrink-0 bg-blue-100 rounded-full flex items-center justify-center mr-3">
-          <User size={16} className="text-blue-600" />
+        <div className="me-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-sunk">
+          <User size={16} className="text-soot-2" />
         </div>
         <div className="min-w-0">
-          <div className="font-medium text-gray-900 break-words">
+          <div className="break-words text-base font-semibold text-soot">
             {label.primary}
             {organizerTagShown(isAdmin, label) && (
-              <span className="text-xs bg-purple-100 text-purple-700 rounded-full px-2 py-0.5 ml-2">
+              <span className="ms-2 rounded-full bg-paper-sunk px-2 py-0.5 text-sm font-semibold text-soot">
                 Organizer
               </span>
             )}
           </div>
           {label.secondary && (
-            <div className="font-mono text-xs text-gray-500">{label.secondary}</div>
+            <div className="font-mono text-sm text-soot-3">{label.secondary}</div>
           )}
-          <div className="text-xs text-gray-500">
+          <div className="text-[15px] text-soot-2">
             Position {index + 1}
           </div>
         </div>
       </div>
       {/* Up and down, for a phone: dragging was the only way to reorder. */}
-      <div className="ml-2 flex shrink-0 items-center gap-1">
+      <div className="ms-2 flex shrink-0 items-center gap-1">
         <button
           type="button"
           onClick={() => onMove(index, -1)}
           disabled={index === 0}
           aria-label={`Move ${label.primary} up to position ${index}`}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 text-soot hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronUp size={18} />
         </button>
@@ -133,7 +134,7 @@ const SortableMember: React.FC<SortableMemberProps> = ({
           onClick={() => onMove(index, 1)}
           disabled={index === count - 1}
           aria-label={`Move ${label.primary} down to position ${index + 2}`}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 text-soot hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronDown size={18} />
         </button>
@@ -204,8 +205,8 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
   
   return (
     <div className="mb-4">
-      <h3 className="text-lg font-medium text-gray-900 mb-2">Manage Rotation Order</h3>
-      <div className="text-sm text-gray-500 mb-4 flex items-center">
+      <h3 className="mb-2 text-[21px] font-semibold leading-tight tracking-tight text-soot">Manage Rotation Order</h3>
+      <div className="mb-4 flex items-center text-base leading-relaxed text-soot-2">
         <p>
           Drag members, or use the up and down arrows, to set the order in which they
           will receive payouts. Position 1 will receive the first payout, position 2 the
@@ -214,25 +215,25 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
         <Tooltip.Provider>
           <Tooltip.Root>
             <Tooltip.Trigger asChild>
-              <button className="ml-2 inline-flex items-center p-1 rounded-full bg-blue-100 text-blue-600 hover:bg-blue-200">
+              <button className="ms-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-soot-2 hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
                 <Info size={16} />
               </button>
             </Tooltip.Trigger>
             <Tooltip.Portal>
               <Tooltip.Content
-                className="bg-gray-900 text-white px-3 py-2 rounded text-sm max-w-xs"
+                className="max-w-xs rounded-xl bg-night px-3 py-2 text-sm text-mist shadow-lg"
                 sideOffset={5}
               >
                 <p className="font-medium">The organizer can take any turn</p>
                 <p className="mt-1">Put the organizer anywhere in the payout order, like any other member.</p>
-                <Tooltip.Arrow className="fill-gray-900" />
+                <Tooltip.Arrow className="fill-night" />
               </Tooltip.Content>
             </Tooltip.Portal>
           </Tooltip.Root>
         </Tooltip.Provider>
       </div>
       {isCurrentUserAdmin && (
-        <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+        <div className="mb-4 rounded-2xl bg-paper-sunk px-4 py-3 text-base leading-relaxed text-soot-2">
           Rotation order is managed here only. Deposit returns and member removals are handled in the Members table.
         </div>
       )}
@@ -270,21 +271,21 @@ const RotationOrderList: React.FC<RotationOrderListProps> = ({
         <button
           onClick={handleShuffle}
           disabled={memberList.length < 2}
-          className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-md shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className={buttonClass({ tone: 'quiet', size: 'sm' })}
         >
-          <Shuffle size={16} className="mr-2" />
+          <Shuffle size={16} />
           Shuffle
         </button>
-        <div className="flex space-x-3">
+        <div className="flex gap-3">
         <button
           onClick={onCancelEdit}
-          className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md shadow-sm hover:bg-gray-50"
+          className={buttonClass({ tone: 'quiet', size: 'sm' })}
         >
           Cancel
         </button>
         <button
           onClick={handleSave}
-          className="px-4 py-2 bg-blue-600 text-white rounded-md shadow-sm hover:bg-blue-700"
+          className={buttonClass({ tone: 'ink', size: 'sm' })}
         >
           Save Rotation Order
         </button>

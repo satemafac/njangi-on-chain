@@ -126,9 +126,9 @@ describe('the circle page header, chips and tile use it', () => {
 
   it('shows when rounds are due, the full turn, and the coin', () => {
     expect(page).toContain('{schedule?.sentence}');
-    expect(page).toContain('{`Rounds due ${schedule?.roundsDue.toLowerCase() ?? \'\'}`}');
-    expect(page).toContain('>Rounds due</p>');
-    expect(page).toContain('{schedule.fullTurn}');
+    expect(page).toContain("label: 'Rounds due',");
+    expect(page).toContain('value: schedule?.roundsDue,');
+    expect(page).toContain('note: schedule?.fullTurn ?? undefined,');
     expect(page).toContain("coinTerms.status === 'pinned' && coinTerms.symbol ?");
     expect(page).toContain('{`Paid in ${coinTerms.symbol}`}');
     expect(page).toContain('members: scheduleMemberCount(circle),');

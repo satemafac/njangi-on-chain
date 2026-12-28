@@ -12,13 +12,15 @@
 // locales fall back to EN per the house policy in i18n-key-parity.test.ts).
 // The EN/FR toggle drives the GLOBAL locale so the rest of the app follows.
 //
-// Structure and conventions mirror LegalAcceptanceModal — same overlay,
-// same dialog shell — so this reads as part of the app, not an error page.
+// On the shared Sheet, like every other dialog, so this reads as part of the
+// app, not an error page. It closes only by its own button: a tap outside
+// must not dismiss something this important unread.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { isLegalGateExemptPath } from '../lib/legal-acceptance';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button, Notice, Sheet } from '@/components/njangi';
 
 function shortenAddress(addr: string): string {
   if (!addr || addr.length <= 20) return addr;
@@ -36,106 +38,71 @@ export function AddressDriftModal({
   previousAddresses,
   onDismiss,
 }: AddressDriftModalProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
   const { t, locale, setLocale } = useTranslation();
 
-  useEffect(() => {
-    dialogRef.current?.focus();
-  }, []);
+  const address = (addr: string) => (
+    <span className="break-all font-mono text-[15px]" title={addr}>
+      {shortenAddress(addr)}
+    </span>
+  );
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
-      role="presentation"
+    <Sheet
+      open
+      onClose={onDismiss}
+      dismissible={false}
+      title={t('drift.title')}
+      footer={
+        <Button tone="ink" full onClick={onDismiss}>
+          {t('drift.dismiss')}
+        </Button>
+      }
     >
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="address-drift-title"
-        tabIndex={-1}
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#e6ddd1] bg-[#fbfaf7] shadow-2xl"
+        className="mb-4 inline-flex rounded-full bg-paper-sunk p-1 text-[15px] font-semibold"
+        role="group"
+        aria-label={t('drift.languageLabel')}
       >
-        <header className="flex items-start justify-between gap-3 border-b border-[#e6ddd1] bg-[#f1ece4]/80 px-5 py-4">
-          <h2 id="address-drift-title" className="text-lg font-bold text-[#111827]">
-            {t('drift.title')}
-          </h2>
-          <div
-            className="inline-flex shrink-0 overflow-hidden rounded-full border border-[#ddd5ca] bg-white text-xs font-semibold"
-            role="group"
-            aria-label={t('drift.languageLabel')}
-          >
-            {(['en', 'fr'] as const).map((code) => (
-              <button
-                key={code}
-                type="button"
-                onClick={() => setLocale(code)}
-                aria-pressed={locale === code}
-                className={
-                  locale === code
-                    ? 'bg-[#111827] px-3 py-1.5 text-white'
-                    : 'px-3 py-1.5 text-[#556070] hover:text-[#111827]'
-                }
-              >
-                {code.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-y-auto px-5 py-4">
-          <p className="text-sm leading-relaxed text-[#374151]">{t('drift.intro')}</p>
-
-          <div className="mt-4 space-y-3">
-            {previousAddresses.map((addr) => (
-              <div key={addr} className="rounded-xl border border-[#e6ddd1] bg-white p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">
-                  {t('drift.previousLabel')}
-                </p>
-                <p className="mt-1 break-all font-mono text-xs text-[#111827]" title={addr}>
-                  {shortenAddress(addr)}
-                </p>
-              </div>
-            ))}
-            <div className="rounded-xl border border-[#e6ddd1] bg-white p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">
-                {t('drift.currentLabel')}
-              </p>
-              <p
-                className="mt-1 break-all font-mono text-xs text-[#111827]"
-                title={currentAddress}
-              >
-                {shortenAddress(currentAddress)}
-              </p>
-            </div>
-          </div>
-
-          <p className="mt-4 text-sm leading-relaxed text-[#374151]">{t('drift.whatNow')}</p>
-          <p className="mt-2 text-sm leading-relaxed text-[#374151]">{t('drift.reassure')}</p>
-
-          <div className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 p-3">
-            <p className="text-xs leading-relaxed text-emerald-900">{t('drift.canStill')}</p>
-          </div>
-          <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
-            <p className="text-xs leading-relaxed text-amber-900">{t('drift.cannotYet')}</p>
-          </div>
-
-          <p className="mt-4 text-sm font-semibold leading-relaxed text-[#111827]">
-            {t('drift.support')}
-          </p>
-        </div>
-
-        <footer className="border-t border-[#e6ddd1] bg-[#f1ece4]/60 px-5 py-4">
+        {(['en', 'fr'] as const).map((code) => (
           <button
+            key={code}
             type="button"
-            onClick={onDismiss}
-            className="w-full rounded-xl bg-[#111827] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937]"
+            onClick={() => setLocale(code)}
+            aria-pressed={locale === code}
+            className={`min-h-[44px] min-w-[52px] rounded-full px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+              locale === code ? 'bg-soot text-paper' : 'text-soot-2 hover:text-soot'
+            }`}
           >
-            {t('drift.dismiss')}
+            {code.toUpperCase()}
           </button>
-        </footer>
+        ))}
       </div>
-    </div>
+
+      <p className="text-[17px] leading-relaxed">{t('drift.intro')}</p>
+
+      <dl className="my-5 divide-y divide-paper-line border-y border-paper-line">
+        {previousAddresses.map((addr) => (
+          <div key={addr} className="py-3">
+            <dt className="text-base text-soot-2">{t('drift.previousLabel')}</dt>
+            <dd className="mt-0.5 font-semibold">{address(addr)}</dd>
+          </div>
+        ))}
+        <div className="py-3">
+          <dt className="text-base text-soot-2">{t('drift.currentLabel')}</dt>
+          <dd className="mt-0.5 font-semibold">{address(currentAddress)}</dd>
+        </div>
+      </dl>
+
+      <p className="text-base leading-relaxed text-soot-2">{t('drift.whatNow')}</p>
+      <p className="mt-2 text-base leading-relaxed text-soot-2">{t('drift.reassure')}</p>
+
+      <div className="mt-5 space-y-3">
+        <Notice tone="done">{t('drift.canStill')}</Notice>
+        <Notice tone="attention">{t('drift.cannotYet')}</Notice>
+      </div>
+
+      <p className="mt-5 text-base font-semibold leading-relaxed">{t('drift.support')}</p>
+    </Sheet>
   );
 }
 

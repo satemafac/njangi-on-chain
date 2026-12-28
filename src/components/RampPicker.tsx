@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import CoinbaseOnrampLauncher, { type CoinbaseOnrampLauncherProps } from './CoinbaseOnrampLauncher';
 import { MoonPayLauncher } from './MoonPayLauncher';
 import { TransakLauncher } from './TransakLauncher';
+import { buttonClass } from './njangi/Button';
 import type { CoinbaseAssetIntent } from '@/types/coinbase-onramp';
 import type { MoonPayBaseCurrency } from '@/services/moonpay-service';
 import {
@@ -55,22 +56,18 @@ export const NoRampAvailable: React.FC<{
   onAddFunds?: () => void;
   children?: React.ReactNode;
 }> = ({ onAddFunds, children }) => (
-  <div className="mb-2 flex flex-col gap-3">
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-      <p className="text-sm text-gray-600" role="status">
-        {NO_RAMP_AVAILABLE_TEXT}
-      </p>
-      {children}
-    </div>
+  <div className="flex flex-col gap-4">
+    <p className="text-base leading-relaxed text-soot" role="status">
+      {NO_RAMP_AVAILABLE_TEXT}
+    </p>
     {onAddFunds ? (
       <button
         type="button"
         onClick={onAddFunds}
-        className="inline-flex w-fit items-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
-      >
-        {ADD_FUNDS_FROM_EXCHANGE_LABEL}
-      </button>
+        className={buttonClass({ tone: 'ink', full: true })}
+      >{ADD_FUNDS_FROM_EXCHANGE_LABEL}</button>
     ) : null}
+    {children}
   </div>
 );
 
@@ -214,12 +211,12 @@ export const RampPicker: React.FC<RampPickerProps> = ({
   const regionSelect = (
     // min-w-0 / max-w-full: on a phone the longest region name would push the
     // select past a narrow card; it shrinks to fit instead (NJA-4877).
-    <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-gray-500">
+    <label className="flex min-w-0 max-w-full items-center gap-2 text-[15px] text-soot-2">
       <span className="shrink-0 font-medium">Region</span>
       <select
         value={regionValue}
         onChange={(event) => handleRegionChange(event.target.value)}
-        className="min-w-0 max-w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700"
+        className="min-w-0 max-w-full rounded-md border border-slate-300 bg-white px-2.5 text-[15px] text-soot min-h-[44px] focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
         data-testid="ramp-picker-region"
       >
         {REGION_OPTIONS.map((option) => (
@@ -234,7 +231,7 @@ export const RampPicker: React.FC<RampPickerProps> = ({
   if (detecting) {
     return (
       <div className={className} data-testid="ramp-picker">
-        <p className="text-sm text-gray-500">Detecting your region…</p>
+        <p className="flex min-h-[52px] items-center text-base text-soot-2" role="status">Detecting your region…</p>
       </div>
     );
   }
@@ -316,18 +313,18 @@ export const RampPicker: React.FC<RampPickerProps> = ({
     return (
       <div
         key={provider}
-        className="rounded-xl border border-gray-200 bg-white p-3"
+        className="rounded-2xl border border-paper-line bg-white p-4"
         data-testid={`ramp-provider-${provider}`}
       >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-gray-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="text-[17px] font-semibold text-soot">
             {RAMP_PROVIDER_LABELS[provider]}
           </p>
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+            className={`rounded-full px-3 py-1 text-sm font-medium ${
               isPrimary
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-gray-100 text-gray-600'
+                ? 'bg-leaf-50 text-leaf-800'
+                : 'bg-paper-sunk text-soot-2'
             }`}
           >
             {isPrimary ? 'Recommended for your region' : 'Alternative'}
@@ -340,8 +337,8 @@ export const RampPicker: React.FC<RampPickerProps> = ({
 
   return (
     <div className={className} data-testid="ramp-picker">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-gray-600">
+      <div className="mb-4 flex flex-col gap-3">
+        <p className="text-base leading-relaxed text-soot-2">
           Choose a regulated partner to convert local currency into the asset
           for your circle. Njangi On-Chain is a non-custodial coordinator and does not
           settle fiat directly.
@@ -353,15 +350,15 @@ export const RampPicker: React.FC<RampPickerProps> = ({
         {active.map((provider, index) => renderProvider(provider, index === 0))}
 
         {active.length === 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-            <p className="text-sm text-amber-800">
+          <div className="rounded-2xl bg-amber-50 p-4">
+            <p className="text-base leading-relaxed text-amber-900">
               All providers are temporarily unavailable. Please try again in a
               moment.
             </p>
             <button
               type="button"
               onClick={() => setFailed({})}
-              className="mt-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
+              className={`${buttonClass({ tone: 'quiet', size: 'sm' })} mt-3`}
             >
               Try all providers again
             </button>
@@ -370,11 +367,11 @@ export const RampPicker: React.FC<RampPickerProps> = ({
 
         {unavailable.length > 0 && active.length > 0 && (
           <div
-            className="rounded-xl border border-gray-200 bg-gray-50 p-3"
+            className="rounded-2xl bg-paper-sunk p-4"
             data-testid="ramp-picker-unavailable"
           >
             {unavailable.map((provider) => (
-              <p key={provider} className="text-xs text-gray-500">
+              <p key={provider} className="text-[15px] leading-relaxed text-soot-2">
                 {RAMP_PROVIDER_LABELS[provider]} is unavailable right now — try{' '}
                 {RAMP_PROVIDER_LABELS[active[0]]} above.{' '}
                 <button
@@ -386,7 +383,7 @@ export const RampPicker: React.FC<RampPickerProps> = ({
                       return next;
                     })
                   }
-                  className="font-medium text-gray-700 underline hover:text-gray-900"
+                  className="inline-flex min-h-[44px] items-center font-semibold text-soot underline decoration-slate-300 underline-offset-4 hover:decoration-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
                   Retry {RAMP_PROVIDER_LABELS[provider]}
                 </button>

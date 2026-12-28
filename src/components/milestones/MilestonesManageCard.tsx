@@ -27,8 +27,6 @@ export interface MilestonesManageCardProps {
   className?: string;
 }
 
-const eyebrowClass =
-  'text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500';
 const titleClass = 'text-xl font-semibold tracking-tight text-slate-950';
 
 export function MilestonesManageCard({
@@ -98,24 +96,23 @@ export function MilestonesManageCard({
   return (
     <div className={className}>
       <div className="mb-5">
-        <p className={eyebrowClass}>Community Goal</p>
-        <h3 className={`${titleClass} mt-2`}>Smart Goals</h3>
-        <p className="mt-2 text-sm leading-6 text-slate-500">
+        <h3 className={titleClass}>Smart Goals</h3>
+        <p className="mt-2 text-base leading-relaxed text-soot-2">
           Milestones the whole circle works toward and celebrates together.
           Progress comes straight from settled rounds on chain.
         </p>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-stone-200 bg-[#fbfaf7] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-paper-sunk p-4">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#d8e2f0] bg-white text-[#5f708a]">
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-paper-line bg-white text-soot-2">
             <Target className="h-4 w-4" />
           </span>
-          <p className="text-sm leading-6 text-slate-700">{statusLine}</p>
+          <p className="text-base leading-relaxed text-slate-700">{statusLine}</p>
         </div>
         {showGoalsLink ? (
           <NextLink
             href={`/circle/${circleId}/goals`}
-            className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+            className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-950 min-h-[44px] px-4 py-2 text-base font-medium text-white transition hover:bg-slate-800"
           >
             Open goals page
           </NextLink>

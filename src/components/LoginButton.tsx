@@ -89,111 +89,46 @@ export function LoginButtonView({
   // Every button locks while one provider opens; the others fade.
   const busyTone = (provider: OAuthProvider) =>
     !busy ? '' : state.pending === provider ? 'cursor-wait' : 'cursor-not-allowed opacity-50';
-  const failureNotice = (extraClass: string) =>
-    state.failure ? (
-      <p
-        role="alert"
-        className={`rounded-2xl border border-[#f1c4bc] bg-[#fff4f2] px-4 py-3 text-left text-sm leading-6 text-[#9b2c1f] ${extraClass}`.trim()}
-      >
-        {t(state.failure)}
-      </p>
-    ) : null;
+  const failureNotice = state.failure ? (
+    <p
+      role="alert"
+      className="rounded-2xl bg-camwood-50 px-4 py-3 text-start text-base leading-relaxed text-camwood-800"
+    >
+      {t(state.failure)}
+    </p>
+  ) : null;
 
-  if (variant === 'landing') {
-    return (
-      <div className={`grid w-full gap-3 sm:grid-cols-3 ${className}`.trim()}>
-        {failureNotice('col-span-full')}
-        {providers.map((provider) => {
-          const providerTone =
-            provider === 'Facebook'
-              ? 'text-[#1877F2]'
-              : provider === 'Apple'
-                ? 'text-[#111827]'
-                : '';
-
-          return (
-            <button
-              key={provider}
-              type="button"
-              onClick={() => onSelect(provider)}
-              disabled={busy}
-              aria-busy={state.pending === provider || undefined}
-              className={`group flex items-center gap-3 rounded-2xl border border-[#d8d1c5] bg-white px-4 py-3 text-left text-[#1f2430] shadow-[0_18px_40px_-32px_rgba(15,23,42,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#c9c0b2] hover:bg-[#fcfbf8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70819b]/35 disabled:hover:translate-y-0 ${busyTone(provider)}`.trim()}
-            >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#ece5db] bg-[#f7f4ee]">
-                <ProviderIcon
-                  provider={provider}
-                  className={`h-5 w-5 ${providerTone}`.trim()}
-                />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-[#171923]">
-                  {provider}
-                </span>
-                <span className="block text-xs text-[#667085]">
-                  {label(provider)}
-                </span>
-              </span>
-              {state.pending === provider ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#98a2b3]" aria-hidden="true" />
-              ) : (
-                <svg
-                  className="h-4 w-4 shrink-0 text-[#98a2b3] transition-transform duration-200 group-hover:translate-x-0.5"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M3.333 8h9.334m0 0L8.667 4m4 4-4 4"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
-
+  // One look everywhere: the provider's mark at the start, the words in the
+  // middle, 56px tall. White reads on the black sign-in screen and on paper.
+  // `landing` only widens the stack to its container (the landing's sheet,
+  // the join page); `default` keeps it to a phone's width.
   return (
-    <div className={`flex flex-col items-center gap-4 ${className}`.trim()}>
-      {failureNotice('w-full max-w-sm')}
-      <button
-        type="button"
-        onClick={() => onSelect('Google')}
-        disabled={busy}
-        aria-busy={state.pending === 'Google' || undefined}
-        className={`inline-flex items-center rounded-lg bg-blue-600 px-6 py-2 font-medium text-white transition-colors duration-200 hover:bg-blue-700 ${busyTone('Google')}`.trim()}
-      >
-        <ProviderIcon provider="Google" className="mr-2 h-5 w-5" />
-        {label('Google')}
-      </button>
-
-      <button
-        type="button"
-        onClick={() => onSelect('Facebook')}
-        disabled={busy}
-        aria-busy={state.pending === 'Facebook' || undefined}
-        className={`inline-flex items-center rounded-lg bg-[#1877F2] px-6 py-2 font-medium text-white transition-colors duration-200 hover:bg-[#0C63D4] ${busyTone('Facebook')}`.trim()}
-      >
-        <ProviderIcon provider="Facebook" className="mr-2 h-5 w-5" />
-        {label('Facebook')}
-      </button>
-
-      <button
-        type="button"
-        onClick={() => onSelect('Apple')}
-        disabled={busy}
-        aria-busy={state.pending === 'Apple' || undefined}
-        className={`inline-flex items-center rounded-lg bg-black px-6 py-2 font-medium text-white transition-colors duration-200 hover:bg-gray-800 ${busyTone('Apple')}`.trim()}
-      >
-        <ProviderIcon provider="Apple" className="mr-2 h-5 w-5" />
-        {label('Apple')}
-      </button>
+    <div
+      className={`${variant === 'landing' ? 'grid w-full gap-3' : 'mx-auto flex w-full max-w-sm flex-col gap-3'} ${className}`.trim()}
+    >
+      {failureNotice}
+      {providers.map((provider) => (
+        <button
+          key={provider}
+          type="button"
+          onClick={() => onSelect(provider)}
+          disabled={busy}
+          aria-busy={state.pending === provider || undefined}
+          className={`flex min-h-[56px] w-full items-center gap-3 rounded-full border border-slate-300 bg-white px-5 text-[17px] font-semibold leading-tight text-soot transition-[background-color,border-color,transform] duration-150 hover:border-slate-400 hover:bg-paper-sunk active:scale-[0.98] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:active:scale-100 ${busyTone(provider)}`.trim()}
+        >
+          <ProviderIcon
+            provider={provider}
+            className={`h-6 w-6 shrink-0 ${provider === 'Facebook' ? 'text-[#1877F2]' : ''}`.trim()}
+          />
+          <span className="min-w-0 flex-1 text-center">{label(provider)}</span>
+          {/* Keeps the words centred: the spinner takes the mark's width. */}
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+            {state.pending === provider ? (
+              <Loader2 className="h-5 w-5 animate-spin text-soot-3" aria-hidden="true" />
+            ) : null}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

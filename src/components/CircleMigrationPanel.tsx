@@ -98,7 +98,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
 
   if (setupBlocker) {
     return (
-      <div className="rounded-[16px] border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+      <div className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
         <div className="flex items-start gap-2">
           <Info size={18} className="mt-0.5 shrink-0" />
           {setupBlocker === 'need-members' ? (
@@ -142,7 +142,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
     return (
       <div className="space-y-4">
         {!ratification.matchesRotation && (
-          <div className="rounded-[16px] border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <div className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
             <div className="flex items-start gap-2">
               <Info size={18} className="mt-0.5 shrink-0" />
               <div>
@@ -156,7 +156,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
                   type="button"
                   onClick={beginEditing}
                   disabled={isBusy}
-                  className="mt-3 inline-flex items-center gap-2 rounded-[12px] border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
                 >
                   <RotateCcw size={15} />
                   Record it again
@@ -165,32 +165,32 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
             </div>
           </div>
         )}
-        <div className="rounded-[16px] border border-stone-200 bg-white p-4">
-          <div className="flex items-center gap-2 text-slate-900">
+        <div className="rounded-2xl bg-white p-4">
+          <div className="flex items-center gap-2 text-soot">
             <History size={18} />
             <h4 className="font-semibold">Where this circle stands</h4>
           </div>
 
           <dl className="mt-3 grid gap-3 sm:grid-cols-3">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">
+              <dt className="text-sm font-medium text-soot-2">
                 Rounds completed before joining
               </dt>
-              <dd className="mt-1 text-lg font-semibold text-slate-900">
+              <dd className="mt-1 text-lg font-semibold text-soot">
                 {ledger.priorRoundsCompleted}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">
+              <dt className="text-sm font-medium text-soot-2">
                 Turns taken this round
               </dt>
-              <dd className="mt-1 text-lg font-semibold text-slate-900">
+              <dd className="mt-1 text-lg font-semibold text-soot">
                 {alreadyCollected.length} of {rotation.length}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">Next to collect</dt>
-              <dd className="mt-1 text-lg font-semibold text-slate-900">
+              <dt className="text-sm font-medium text-soot-2">Next to collect</dt>
+              <dd className="mt-1 text-lg font-semibold text-soot">
                 {nextRecipient
                   ? label(nextRecipient, adminAddress, memberNames, shortenAddress)
                   : '—'}
@@ -199,13 +199,13 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
           </dl>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-[12px] border border-stone-200 bg-stone-50 p-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <div className="rounded-xl bg-paper-sunk p-3">
+              <p className="text-sm font-medium text-soot-2">
                 Already collected, off this platform
               </p>
-              <ul className="mt-2 space-y-1 text-sm text-slate-700">
+              <ul className="mt-2 space-y-1 text-sm text-soot-2">
                 {alreadyCollected.length === 0 ? (
-                  <li className="text-slate-500">Nobody yet</li>
+                  <li className="text-soot-2">Nobody yet</li>
                 ) : (
                   alreadyCollected.map((address, index) => (
                     <li key={address}>
@@ -215,11 +215,11 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
                 )}
               </ul>
             </div>
-            <div className="rounded-[12px] border border-stone-200 bg-stone-50 p-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <div className="rounded-xl bg-paper-sunk p-3">
+              <p className="text-sm font-medium text-soot-2">
                 Still to collect, here
               </p>
-              <ul className="mt-2 space-y-1 text-sm text-slate-700">
+              <ul className="mt-2 space-y-1 text-sm text-soot-2">
                 {stillWaiting.map((address, index) => (
                   <li key={address}>
                     {alreadyCollected.length + index + 1}.{' '}
@@ -231,14 +231,14 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
           </div>
         </div>
 
-        <div className="rounded-[16px] border border-stone-200 bg-white p-4">
-          <div className="flex items-center gap-2 text-slate-900">
+        <div className="rounded-2xl bg-white p-4">
+          <div className="flex items-center gap-2 text-soot">
             <Users size={18} />
             <h4 className="font-semibold">
               Confirmations ({confirmed.length} of {rotation.length})
             </h4>
           </div>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-soot-2">
             This is a record of turns taken elsewhere, so every member confirms it
             themselves before the circle starts. Each member confirms on their own
             contribute page: paying the security deposit counts as confirming, and
@@ -254,18 +254,18 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
               return (
                 <li
                   key={member.address}
-                  className="flex items-center justify-between rounded-[12px] border border-stone-200 px-3 py-2 text-sm"
+                  className="flex items-center justify-between rounded-xl border border-paper-line px-3 py-2 text-sm"
                 >
-                  <span className="text-slate-800">
+                  <span className="text-soot">
                     {(member.position ?? 0) + 1}.{' '}
                     {label(member.address, adminAddress, memberNames, shortenAddress)}
                   </span>
                   {isConfirmed ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-sm font-medium text-emerald-700">
                       <Check size={13} /> Confirmed
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-sm font-medium text-soot-2">
                       <Clock size={13} /> Waiting
                     </span>
                   )}
@@ -275,15 +275,15 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
           </ul>
 
           {pending.length > 0 && (
-            <p className="mt-3 rounded-[12px] bg-stone-50 px-3 py-2 text-sm text-slate-600">
+            <p className="mt-3 rounded-xl bg-stone-50 px-3 py-2 text-sm text-soot-2">
               The circle cannot start until the remaining {pending.length}{' '}
               {pending.length === 1 ? 'member confirms' : 'members confirm'}.
             </p>
           )}
         </div>
 
-        <div className="rounded-[16px] border border-stone-200 bg-stone-50 p-4">
-          <p className="text-sm text-slate-600">
+        <div className="rounded-2xl bg-paper-sunk p-4">
+          <p className="text-sm text-soot-2">
             Got this wrong? Changing it asks every member to confirm again, including
             those who already have.
           </p>
@@ -292,7 +292,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
               type="button"
               onClick={beginEditing}
               disabled={isBusy}
-              className="inline-flex items-center gap-2 rounded-[12px] border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
             >
               <Pencil size={15} />
               Edit these details
@@ -301,7 +301,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
               type="button"
               onClick={onClear}
               disabled={isBusy}
-              className="inline-flex items-center gap-2 rounded-[12px] border border-stone-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
             >
               <RotateCcw size={15} />
               Start this circle from the beginning instead
@@ -319,8 +319,8 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-[16px] border border-stone-200 bg-white p-4">
-        <div className="flex items-center gap-2 text-slate-900">
+      <div className="rounded-2xl bg-white p-4">
+        <div className="flex items-center gap-2 text-soot">
           <History size={18} />
           <h4 className="font-semibold">
             {isRevisingDeclared
@@ -329,12 +329,12 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
           </h4>
         </div>
         {isRevisingDeclared ? (
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-soot-2">
             Saving replaces the current record. Every member will be asked to
             confirm the new one, including anyone who already confirmed.
           </p>
         ) : (
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-soot-2">
             If your group has been going for a while, record where it is now and it
             will carry on from there. Leave this alone and the circle starts a fresh
             rotation with the first person in the order.
@@ -344,11 +344,11 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
         <div className="mt-4">
           <label
             htmlFor="prior-rounds"
-            className="block text-sm font-medium text-slate-800"
+            className="block text-sm font-medium text-soot"
           >
             Full rounds your group has already finished
           </label>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-sm text-soot-2">
             A round is one pass through everybody. Put 0 if you are still in your
             first one.
           </p>
@@ -359,18 +359,18 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
             max={1000}
             value={priorRounds}
             onChange={(event) => setPriorRounds(event.target.value)}
-            className="mt-2 w-32 rounded-[12px] border border-stone-300 px-3 py-2 text-sm text-slate-900"
+            className="mt-2 w-32 rounded-xl border border-stone-300 px-3 py-2 text-sm text-soot"
           />
           {!priorRoundsValid && (
-            <p className="mt-1 text-xs text-rose-600">
+            <p className="mt-1 text-sm text-rose-600">
               Enter a whole number of completed rounds.
             </p>
           )}
         </div>
 
         <div className="mt-5">
-          <p className="text-sm font-medium text-slate-800">Whose turn is next?</p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="text-sm font-medium text-soot">Whose turn is next?</p>
+          <p className="mt-1 text-sm text-soot-2">
             Everyone above your choice is recorded as having already collected in
             this round, and will not be paid again until the round ends.
           </p>
@@ -381,10 +381,10 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
               return (
                 <li key={member.address}>
                   <label
-                    className={`flex cursor-pointer items-center justify-between rounded-[12px] border px-3 py-2 text-sm ${
+                    className={`flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-sm ${
                       index === nextTurnIndex
                         ? 'border-emerald-400 bg-emerald-50'
-                        : 'border-stone-200 hover:bg-stone-50'
+                        : 'border-paper-line hover:bg-stone-50'
                     }`}
                   >
                     <span className="flex items-center gap-3">
@@ -395,13 +395,13 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
                         onChange={() => setNextTurnIndex(index)}
                         className="h-4 w-4"
                       />
-                      <span className="text-slate-800">
+                      <span className="text-soot">
                         {index + 1}.{' '}
                         {label(member.address, adminAddress, memberNames, shortenAddress)}
                       </span>
                     </span>
                     {collected && (
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-slate-600">
+                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-sm text-soot-2">
                         Already collected
                       </span>
                     )}
@@ -413,7 +413,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
         </div>
 
         {!declaresSomething && (
-          <p className="mt-4 rounded-[12px] bg-stone-50 px-3 py-2 text-sm text-slate-600">
+          <p className="mt-4 rounded-xl bg-stone-50 px-3 py-2 text-sm text-soot-2">
             With the first person still to collect and no finished rounds, this is an
             ordinary new circle — there is nothing to record.
           </p>
@@ -424,7 +424,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
             type="button"
             onClick={() => onDeclare(parsedPriorRounds, nextTurnIndex)}
             disabled={isBusy || !priorRoundsValid || !declaresSomething}
-            className="inline-flex items-center gap-2 rounded-[12px] bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 bg-soot text-paper hover:bg-slate-700"
           >
             Record this and ask members to confirm
           </button>
@@ -433,7 +433,7 @@ const CircleMigrationPanel: React.FC<CircleMigrationPanelProps> = ({
               type="button"
               onClick={() => setIsEditing(false)}
               disabled={isBusy}
-              className="inline-flex items-center gap-2 rounded-[12px] border border-stone-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
             >
               Keep what was recorded
             </button>

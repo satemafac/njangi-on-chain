@@ -37,10 +37,13 @@ describe('"Next payout" comes from one helper, never next_payout_time', () => {
     expect(managePage).not.toMatch(/calculatePotentialNextPayoutDate/);
   });
 
-  it('the dashboard card, phone row and sheet use nextPayoutView, with rounds read after paint', () => {
+  // The redesigned list has one row per circle and one details sheet: the
+  // old desktop card, which printed `{nextPayoutFor(circle).headline}` in its
+  // own grid cell, is gone. The row's status line and the sheet still take
+  // the line from nextPayoutFor.
+  it('the dashboard row and details sheet use nextPayoutView, with rounds read after paint', () => {
     expect(dashboard).toMatch(/useCurrentRounds\(/);
     expect(dashboard).toMatch(/nextPayoutView\(\{/);
-    expect(dashboard).toMatch(/\{nextPayoutFor\(circle\)\.headline\}/);
     expect(dashboard).toMatch(/nextPayoutFor\(selectedMobileCircle\)\.headline/);
     expect(dashboard).toMatch(/return nextPayoutFor\(circle\)\.headline;/);
   });

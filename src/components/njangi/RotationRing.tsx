@@ -6,7 +6,8 @@ import type { CSSProperties, ReactNode } from 'react';
  * Three readings, from the outside in:
  * - The stitched thread through the seats turns gold up to the member whose
  *   turn it is. A full gold ring is a finished lap.
- * - A seat fills when that member has paid this round. The member whose turn it
+ * - A seat fills when that member has paid this round; a gold rim means that
+ *   member has already collected this lap. The member whose turn it
  *   is sits larger, inside a halo.
  * - Each paid share lights its own segment of the pot.
  *
@@ -36,7 +37,7 @@ interface Props {
 const C = 160;
 const TONES = {
   night: {
-    thread: '#4A4135', seat: '#241F19', seatLine: '#6E6352', text: '#F8F1E4', you: '#F8F1E4',
+    thread: '#6B5F4E', seat: '#241F19', seatLine: '#A39783', text: '#F8F1E4', you: '#F8F1E4',
     share: '#2B251D', ground: '#0F0C09', gold: '#E8B04B',
   },
   paper: {
@@ -143,7 +144,7 @@ export function RotationRing({ seats, label, tone = 'night', children, className
                 cy={y}
                 r={r}
                 fill={open ? 'none' : s.paid ? c.gold : c.seat}
-                stroke={s.you ? c.you : s.paid || current ? c.gold : c.seatLine}
+                stroke={s.you ? c.you : s.paid || current || s.turn === 'collected' ? c.gold : c.seatLine}
                 strokeWidth={s.you ? 3 : 1.6}
                 strokeDasharray={open ? '3 4' : undefined}
                 className="ring-seat"

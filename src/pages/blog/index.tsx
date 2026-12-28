@@ -4,7 +4,7 @@ import { Seo } from '../../components/Seo';
 import { breadcrumbs } from '../../lib/structured-data';
 import { Breadcrumbs, MarketingShell } from '../../components/marketing/ArticleLayout';
 import { keepBrand } from '../../components/marketing/PageBlocks';
-import { ChevronLink, focusRing, goldButtonClass, quietButtonClass } from '../../components/landing/ui';
+import { ChevronLink, focusRing, quietButtonClass } from '../../components/landing/ui';
 
 type Post = {
   id: string;
@@ -87,10 +87,10 @@ const POSTS_BY_DATE = [...BLOG_POSTS].sort((a, b) => b.publishDate.localeCompare
 const CATEGORIES = ['all', 'Technology', 'Diaspora', 'Social Impact', 'Regulation'];
 
 const LEARN_LINKS = [
-  { href: '/learn/what-is-njangi', title: 'What is Njangi?', body: 'Learn about Cameroon’s traditional savings circles.' },
-  { href: '/learn/rosca', title: 'What is a ROSCA?', body: 'Discover the future of community savings.' },
+  { href: '/learn/what-is-njangi', title: 'What is Njangi?', body: 'Cameroon’s rotating savings circle.' },
+  { href: '/learn/rosca', title: 'What is a ROSCA?', body: 'The economists’ name for all of them.' },
   { href: '/learn/tontine', title: 'What is a Tontine?', body: 'The rotating savings circle across West and Central Africa.' },
-  { href: '/learn/susu', title: 'What is a Susu?', body: 'Caribbean savings circles go digital.' },
+  { href: '/learn/susu', title: 'What is a Susu?', body: 'One practice on both sides of the Atlantic.' },
 ];
 
 const MONTHS = [
@@ -169,7 +169,7 @@ function Published({ post }: { post: Post }) {
   );
 }
 
-const tileClass = 'group flex flex-col rounded-[28px] bg-ink-surface transition-colors duration-200';
+const tileClass = 'group flex flex-col rounded-2xl bg-ink-surface transition-colors duration-200';
 
 /** The newest post: artwork beside the headline, excerpt and byline. */
 function FeatureTile({ post }: { post: Post }) {
@@ -184,8 +184,8 @@ function FeatureTile({ post }: { post: Post }) {
           </span>
           {post.readTime}
         </p>
-        <h3 className="type-tile mt-4 text-balance text-mist">{keepBrand(post.title)}</h3>
-        <p className="type-body mt-4 flex-1 text-mist-2">{post.excerpt}</p>
+        <h3 className="font-display text-[clamp(1.375rem,1.25rem+0.5vw,1.625rem)] font-semibold leading-tight mt-4 text-balance text-mist">{keepBrand(post.title)}</h3>
+        <p className="text-[17px] leading-7 mt-4 flex-1 text-mist-2">{post.excerpt}</p>
         <div className="mt-8 flex items-center justify-between gap-4">
           <span className="flex items-center gap-3">
             <span
@@ -195,16 +195,16 @@ function FeatureTile({ post }: { post: Post }) {
               N
             </span>
             <span>
-              <span className="block text-[15px] font-semibold tracking-[-0.01em] text-mist">{post.author}</span>
-              <span className="block text-[13px] text-mist-3">
+              <span className="block text-[15px] font-semibold text-mist">{post.author}</span>
+              <span className="block text-[14px] text-mist-3">
                 <Published post={post} />
               </span>
             </span>
           </span>
           {post.available ? (
-            <ReadMore label="Read More" />
+            <ReadMore label="Read" />
           ) : (
-            <span className="text-[13px] font-semibold text-mist-3">Coming soon</span>
+            <span className="text-[14px] font-semibold text-mist-3">Coming soon</span>
           )}
         </div>
       </div>
@@ -212,7 +212,7 @@ function FeatureTile({ post }: { post: Post }) {
   );
   const cls = `${tileClass} mt-8 overflow-hidden md:grid md:grid-cols-[1.05fr_1fr]`;
   return post.available ? (
-    <Link href={post.href} className={`${cls} hover:bg-[#1b1b1e] ${focusRing}`}>
+    <Link href={post.href} className={`${cls} hover:bg-night-raised ${focusRing}`}>
       {body}
     </Link>
   ) : (
@@ -224,27 +224,27 @@ function PostTile({ post }: { post: Post }) {
   const body = (
     <>
       <span className="flex items-center justify-between gap-4">
-        <span className="text-[13px] font-semibold text-gold">{post.category}</span>
-        <span className="text-[13px] text-mist-3">{post.readTime}</span>
+        <span className="text-[14px] font-semibold text-gold">{post.category}</span>
+        <span className="text-[14px] text-mist-3">{post.readTime}</span>
       </span>
-      <h3 className="mt-5 text-[21px] font-semibold leading-snug tracking-[0.011em] text-mist">
+      <h3 className="mt-5 text-[21px] font-semibold leading-snug text-mist">
         {keepBrand(post.title)}
       </h3>
-      <p className="type-caption mt-3 flex-1 text-mist-3">{post.excerpt}</p>
+      <p className="text-[15px] leading-6 mt-3 flex-1 text-mist-3">{post.excerpt}</p>
       <span className="mt-7 flex items-center justify-between gap-4">
-        <span className="text-[13px] text-mist-3">
+        <span className="text-[14px] text-mist-3">
           <Published post={post} />
         </span>
         {post.available ? (
           <ReadMore label="Read" />
         ) : (
-          <span className="text-[13px] font-semibold text-mist-3">Coming soon</span>
+          <span className="text-[14px] font-semibold text-mist-3">Coming soon</span>
         )}
       </span>
     </>
   );
   return post.available ? (
-    <Link href={post.href} className={`${tileClass} p-7 hover:bg-[#1b1b1e] sm:p-8 ${focusRing}`}>
+    <Link href={post.href} className={`${tileClass} p-7 hover:bg-night-raised sm:p-8 ${focusRing}`}>
       {body}
     </Link>
   ) : (
@@ -271,23 +271,16 @@ export default function BlogIndexPage() {
 
       <MarketingShell legacy={false}>
         {/* ================= HERO ================= */}
-        <header className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_460px_at_50%_-12%,rgba(232,176,75,0.10),transparent_64%)]"
-          />
-          <div className="relative mx-auto max-w-[1100px] px-5 pb-14 pt-8 text-center sm:px-8 md:pb-20 md:pt-12">
-            <Breadcrumbs className="flex justify-center" items={[{ label: 'Home', href: '/' }, { label: 'Blog' }]} />
-            <h1 className="type-hero mx-auto mt-12 max-w-[14ch] text-balance text-mist">{keepBrand('The Njangi On-Chain Blog')}</h1>
-            <p className="type-intro mx-auto mt-6 max-w-[44rem] text-balance text-mist-2">
+        <header>
+          <div className="mx-auto max-w-[1164px] px-5 pb-10 pt-6 sm:px-8 md:pb-16 md:pt-10">
+            <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Blog' }]} />
+            <h1 className="font-display text-[clamp(2.125rem,1.5rem+3vw,3.75rem)] font-semibold leading-[1.06] mt-6 max-w-[14ch] text-balance text-mist">{keepBrand('The Njangi On-Chain Blog')}</h1>
+            <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-6 max-w-[44rem] text-balance text-mist-2">
               Insights, stories, and education about the future of community finance&mdash;from
               traditional savings circles, and what changes when the record is shared.
             </p>
-            <div className="mt-10 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-8">
-              <Link href="/learn" className={goldButtonClass}>
-                Educational Resources
-              </Link>
-              <ChevronLink href="#featured">Latest Posts</ChevronLink>
+            <div className="mt-4">
+              <ChevronLink href="/learn">Read the guides</ChevronLink>
             </div>
           </div>
         </header>
@@ -297,7 +290,7 @@ export default function BlogIndexPage() {
           <div
             role="group"
             aria-label="Filter posts by category"
-            className="mx-auto flex max-w-[1100px] flex-wrap justify-center gap-2"
+            className="mx-auto flex max-w-[1100px] flex-wrap gap-2"
           >
             {CATEGORIES.map((category) => {
               const active = activeCategory === category;
@@ -307,13 +300,13 @@ export default function BlogIndexPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setActiveCategory(category)}
-                  className={`rounded-full px-4 py-2 text-[14px] transition-colors duration-200 ${
+                  className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-[15px] transition-colors duration-200 ${
                     active
-                      ? 'bg-mist font-medium text-black'
+                      ? 'bg-mist font-medium text-soot'
                       : 'bg-white/[0.06] text-mist-2 hover:bg-white/[0.12] hover:text-mist'
                   } ${focusRing}`}
                 >
-                  {category === 'all' ? 'All Posts' : category}
+                  {category === 'all' ? 'All posts' : category}
                 </button>
               );
             })}
@@ -330,12 +323,12 @@ export default function BlogIndexPage() {
           <div className="mx-auto max-w-[1100px]">
             {latest ? (
               <>
-                <h2 className="type-headline text-mist">Latest Post</h2>
+                <h2 className="font-display text-[clamp(1.5rem,1.3rem+0.9vw,2rem)] font-semibold leading-[1.12] text-mist">Latest post</h2>
                 <FeatureTile post={latest} />
 
                 {rest.length > 0 && (
                   <>
-                    <h2 className="type-headline mt-20 text-mist md:mt-24">More Articles</h2>
+                    <h2 className="font-display text-[clamp(1.5rem,1.3rem+0.9vw,2rem)] font-semibold leading-[1.12] mt-20 text-mist md:mt-24">More articles</h2>
                     <div className="mt-8 grid gap-4 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
                       {rest.map((post) => (
                         <PostTile key={post.id} post={post} />
@@ -345,29 +338,29 @@ export default function BlogIndexPage() {
                 )}
               </>
             ) : (
-              <p className="type-intro text-center text-mist-2">No posts in this category yet.</p>
+              <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 text-mist-2">No posts in this category yet.</p>
             )}
           </div>
         </section>
 
         {/* ================= NEW TO SAVINGS CIRCLES ================= */}
-        <section className="px-5 pb-24 sm:px-8 md:pb-32">
+        <section className="px-5 pb-14 sm:px-8 md:pb-24">
           <div className="mx-auto max-w-[1100px]">
-            <div className="mx-auto max-w-[44rem] text-center">
-              <h2 className="type-section text-balance text-mist">New to savings circles?</h2>
-              <p className="type-intro mt-5 text-balance text-mist-2">
-                Start with our comprehensive educational resources to understand the fundamentals.
+            <div className="max-w-[44rem]">
+              <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] text-balance text-mist">New to savings circles?</h2>
+              <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-5 text-balance text-mist-2">
+                Start with the guides.
               </p>
             </div>
-            <ul className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {LEARN_LINKS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className={`group flex h-full flex-col rounded-[22px] bg-ink-surface p-6 transition-colors duration-200 hover:bg-[#1b1b1e] ${focusRing}`}
+                    className={`group flex h-full flex-col rounded-2xl bg-ink-surface p-6 transition-colors duration-200 hover:bg-night-raised ${focusRing}`}
                   >
-                    <span className="text-[19px] font-semibold tracking-[0.012em] text-mist">{item.title}</span>
-                    <span className="type-caption mt-2 flex-1 text-mist-3">{item.body}</span>
+                    <span className="text-[19px] font-semibold text-mist">{item.title}</span>
+                    <span className="text-[15px] leading-6 mt-2 flex-1 text-mist-3">{item.body}</span>
                     <span className="mt-5">
                       <ReadMore label="Read" />
                     </span>
@@ -384,19 +377,14 @@ export default function BlogIndexPage() {
             newsletter to join, and the only email list we keep is the launch
             waitlist, which the privacy policy scopes to launch news. So the
             section points to where new posts are shared instead. */}
-        <section className="px-5 pb-24 sm:px-8 md:pb-32">
-          <div className="relative mx-auto max-w-[1100px] overflow-hidden rounded-[32px] bg-ink-surface px-7 py-16 text-center sm:px-12 md:py-20">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 -top-40 mx-auto h-80 max-w-[720px] rounded-full"
-              style={{ background: 'radial-gradient(closest-side, rgba(232,176,75,0.16), transparent)' }}
-            />
-            <h2 className="type-section relative text-balance text-mist">Stay Updated</h2>
-            <p className="type-intro relative mx-auto mt-5 max-w-[38rem] text-balance text-mist-2">
+        <section className="px-5 pb-14 sm:px-8 md:pb-24">
+          <div className="mx-auto max-w-[1100px] rounded-2xl bg-ink-surface p-6 sm:p-10 md:p-14">
+            <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] text-balance text-mist">Follow along</h2>
+            <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-5 max-w-[38rem] text-balance text-mist-2">
               Get the latest on how savings circles work, and educational content, by following
               along where we share every new post.
             </p>
-            <div className="relative mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="relative mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
               <a href="https://x.com/njangi_on_chain" className={quietButtonClass}>
                 Follow on X
               </a>
@@ -409,7 +397,7 @@ export default function BlogIndexPage() {
 
         {/* ================= DISCLAIMER ================= */}
         <aside className="px-5 pb-16 sm:px-8">
-          <p className="type-fine mx-auto max-w-[44rem] text-center text-mist-3">
+          <p className="mx-auto max-w-[1100px] text-[14px] leading-5 text-mist-3">
             <strong className="font-semibold text-mist-2">Disclaimer:</strong> Content is for
             educational purposes only and does not constitute financial advice. Njangi On-Chain is
             coordination software for savings circles: it never holds your money, never offers an

@@ -21,12 +21,12 @@ export function RecoveryStateBadge({
         ? 'bg-red-100 text-red-800'
         : rawState === 1
           ? 'bg-amber-100 text-amber-800'
-          : 'bg-slate-100 text-slate-700';
+          : 'bg-slate-100 text-soot-2';
   const Icon = rawState === 3 ? CheckCircle2 : rawState === 2 ? AlertTriangle : CircleDot;
 
   return (
     <span
-      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${toneClass} ${className}`.trim()}
+      className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${toneClass} ${className}`.trim()}
       aria-label={`Recovery state: ${resolvedLabel}`}
     >
       <Icon className="mr-1.5 h-3.5 w-3.5" />

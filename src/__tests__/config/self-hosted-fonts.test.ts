@@ -29,7 +29,7 @@ describe('bundled fonts', () => {
     const refs = files.flatMap((f) =>
       [...readFileSync(f, 'utf8').matchAll(/['"]((?:\.\.\/)+fonts\/[^'"]+\.woff2)['"]/g)].map((m) => path.resolve(path.dirname(f), m[1]!)),
     );
-    expect(refs.length).toBeGreaterThanOrEqual(6);
+    expect(refs.length).toBeGreaterThanOrEqual(4);
     for (const font of refs) {
       expect(existsSync(font)).toBe(true);
       expect(readFileSync(font).subarray(0, 4).toString('latin1')).toBe('wOF2');

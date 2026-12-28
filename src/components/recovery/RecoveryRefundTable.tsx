@@ -27,17 +27,17 @@ export function RecoveryRefundTable({
   const rows = typeof maxItems === 'number' ? refunds.slice(0, maxItems) : refunds;
 
   return (
-    <div className={`rounded-[24px] border border-stone-200 bg-white ${className}`.trim()}>
-      <div className="border-b border-stone-200 px-4 py-3 sm:px-5">
-        <p className="text-sm font-medium text-slate-900">{title}</p>
+    <div className={`rounded-2xl bg-white ${className}`.trim()}>
+      <div className="border-b border-paper-line px-4 py-3 sm:px-5">
+        <p className="text-sm font-medium text-soot">{title}</p>
       </div>
 
       {rows.length === 0 ? (
-        <div className="px-4 py-4 text-sm leading-6 text-slate-600 sm:px-5">{emptyMessage}</div>
+        <div className="px-4 py-4 text-sm leading-6 text-soot-2 sm:px-5">{emptyMessage}</div>
       ) : (
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm" aria-label={title}>
-            <thead className="bg-stone-50 text-xs uppercase tracking-[0.18em] text-slate-500">
+            <thead className="bg-stone-50 text-sm text-soot-2">
               <tr>
                 <th className="px-4 py-3 font-medium sm:px-5">Member</th>
                 <th className="px-4 py-3 font-medium sm:px-5">Refunded At</th>
@@ -48,14 +48,14 @@ export function RecoveryRefundTable({
             <tbody className="divide-y divide-stone-200">
               {rows.map((refund) => (
                 <tr key={`${refund.member}-${refund.timestamp}`} className="align-top">
-                  <td className="px-4 py-3 font-mono font-medium text-slate-950 sm:px-5">
+                  <td className="px-4 py-3 font-mono font-medium text-soot sm:px-5">
                     {shortenAddress(refund.member)}
                   </td>
-                  <td className="px-4 py-3 text-slate-600 sm:px-5">{formatDate(refund.timestamp)}</td>
-                  <td className="px-4 py-3 font-medium text-slate-950 sm:px-5">
+                  <td className="px-4 py-3 text-soot-2 sm:px-5">{formatDate(refund.timestamp)}</td>
+                  <td className="px-4 py-3 font-medium text-soot sm:px-5">
                     {formatSuiAmount(refund.suiRefundRaw)}
                   </td>
-                  <td className="px-4 py-3 font-medium text-slate-950 sm:px-5">
+                  <td className="px-4 py-3 font-medium text-soot sm:px-5">
                     {formatStablecoinAmount(refund.stablecoinRefundRaw)}
                   </td>
                 </tr>

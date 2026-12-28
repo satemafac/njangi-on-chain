@@ -4,6 +4,9 @@ import { LoginButton } from '../../components/LoginButton';
 import { useAuth } from '../../contexts/AuthContext';
 import { LocaleSwitcher } from '../../components/ui/LocaleSwitcher';
 import { useTranslation } from '../../hooks/useTranslation';
+import { ShieldCheck } from 'lucide-react';
+import { AuthScreen, BrandRing } from '@/components/ui/CallbackStatusShell';
+import { Button } from '@/components/njangi';
 
 export default function AuthPage() {
   const router = useRouter();
@@ -47,84 +50,55 @@ export default function AuthPage() {
 
   if (authState.status === 'loading') {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
-          <p className="text-gray-600">{authState.message}</p>
+      <AuthScreen header={!isAuthenticated}>
+        <div role="status" className="text-center">
+          <BrandRing filled={0} className="mx-auto w-28" />
+          <p className="mt-6 text-[17px] text-mist-2">{t('auth.checking')}</p>
         </div>
-      </div>
+      </AuthScreen>
     );
   }
 
   if (authState.status === 'authenticated' || authState.status === 'redirecting') {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-green-50 to-blue-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full">
-          <div className="bg-white rounded-2xl shadow-xl p-8 text-center">
-            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">{t('auth.successTitle')}</h1>
-            <p className="text-gray-600 mb-6">{authState.message}</p>
+      <AuthScreen header={!isAuthenticated}>
+        <div className="text-center">
+          <BrandRing filled={6} className="mx-auto w-28" />
+          <h1 className="mt-6 font-display text-[2rem] font-bold leading-[1.1] tracking-tight">{t('auth.successTitle')}</h1>
+          <p role="status" className="mt-3 text-[17px] leading-relaxed text-mist-2">{authState.message}</p>
 
-            <div className="flex space-x-3">
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="flex-1 bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700 transition-colors text-sm"
-              >
-                {t('auth.goToDashboard')}
-              </button>
-              <button
-                onClick={() => window.close()}
-                className="flex-1 bg-gray-200 text-gray-800 py-2 px-4 rounded-lg hover:bg-gray-300 transition-colors text-sm"
-              >
-                {t('auth.closePage')}
-              </button>
-            </div>
+          <div className="mt-8 flex flex-col gap-3">
+            <Button tone="gold" full onClick={() => router.push('/dashboard')}>
+              {t('auth.goToDashboard')}
+            </Button>
+            <Button tone="text" onNight size="sm" onClick={() => window.close()}>
+              {t('auth.closePage')}
+            </Button>
           </div>
         </div>
-      </div>
+      </AuthScreen>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="max-w-md w-full">
-        <div className="mb-4 flex justify-end">
-          <LocaleSwitcher compact />
-        </div>
-        <div className="bg-white rounded-2xl shadow-xl p-8">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">
-              {t('auth.title')}
-            </h1>
-            <p className="text-gray-600">{authState.message}</p>
-          </div>
-
-          {/* Login Section */}
-          <div className="space-y-6">
-            <div className="text-center">
-              <p className="text-gray-600 mb-4">{t('auth.chooseMethod')}</p>
-              <LoginButton />
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="mt-8 pt-6 border-t border-gray-200 text-center">
-            <p className="text-xs text-gray-500">
-              {t('auth.poweredByZkLogin')}
-            </p>
-          </div>
-        </div>
+    <AuthScreen controls={<LocaleSwitcher variant="glass" />}>
+      <div className="text-center">
+        <BrandRing className="mx-auto w-24 sm:w-28" />
+        <h1 className="mt-5 font-display text-[2.25rem] font-bold leading-[1.08] tracking-tight">
+          {t('auth.title')}
+        </h1>
+        <p className="mt-3 text-[17px] leading-relaxed text-mist-2">{authState.message}</p>
       </div>
-    </div>
+
+      <div className="mt-7">
+        <p className="mb-3 text-center text-base text-mist-2">{t('auth.chooseMethod')}</p>
+        <LoginButton />
+      </div>
+
+      <p className="mt-6 flex items-start justify-center gap-2 text-start text-[15px] leading-relaxed text-mist-2">
+        <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
+        <span>{t('auth.poweredByZkLogin')}</span>
+      </p>
+    </AuthScreen>
   );
 }

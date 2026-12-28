@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { Button, Sheet } from '@/components/njangi';
 
 // Warning will show 1 minute before auto-logout
 const WARNING_TIME = 14 * 60 * 1000; // 14 minutes in milliseconds
@@ -68,28 +69,26 @@ export function IdleWarningModal() {
     
     // Reset countdown to 60 seconds for next time
     setCountdown(60);
-    
-    console.log('Session continued, idle timer reset');
   };
   
   if (!showModal) return null;
-  
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-      <div className="w-96 bg-white rounded-lg shadow-lg p-6">
-        <h3 className="text-xl font-semibold mb-4">Session Timeout Warning</h3>
-        <p className="mb-4">
-          Your session is about to expire due to inactivity. You will be automatically logged out in {countdown} seconds.
-        </p>
-        <div className="flex justify-end">
-          <button 
-            onClick={handleContinueSession}
-            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            Continue Session
-          </button>
-        </div>
-      </div>
-    </div>
+    <Sheet
+      open={showModal}
+      onClose={handleContinueSession}
+      dismissible={false}
+      title="Are you still there?"
+      footer={
+        <Button tone="gold" full onClick={handleContinueSession}>
+          Stay signed in
+        </Button>
+      }
+    >
+      <p className="text-[17px] leading-relaxed text-soot-2">
+        You have not used Njangi for a while. To keep your account safe, you will be signed out in{' '}
+        <span className="font-semibold tabular-nums text-soot">{countdown} seconds</span>.
+      </p>
+    </Sheet>
   );
-} 
+}

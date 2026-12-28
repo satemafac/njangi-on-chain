@@ -24,9 +24,14 @@ const dashboard = stripComments(
   readFileSync(path.resolve(__dirname, '../../pages/dashboard.tsx'), 'utf8'),
 );
 
-/** The desktop card's cell whose label is `label`: from the label to the cell's closing div. */
-const cardCell = (label: string): string => {
-  const match = new RegExp(`\\n\\s*${label}\\n\\s*</p>([\\s\\S]*?)</div>`).exec(dashboard);
+/**
+ * The details sheet's fact whose label is `label`: its `value:` expression.
+ * The redesigned list has one row per circle and one details sheet for every
+ * screen size; the desktop card and its labelled grid cells are gone, and the
+ * sheet's facts now carry the two amounts.
+ */
+const sheetFact = (label: string): string => {
+  const match = new RegExp(`label: '${label}',\\s*value: ([^\\n]*)`).exec(dashboard);
   return match?.[1] ?? '';
 };
 
@@ -40,17 +45,17 @@ describe("dashboard circle cards: amounts in the circle's own coin", () => {
     expect(dashboard).toMatch(/\brecordedAmounts,/);
   });
 
-  it('the desktop card shows the circle\'s own amounts, with no SUI label', () => {
-    const contribution = cardCell('Contribution');
-    const deposit = cardCell('Security deposit');
-    expect(contribution).toMatch(/renderCircleAmount\(circle, 'contribution'/);
-    expect(deposit).toMatch(/renderCircleAmount\(circle, 'deposit'/);
+  it('the details sheet shows the circle\'s own amounts, with no SUI label', () => {
+    const contribution = sheetFact('Share each round');
+    const deposit = sheetFact('Security deposit');
+    expect(contribution).toMatch(/renderCircleAmount\(selectedMobileCircle, 'contribution'/);
+    expect(deposit).toMatch(/renderCircleAmount\(selectedMobileCircle, 'deposit'/);
     expect(dashboard).not.toMatch(/CurrencyDisplay/);
     expect(dashboard).not.toMatch(/\{formattedSui\} SUI/);
     expect(dashboard).not.toMatch(/\(0 SUI\)/);
   });
 
-  it('the phone row and detail sheet show the same, not the recorded amount defaulted to $0', () => {
+  it('the row and detail sheet show the same, not the recorded amount defaulted to $0', () => {
     expect(dashboard).toMatch(/const contributionView = circleAmountView\(/);
     expect(dashboard).toMatch(/renderCircleAmount\(selectedMobileCircle, 'contribution'/);
     expect(dashboard).toMatch(/renderCircleAmount\(selectedMobileCircle, 'deposit'/);

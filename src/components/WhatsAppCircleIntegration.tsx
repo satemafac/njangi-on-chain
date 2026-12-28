@@ -342,9 +342,9 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
       <div className="space-y-4">
         <div className="flex items-center space-x-2">
           <MessageCircle className="w-5 h-5 text-green-600" />
-          <h3 className="font-semibold text-gray-900">WhatsApp Integration</h3>
+          <h3 className="font-semibold text-soot">WhatsApp Integration</h3>
         </div>
-        <div role="alert" className="rounded-[18px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div role="alert" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
           <p className="font-semibold">{"Couldn't check WhatsApp status"}</p>
           <p className="mt-2">
             {"This circle may already be linked, so we're not offering to link or unlink it until a check succeeds."}
@@ -353,9 +353,9 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
         <button
           type="button"
           onClick={() => checkLinkStatus()}
-          className="w-full px-4 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition flex items-center justify-center text-sm font-medium"
+          className="w-full inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
         >
-          <RefreshCw className="w-4 h-4 mr-2" />
+          <RefreshCw className="h-4 w-4" />
           Retry
         </button>
       </div>
@@ -365,8 +365,8 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
   if (loading) {
     return (
       <div className="flex items-center justify-center p-4">
-        <Loader className="animate-spin w-5 h-5 text-blue-600" />
-        <span className="ml-2 text-sm text-gray-600">Checking WhatsApp status...</span>
+        <Loader className="animate-spin motion-reduce:animate-none w-5 h-5 text-soot-2" />
+        <span className="ms-2 text-sm text-soot-2">Checking WhatsApp status...</span>
       </div>
     );
   }
@@ -380,15 +380,15 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
       <div className="mb-3 flex flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center space-x-2">
           <MessageCircle className="w-5 h-5 text-green-600" />
-          <h3 className="font-semibold text-gray-900">WhatsApp Integration</h3>
+          <h3 className="font-semibold text-soot">WhatsApp Integration</h3>
         </div>
         {linkedStatus.isLinked && (
           isGroupLink ? (
-            <span className="bg-amber-100 text-amber-800 px-3 py-1 rounded-full text-xs font-medium">
+            <span className="bg-amber-100 text-amber-800 px-3 py-1 rounded-full text-sm font-medium">
               ⚠️ Not supported
             </span>
           ) : (
-            <span className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-xs font-medium">
+            <span className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-medium">
               ✅ Linked
             </span>
           )
@@ -399,7 +399,7 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
         // Show linked status
         <div className="space-y-3">
           {isGroupLink ? (
-            <div className="rounded-[18px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
               <p className="font-semibold">👥 This circle is linked to a WhatsApp group</p>
               <p className="mt-2">
                 Group links are not supported. WhatsApp only lets a business number message
@@ -410,18 +410,18 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
           ) : (
             <>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div className="rounded-[18px] border border-green-200 bg-green-50/70 p-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-green-700">Link Type</p>
-                  <p className="mt-2 text-lg font-semibold text-gray-900">📱 Individual</p>
+                <div className="rounded-2xl bg-green-50/70 p-3">
+                  <p className="text-sm font-medium text-soot-2">Link Type</p>
+                  <p className="mt-2 text-lg font-semibold text-soot">📱 Individual</p>
                 </div>
                 <WhatsAppLinkedRecipient status={linkedStatus} />
               </div>
 
-              <div className="rounded-[18px] bg-gradient-to-r from-green-50 to-emerald-50 p-3">
-                <p className="text-sm text-gray-700">
+              <div className="rounded-2xl bg-leaf-50 p-3">
+                <p className="text-sm text-soot-2">
                   ✨ The linked number gets:
                 </p>
-                <ul className="mt-3 space-y-1 pl-4 text-xs text-gray-600">
+                <ul className="mt-3 space-y-1 ps-4 text-sm text-soot-2">
                   {WHATSAPP_UPDATE_LINES.map((line) => (
                     <li key={line}>✓ {line}</li>
                   ))}
@@ -433,16 +433,16 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
           <button
             onClick={() => setShowUnlinkConfirm(true)}
             disabled={linking}
-            className="w-full px-4 py-2 bg-red-50 text-red-700 rounded-lg hover:bg-red-100 transition flex items-center justify-center text-sm font-medium disabled:opacity-60"
+            className="w-full inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-camwood-200 bg-white text-camwood-700 hover:bg-camwood-50"
           >
             {linking ? (
               <>
-                <Loader className="w-4 h-4 mr-2 animate-spin" />
+                <Loader className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                 Unlinking...
               </>
             ) : (
               <>
-                <Unlink className="w-4 h-4 mr-2" />
+                <Unlink className="h-4 w-4" />
                 Unlink from WhatsApp
               </>
             )}
@@ -454,18 +454,18 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
           {!showLinkForm ? (
             <button
               onClick={() => setShowLinkForm(true)}
-              className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition flex items-center justify-center text-sm font-medium"
+              className="w-full inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 bg-soot text-paper hover:bg-slate-700"
             >
-              <LinkIcon className="w-4 h-4 mr-2" />
+              <LinkIcon className="h-4 w-4" />
               Link to WhatsApp
             </button>
           ) : (
             <form
               onSubmit={handleLinkCircle}
-              className="space-y-3 rounded-[18px] border border-green-200 bg-gradient-to-r from-green-50/70 to-emerald-50/70 p-3 sm:p-4"
+              className="space-y-3 rounded-2xl bg-leaf-50 p-3 sm:p-4"
             >
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-soot-2 mb-2">
                   Phone Number
                 </label>
                 <div className="phone-input-wrapper">
@@ -583,11 +583,11 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
                   `}</style>
                 </div>
                 {validationError && (
-                  <p className="text-xs text-red-500 mt-1">{validationError}</p>
+                  <p className="text-sm text-red-500 mt-1">{validationError}</p>
                 )}
               </div>
 
-              <div className="rounded-[16px] bg-blue-50 p-3 text-xs text-blue-700 space-y-1">
+              <div className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-700 space-y-1">
                 <p>💡 <strong>Tip:</strong> Organizers will receive WhatsApp notifications for circle events.</p>
               </div>
 
@@ -595,16 +595,16 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
                 <button
                   type="submit"
                   disabled={linking || !phone.trim() || !!validationError}
-                  className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm font-medium disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center"
+                  className="flex-1 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 bg-soot text-paper hover:bg-slate-700"
                 >
                   {linking ? (
                     <>
-                      <Loader className="w-4 h-4 mr-2 animate-spin" />
+                      <Loader className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                       Linking...
                     </>
                   ) : (
                     <>
-                      <LinkIcon className="w-4 h-4 mr-2" />
+                      <LinkIcon className="h-4 w-4" />
                       Link Circle
                     </>
                   )}
@@ -617,7 +617,7 @@ const WhatsAppCircleIntegration: React.FC<WhatsAppIntegrationProps> = ({
                     setValidationError(null);
                   }}
                   disabled={linking}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition text-sm font-medium disabled:opacity-60"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
                 >
                   Cancel
                 </button>

@@ -6,6 +6,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { CallbackStatusShell } from '@/components/ui/CallbackStatusShell';
 import { LoginButton } from '@/components/LoginButton';
 import { useTranslation } from '@/hooks/useTranslation';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/constants';
+import { SANCTIONS_BLOCKED_MESSAGE } from '@/lib/sanctions-preflight';
 import { claimCallbackToken } from '@/lib/auth-callback-guard';
 import {
   clearAuthCallbackFragment,
@@ -60,7 +62,7 @@ function SignInAgain({ provider }: { provider: OAuthProvider | null }) {
   };
 
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div className="flex flex-col items-stretch gap-3">
       {provider ? (
         <>
           <button
@@ -69,12 +71,12 @@ function SignInAgain({ provider }: { provider: OAuthProvider | null }) {
             disabled={state.pending !== null}
             aria-busy={state.pending !== null || undefined}
             data-testid="callback-sign-in-again"
-            className="inline-flex items-center rounded-full bg-[#171923] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#2d3140] disabled:opacity-60"
+            className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-gold px-6 text-[17px] font-semibold text-soot transition-colors hover:bg-[#f0bd5e] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-night disabled:opacity-60"
           >
             {state.pending ? 'Opening sign-in…' : 'Sign in again'}
           </button>
           {state.failure ? (
-            <p role="alert" className="text-sm text-[#a1493c]">
+            <p role="alert" className="text-base text-camwood-300">
               {t(state.failure)}
             </p>
           ) : null}
@@ -82,7 +84,10 @@ function SignInAgain({ provider }: { provider: OAuthProvider | null }) {
       ) : (
         <LoginButton />
       )}
-      <Link href="/" className="text-sm font-medium text-[#455468] underline underline-offset-4">
+      <Link
+        href="/"
+        className="inline-flex min-h-[44px] items-center justify-center rounded-full text-base font-medium text-mist-2 underline decoration-white/30 underline-offset-4 hover:text-mist focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+      >
         Go to the home page
       </Link>
     </div>
@@ -92,7 +97,7 @@ function SignInAgain({ provider }: { provider: OAuthProvider | null }) {
 export default function AuthCallback() {
   const router = useRouter();
   const { handleCallback, setError } = useAuth();
-  const [status, setStatus] = useState('Processing authentication...');
+  const [status, setStatus] = useState('Checking your sign-in…');
   const [progress, setProgress] = useState(0);
   const [isError, setIsError] = useState(false);
   const [failureMessage, setFailureMessage] = useState(SIGNIN_FAILED_PAGE_MESSAGE);
@@ -233,7 +238,7 @@ export default function AuthCallback() {
           return;
         }
 
-        setStatus('Generating zero-knowledge proof...');
+        setStatus('Setting up your account…');
         
         // Complete the zkLogin flow
         await handleCallback(idToken);
@@ -314,15 +319,22 @@ export default function AuthCallback() {
   const pageTitle = isError
     ? 'Sign-in failed - Njangi On-Chain'
     : 'Completing sign in - Njangi On-Chain';
-  const lead = isError
-    ? 'We could not complete the secure sign-in handoff, so this tab is not signed in.'
-    : 'We’re validating the provider response, generating your zero-knowledge proof, and restoring the correct destination before returning you to the app.';
   const helperText = isError
     ? failureMessage
     : tone === 'success'
-      ? 'Your wallet session is ready. Redirecting you now.'
-      : 'Keep this tab open while the secure handoff completes.';
-  const chips = ['OAuth callback', 'zkLogin proof', 'Secure redirect'];
+      ? 'Taking you to your circles…'
+      : 'Keep this page open. It takes a few seconds.';
+  // A blocked wallet cannot be fixed by signing in again: say where to write.
+  const note =
+    isError && failureMessage === SANCTIONS_BLOCKED_MESSAGE ? (
+      <>
+        If you think this is a mistake, write to{' '}
+        <a href={SUPPORT_MAILTO} className="font-semibold text-mist underline underline-offset-4">
+          {SUPPORT_EMAIL}
+        </a>
+        .
+      </>
+    ) : undefined;
 
   return (
     <>
@@ -333,9 +345,8 @@ export default function AuthCallback() {
         tone={tone}
         status={status}
         progress={progress}
-        lead={lead}
         helper={helperText}
-        chips={chips}
+        note={note}
         action={isError ? <SignInAgain provider={retryProvider} /> : undefined}
       />
     </>

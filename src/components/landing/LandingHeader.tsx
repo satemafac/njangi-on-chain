@@ -31,7 +31,7 @@ export default function LandingHeader({ signedIn, network, onSwitchNetwork, onLo
       role="group"
       aria-label={t('nav.viewing', { network: networkName })}
       className={`inline-flex items-center rounded-full bg-white/[0.08] p-[3px] ${
-        size === 'lg' ? 'h-11 w-full' : 'h-8'
+        size === 'lg' ? 'h-11 w-full' : 'h-10'
       }`}
     >
       {(['testnet', 'mainnet'] as const).map((value) => {
@@ -48,7 +48,7 @@ export default function LandingHeader({ signedIn, network, onSwitchNetwork, onLo
               }
             }}
             className={`inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-full px-3 font-medium transition-colors duration-200 ${
-              size === 'lg' ? 'text-[15px]' : 'text-[12px]'
+              size === 'lg' ? 'text-[15px]' : 'text-[14px]'
             } ${selected ? 'bg-white/[0.16] text-mist' : 'text-mist-3 hover:text-mist'} ${focusRing}`}
           >
             {selected && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-gold" />}
@@ -64,12 +64,13 @@ export default function LandingHeader({ signedIn, network, onSwitchNetwork, onLo
       links={[
         { href: '/learn', label: t('nav.learn') },
         { href: '/faq', label: t('nav.faq') },
+        { href: '/pricing', label: t('pricing.breadcrumbPricing') },
         { href: '#launch', label: t('nav.mainnetUpdates') },
       ]}
       primary={
         signedIn
           ? { label: t('nav.openDashboard'), href: '/dashboard' }
-          : { label: t('nav.login'), onClick: onLogin }
+          : { label: t('nav.login'), onClick: onLogin, quiet: true }
       }
       controls={
         <>
@@ -80,12 +81,12 @@ export default function LandingHeader({ signedIn, network, onSwitchNetwork, onLo
       sheetExtras={(close) => (
         <>
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[13px] text-mist-3">Language</span>
+            <span className="text-[15px] text-mist-3">Language</span>
             <LocaleSwitcher compact variant="glass" />
           </div>
           {showNetworkSwitch && (
             <div className="space-y-3">
-              <span className="block text-[13px] text-mist-3">
+              <span className="block text-[15px] text-mist-3">
                 {t('nav.viewing', { network: networkName })}
               </span>
               {networkControl('lg', close)}

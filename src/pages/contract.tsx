@@ -18,7 +18,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import localFont from 'next/font/local';
 import { getLocale, setLocale } from '../lib/i18n';
 import { isLegalLocale, type LegalLocale } from '../lib/legal-acceptance';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '../lib/constants';
@@ -33,14 +32,6 @@ import type { ChainCheck } from '../lib/contract-chain-check';
 import { LegalFooter } from '../components/LegalFooter';
 import { Seo } from '../components/Seo';
 import { breadcrumbs } from '../lib/structured-data';
-
-// Manrope's variable Latin file, bundled (src/fonts, SIL OFL 1.1) so a build never downloads it; see src/lib/fonts.ts.
-const bodyFont = localFont({
-  src: '../fonts/manrope/manrope-latin-wght-normal.woff2',
-  weight: '200 800',
-  style: 'normal',
-  display: 'swap',
-});
 
 /** 'loading' until the browser has asked /api/contract-status. */
 export type ChainView = ChainCheck['status'] | 'loading';
@@ -173,9 +164,9 @@ export function formatContractDate(iso: string, lang: LegalLocale): string {
 type Tone = 'good' | 'bad' | 'wait';
 
 const TONE_CLASS: Record<Tone, string> = {
-  good: 'border-emerald-300 bg-emerald-50 text-emerald-900',
-  bad: 'border-red-300 bg-red-50 text-red-900',
-  wait: 'border-amber-300 bg-amber-50 text-amber-900',
+  good: 'bg-leaf-50 text-leaf-800',
+  bad: 'bg-camwood-50 text-camwood-800',
+  wait: 'bg-amber-50 text-amber-900',
 };
 
 const TONE_MARK: Record<Tone, string> = { good: '✓', bad: '✕', wait: '…' };
@@ -185,7 +176,7 @@ function StatusLine({ tone, testId, children }: { tone: Tone; testId: string; ch
     <p
       data-testid={testId}
       data-tone={tone}
-      className={`flex items-start gap-3 rounded-xl border p-3 text-sm font-semibold leading-relaxed ${TONE_CLASS[tone]}`}
+      className={`flex items-start gap-3 rounded-2xl px-4 py-3.5 text-base font-semibold leading-relaxed ${TONE_CLASS[tone]}`}
     >
       <span aria-hidden="true" className="mt-px shrink-0 text-base leading-none">
         {TONE_MARK[tone]}
@@ -195,7 +186,8 @@ function StatusLine({ tone, testId, children }: { tone: Tone; testId: string; ch
   );
 }
 
-const linkClass = 'font-semibold text-[#111827] underline underline-offset-4 hover:opacity-80';
+const linkClass =
+  'font-semibold text-gold underline underline-offset-4 hover:text-[#f0bd5e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold';
 
 export interface ContractCheckViewProps {
   site: SiteContractStatus;
@@ -232,12 +224,12 @@ export function ContractCheckView({ site, chain, lang, copied = false, onCopy }:
 
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight text-[#111827]">{t.title}</h1>
-      <p className="mt-3 text-sm leading-relaxed">{t.intro}</p>
-      {network === 'testnet' ? <p className="mt-2 text-sm leading-relaxed text-[#556070]">{t.testnetNote}</p> : null}
+      <h1 className="font-display text-[clamp(1.875rem,1.5rem+1.9vw,2.75rem)] font-bold leading-[1.08] tracking-tight text-mist">{t.title}</h1>
+      <p className="mt-4 max-w-prose text-[17px] leading-relaxed">{t.intro}</p>
+      {network === 'testnet' ? <p className="mt-2 text-base leading-relaxed text-mist-2">{t.testnetNote}</p> : null}
 
-      <section aria-labelledby="contract-status-title" className="mt-6 rounded-2xl border border-[#e6ddd1] bg-[#fbfaf7] p-5 sm:p-6">
-        <h2 id="contract-status-title" className="text-base font-semibold text-[#111827]">
+      <section aria-labelledby="contract-status-title" className="mt-8 rounded-2xl bg-night-tile p-5 sm:p-7">
+        <h2 id="contract-status-title" className="text-[21px] font-semibold leading-tight tracking-tight text-mist">
           {t.statusTitle}
         </h2>
         <div className="mt-3 space-y-2" role="status">
@@ -250,7 +242,7 @@ export function ContractCheckView({ site, chain, lang, copied = false, onCopy }:
         </div>
 
         {site.state === 'unapproved' || chain === 'mismatch' ? (
-          <p className="mt-3 text-sm">
+          <p className="mt-3 text-base">
             <a href={SUPPORT_MAILTO} className={linkClass}>
               {SUPPORT_EMAIL}
             </a>
@@ -258,10 +250,10 @@ export function ContractCheckView({ site, chain, lang, copied = false, onCopy }:
         ) : null}
 
         {latest ? (
-          <dl className="mt-5 space-y-4 text-sm">
+          <dl className="mt-5 space-y-4 text-base">
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">{t.addressLabel}</dt>
-              <dd data-testid="contract-approved-address" className="mt-1 break-all font-mono text-xs text-[#111827]">
+              <dt className="text-[15px] text-mist-2">{t.addressLabel}</dt>
+              <dd data-testid="contract-approved-address" className="mt-1 break-all font-mono text-base leading-relaxed text-mist">
                 {latest.packageId}
               </dd>
               <dd className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
@@ -290,51 +282,51 @@ export function ContractCheckView({ site, chain, lang, copied = false, onCopy }:
             </div>
             {site.state !== 'approved' && site.packageId ? (
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">{t.siteAddressLabel}</dt>
-                <dd data-testid="contract-site-address" className="mt-1 break-all font-mono text-xs text-[#111827]">
+                <dt className="text-[15px] text-mist-2">{t.siteAddressLabel}</dt>
+                <dd data-testid="contract-site-address" className="mt-1 break-all font-mono text-base leading-relaxed text-mist">
                   {site.packageId}
                 </dd>
               </div>
             ) : null}
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">{t.versionLabel}</dt>
-                <dd className="mt-1 font-semibold text-[#111827]">{latest.version}</dd>
+                <dt className="text-[15px] text-mist-2">{t.versionLabel}</dt>
+                <dd className="mt-1 font-semibold text-mist">{latest.version}</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">{t.publishedLabel}</dt>
-                <dd className="mt-1 font-semibold text-[#111827]">{formatContractDate(latest.publishedAt, lang)}</dd>
+                <dt className="text-[15px] text-mist-2">{t.publishedLabel}</dt>
+                <dd className="mt-1 font-semibold text-mist">{formatContractDate(latest.publishedAt, lang)}</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">{t.networkLabel}</dt>
-                <dd className="mt-1 font-semibold text-[#111827]">Sui {network}</dd>
+                <dt className="text-[15px] text-mist-2">{t.networkLabel}</dt>
+                <dd className="mt-1 font-semibold text-mist">Sui {network}</dd>
               </div>
             </div>
           </dl>
         ) : (
-          <p className="mt-4 text-sm text-[#556070]">{t.noContract}</p>
+          <p className="mt-4 text-base text-mist-2">{t.noContract}</p>
         )}
       </section>
 
       {latest ? (
         <>
-          <section aria-labelledby="contract-self-title" className="mt-4 rounded-xl border border-[#ddd5ca] bg-white p-4">
-            <h2 id="contract-self-title" className="text-sm font-semibold text-[#111827]">
+          <section aria-labelledby="contract-self-title" className="mt-10 border-t border-night-line pt-8">
+            <h2 id="contract-self-title" className="text-[21px] font-semibold leading-tight tracking-tight text-mist">
               {t.selfTitle}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#556070]">{t.selfIntro}</p>
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-[#556070]">
+            <p className="mt-2 text-base leading-relaxed text-mist-2">{t.selfIntro}</p>
+            <ol className="mt-2 list-decimal space-y-1 ps-5 text-base leading-relaxed text-mist-2">
               <li>{t.self1}</li>
               <li>{t.self2}</li>
               <li>{t.self3}</li>
             </ol>
           </section>
 
-          <section aria-labelledby="contract-change-title" className="mt-4 rounded-xl border border-[#ddd5ca] bg-white p-4">
-            <h2 id="contract-change-title" className="text-sm font-semibold text-[#111827]">
+          <section aria-labelledby="contract-change-title" className="mt-10 border-t border-night-line pt-8">
+            <h2 id="contract-change-title" className="text-[21px] font-semibold leading-tight tracking-tight text-mist">
               {t.changeTitle}
             </h2>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-[#556070]">
+            <ul className="mt-2 list-disc space-y-1 ps-5 text-base leading-relaxed text-mist-2">
               <li>{t.change1}</li>
               <li>{t.change2}</li>
               <li>{t.change3}</li>
@@ -342,30 +334,30 @@ export function ContractCheckView({ site, chain, lang, copied = false, onCopy }:
               <li>{t.change5}</li>
             </ul>
             {site.upgradeCap && site.upgradeAuthority ? (
-              <dl className="mt-3 space-y-2 text-sm">
+              <dl className="mt-3 space-y-2 text-base">
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">{t.upgradeKeyLabel}</dt>
+                  <dt className="text-[15px] text-mist-2">{t.upgradeKeyLabel}</dt>
                   <dd className="mt-1">
                     <a
                       href={contractExplorerUrl(network, 'object', site.upgradeCap)}
                       target="_blank"
                       rel="noopener noreferrer"
                       title={site.upgradeCap}
-                      className={`font-mono text-xs ${linkClass}`}
+                      className={`font-mono text-[15px] ${linkClass}`}
                     >
                       {shortenId(site.upgradeCap)}
                     </a>
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#8a8578]">{t.holderLabel}</dt>
+                  <dt className="text-[15px] text-mist-2">{t.holderLabel}</dt>
                   <dd className="mt-1">
                     <a
                       href={contractExplorerUrl(network, 'account', site.upgradeAuthority)}
                       target="_blank"
                       rel="noopener noreferrer"
                       title={site.upgradeAuthority}
-                      className={`font-mono text-xs ${linkClass}`}
+                      className={`font-mono text-[15px] ${linkClass}`}
                     >
                       {shortenId(site.upgradeAuthority)}
                     </a>
@@ -375,54 +367,46 @@ export function ContractCheckView({ site, chain, lang, copied = false, onCopy }:
             ) : null}
           </section>
 
-          <section aria-labelledby="contract-history-title" className="mt-4 rounded-xl border border-[#ddd5ca] bg-white p-4">
-            <h2 id="contract-history-title" className="text-sm font-semibold text-[#111827]">
+          <section aria-labelledby="contract-history-title" className="mt-10 border-t border-night-line pt-8">
+            <h2 id="contract-history-title" className="text-[21px] font-semibold leading-tight tracking-tight text-mist">
               {t.historyTitle}
             </h2>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[520px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#e6ddd1] text-[11px] uppercase tracking-wide text-[#8a8578]">
-                    <th scope="col" className="py-2 pr-3 font-semibold">{t.historyVersion}</th>
-                    <th scope="col" className="py-2 pr-3 font-semibold">{t.historyDate}</th>
-                    <th scope="col" className="py-2 pr-3 font-semibold">{t.historyWhat}</th>
-                    <th scope="col" className="py-2 font-semibold">{t.historyAddress}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...site.versions].reverse().map((entry) => (
-                    <tr key={entry.version} className="border-b border-[#f1ece4] align-top text-[#556070]">
-                      <td className="py-2 pr-3 font-semibold text-[#111827]">
-                        {entry.version}
-                        {entry.version === latest.version ? (
-                          <span className="ml-2 rounded-full border border-[#ddd5ca] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-                            {t.tagNewest}
-                          </span>
-                        ) : null}
-                        {current && entry.version === current.version && current.version !== latest.version ? (
-                          <span className="ml-2 rounded-full border border-[#ddd5ca] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-                            {t.tagSite}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="whitespace-nowrap py-2 pr-3">{formatContractDate(entry.publishedAt, lang)}</td>
-                      <td className="py-2 pr-3">{entry.summary[lang]}</td>
-                      <td className="py-2">
-                        <a
-                          href={contractExplorerUrl(network, 'package', entry.packageId)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={entry.packageId}
-                          className={`font-mono text-xs ${linkClass}`}
-                        >
-                          {shortenId(entry.packageId)}
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {/* A list, not a table: nothing to scroll sideways on a phone. */}
+            <ol className="mt-3 divide-y divide-night-line border-b border-night-line">
+              {[...site.versions].reverse().map((entry) => (
+                <li key={entry.version} className="py-4">
+                  <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="font-semibold text-mist">
+                      <span className="font-normal text-mist-2">{t.historyVersion}</span> {entry.version}
+                    </span>
+                    {entry.version === latest.version ? (
+                      <span className="whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 text-sm font-semibold text-mist">
+                        {t.tagNewest}
+                      </span>
+                    ) : null}
+                    {current && entry.version === current.version && current.version !== latest.version ? (
+                      <span className="whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 text-sm font-semibold text-mist">
+                        {t.tagSite}
+                      </span>
+                    ) : null}
+                    <span className="ms-auto whitespace-nowrap text-[15px] text-mist-2">
+                      {formatContractDate(entry.publishedAt, lang)}
+                    </span>
+                  </p>
+                  <p className="mt-1.5 max-w-prose text-base leading-relaxed text-mist-2">{entry.summary[lang]}</p>
+                  <a
+                    href={contractExplorerUrl(network, 'package', entry.packageId)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={entry.packageId}
+                    aria-label={`${t.historyAddress}: ${entry.packageId}`}
+                    className={`mt-1 inline-flex min-h-[44px] items-center font-mono text-[15px] ${linkClass}`}
+                  >
+                    {shortenId(entry.packageId)}
+                  </a>
+                </li>
+              ))}
+            </ol>
           </section>
         </>
       ) : null}
@@ -495,19 +479,19 @@ export default function ContractCheckPage() {
         jsonLd={[breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Check the contract' }])]}
       />
 
-      <div className={`${bodyFont.className} min-h-screen bg-[#f6f2ea] text-[#374151]`}>
-        <header className="border-b border-[#e6ddd1] bg-[#f1ece4]/80">
-          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-            <nav className="flex items-center gap-4 text-sm">
-              <Link href="/" className="font-semibold text-[#111827] hover:underline">
+      <div className={`min-h-screen bg-night text-[17px] text-mist-2`}>
+        <header className="border-b border-night-line">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
+            <nav className="flex items-center gap-4 text-base">
+              <Link href="/" className="inline-flex min-h-[44px] items-center font-semibold text-mist hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
                 {t.home}
               </Link>
-              <span className="rounded-full border border-[#ddd5ca] bg-white px-3 py-1 font-semibold text-[#111827]">
+              <span className="inline-flex min-h-[44px] items-center rounded-full bg-white/10 px-4 font-semibold text-mist">
                 {t.title}
               </span>
             </nav>
             <div
-              className="inline-flex overflow-hidden rounded-full border border-[#ddd5ca] bg-white text-xs font-semibold"
+              className="inline-flex overflow-hidden rounded-full border border-white/25 text-[15px] font-semibold"
               role="group"
               aria-label="Language"
             >
@@ -519,8 +503,8 @@ export default function ContractCheckPage() {
                   aria-pressed={lang === code}
                   className={
                     lang === code
-                      ? 'bg-[#111827] px-3 py-1.5 text-white'
-                      : 'px-3 py-1.5 text-[#556070] hover:text-[#111827]'
+                      ? 'min-h-[44px] min-w-[48px] bg-mist px-3 text-night focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold'
+                      : 'min-h-[44px] min-w-[48px] px-3 text-mist-2 hover:text-mist focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold'
                   }
                 >
                   {code.toUpperCase()}
@@ -530,11 +514,11 @@ export default function ContractCheckPage() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6" lang={lang}>
+        <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-14" lang={lang}>
           <ContractCheckView site={site} chain={chain} lang={lang} copied={copied} onCopy={handleCopy} />
 
-          <div className="mt-8 border-t border-[#ddd5c9] pt-4">
-            <LegalFooter />
+          <div className="mt-12 border-t border-night-line pt-6">
+            <LegalFooter tone="dark" />
           </div>
         </main>
       </div>

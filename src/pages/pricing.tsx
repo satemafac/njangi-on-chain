@@ -36,7 +36,6 @@ import {
   Crown,
   Loader2,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -47,7 +46,7 @@ import type { Entitlements } from '@/lib/entitlement-gate';
 import { Seo } from '../components/Seo';
 import { breadcrumbs } from '../lib/structured-data';
 import { Breadcrumbs, MarketingShell } from '../components/marketing/ArticleLayout';
-import { goldButtonClass, quietButtonClass } from '../components/landing/ui';
+import { FaqList, goldButtonClass, quietButtonClass } from '../components/landing/ui';
 
 // Inline static read so Next.js substitutes the build-time value in the
 // client bundle (same one-line check as entitlement-gate.isBillingEnabled).
@@ -76,9 +75,9 @@ export const getStaticProps: GetStaticProps<PricingPageProps> = async () => {
 };
 
 // Apple pricing tiles on the public site's black system (see ArticleLayout).
-const planTileClass = 'relative flex flex-col rounded-[28px] bg-ink-surface p-7 sm:p-9';
-const noteTileClass = 'rounded-[20px] bg-white/[0.05]';
-const badgeClass = 'rounded-full px-3 py-1 text-[12px] font-medium';
+const planTileClass = 'relative flex flex-col rounded-2xl bg-ink-surface p-6 sm:p-9';
+const noteTileClass = 'rounded-2xl bg-white/[0.05]';
+const badgeClass = 'shrink-0 rounded-full px-3 py-1 text-[14px] font-medium';
 const primaryButtonClass = `${goldButtonClass} w-full`;
 const secondaryButtonClass = `${quietButtonClass} w-full`;
 
@@ -89,6 +88,8 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
   const [currentPlan, setCurrentPlan] = useState<'free' | 'premium' | null>(null);
   const [busyAction, setBusyAction] = useState<'checkout' | 'portal' | null>(null);
   const [showCancelledNotice, setShowCancelledNotice] = useState(false);
+  // The fee answer starts open: it is the one people come to this page for.
+  const [openFaq, setOpenFaq] = useState<Record<string, boolean>>({ fees: true });
 
   // Cancel URL from checkout points at /pricing?billing=cancelled.
   useEffect(() => {
@@ -279,38 +280,32 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
 
       <MarketingShell
         legacy={false}
+        quietHeaderAction
         headerControls={<LocaleSwitcher compact variant="glass" />}
         sheetExtras={() => (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[13px] text-mist-3">Language</span>
+            <span className="text-[15px] text-mist-3">Language</span>
             <LocaleSwitcher compact variant="glass" />
           </div>
         )}
       >
         {/* ================= HERO ================= */}
-        <header className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_460px_at_50%_-12%,rgba(232,176,75,0.10),transparent_64%)]"
-          />
-          <div className="relative mx-auto max-w-[980px] px-5 pb-14 pt-8 text-center sm:px-8 md:pb-20 md:pt-12">
+        <header>
+          <div className="mx-auto max-w-[1164px] px-5 pb-10 pt-6 sm:px-8 md:pb-16 md:pt-10">
             <Breadcrumbs
-              className="flex justify-center"
-              items={[
+                            items={[
                 { label: t('pricing.breadcrumbHome'), href: '/' },
                 { label: t('pricing.breadcrumbPricing') },
               ]}
             />
-            <p className="type-eyebrow mt-12 text-gold">{t('pricing.eyebrow')}</p>
-            <h1 className="type-hero mx-auto mt-3 max-w-[16ch] text-balance text-mist">
+            <h1 className="font-display text-[clamp(2.125rem,1.5rem+3vw,3.75rem)] font-semibold leading-[1.06] mt-6 max-w-[18ch] text-balance text-mist">
               {t('pricing.title')}
             </h1>
-            <p className="type-intro mx-auto mt-6 max-w-[40rem] text-balance text-mist-2">
+            <p className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-6 max-w-[40rem] text-balance text-mist-2">
               {t('pricing.subtitle')}
             </p>
             {!BILLING_ENABLED && (
-              <p className="mt-8 inline-flex items-center gap-2 rounded-full bg-gold/[0.12] px-4 py-2 text-[14px] font-medium text-gold-hi">
-                <Sparkles aria-hidden className="h-4 w-4" />
+              <p className="mt-6 max-w-[40rem] border-s-2 border-gold ps-4 text-[15px] font-medium leading-6 text-gold-hi">
                 {t('pricing.comingSoonBanner')}
               </p>
             )}
@@ -318,10 +313,10 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
         </header>
 
         {showCancelledNotice && (
-          <div className="mx-auto max-w-[980px] px-5 sm:px-8">
+          <div className="mx-auto max-w-[1164px] px-5 sm:px-8">
             <div
               role="status"
-              className="mb-8 flex items-start justify-between gap-4 rounded-[20px] bg-gold/[0.1] px-5 py-4 text-[14px] leading-6 text-gold-hi"
+              className="mb-8 flex items-start justify-between gap-4 rounded-2xl bg-gold/[0.1] px-5 py-4 text-[14px] leading-6 text-gold-hi"
             >
               <p>{t('pricing.cancelledNotice')}</p>
               <button
@@ -337,27 +332,27 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
         )}
 
         {/* ================= PLANS ================= */}
-        <main className="mx-auto max-w-[980px] px-5 pb-24 sm:px-8 md:pb-32">
+        <main className="mx-auto max-w-[1164px] px-5 pb-14 sm:px-8 md:pb-24">
           <div className="grid gap-4 md:grid-cols-2 md:gap-5">
             {/* Free tier */}
             <section className={planTileClass}>
               <div className="flex items-center justify-between gap-4">
-                <h2 className="type-tile text-mist">{t('pricing.free')}</h2>
+                <h2 className="font-display text-[clamp(1.375rem,1.25rem+0.5vw,1.625rem)] font-semibold leading-tight text-mist">{t('pricing.free')}</h2>
                 <span className={`${badgeClass} bg-white/[0.08] text-mist-2`}>
                   {t('pricing.alwaysFreeBadge')}
                 </span>
               </div>
               <div className="mt-6 flex items-baseline gap-2">
-                <span className="text-[3.5rem] font-semibold leading-none tracking-[-0.02em] text-mist">
+                <span className="font-display text-[3.25rem] font-bold leading-none text-mist">
                   $0
                 </span>
-                <span className="type-caption text-mist-3">{t('pricing.forever')}</span>
+                <span className="text-[15px] leading-6 text-mist-3">{t('pricing.forever')}</span>
               </div>
-              <p className="type-body mt-4 text-mist-2">{t('pricing.freeBlurb')}</p>
+              <p className="text-[17px] leading-7 mt-4 text-mist-2">{t('pricing.freeBlurb')}</p>
 
-              <ul className="mt-7 flex-1 space-y-3 border-t border-white/[0.08] pt-7">
+              <ul className="mt-7 flex-1 space-y-3 border-t border-night-line pt-7">
                 {freeFeatures.map((feature) => (
-                  <li key={feature} className="type-caption flex items-start gap-3 text-mist-2">
+                  <li key={feature} className="text-[15px] leading-6 flex items-start gap-3 text-mist-2">
                     <Check aria-hidden className="mt-0.5 h-4 w-4 flex-shrink-0 text-mist-3" strokeWidth={2.2} />
                     <span>{feature}</span>
                   </li>
@@ -366,7 +361,7 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
 
               <div className={`${noteTileClass} mt-7 flex items-start gap-3 p-4`}>
                 <ShieldCheck aria-hidden className="mt-0.5 h-4 w-4 flex-shrink-0 text-gold" />
-                <p className="type-fine text-mist-2">
+                <p className="text-[14px] leading-5 text-mist-2">
                   <span className="font-semibold text-mist">{t('pricing.alwaysFreeNoteLabel')}</span>{' '}
                   {t('pricing.alwaysFreeNoteBody')}
                 </p>
@@ -378,7 +373,7 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
                     {t('pricing.ctaGoToDashboard')}
                   </Link>
                 ) : (
-                  <Link href="/" className={secondaryButtonClass}>
+                  <Link href="/" className={BILLING_ENABLED ? secondaryButtonClass : primaryButtonClass}>
                     {t('pricing.ctaGetStarted')}
                   </Link>
                 )}
@@ -386,14 +381,9 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
             </section>
 
             {/* Premium tier */}
-            <section className={`${planTileClass} ring-1 ring-gold/35`}>
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full"
-                style={{ background: 'radial-gradient(closest-side, rgba(232,176,75,0.14), transparent)' }}
-              />
+            <section className={`${planTileClass} border border-gold/40`}>
               <div className="relative flex items-center justify-between gap-4">
-                <h2 className="type-tile flex items-center gap-2 text-mist">
+                <h2 className="font-display text-[clamp(1.375rem,1.25rem+0.5vw,1.625rem)] font-semibold leading-tight flex items-center gap-2 text-mist">
                   <Crown aria-hidden className="h-5 w-5 text-gold" />
                   {t('pricing.premium')}
                 </h2>
@@ -402,7 +392,7 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
                     {t('pricing.comingSoon')}
                   </span>
                 ) : currentPlan === 'premium' ? (
-                  <span className={`${badgeClass} bg-[#30d158]/[0.14] text-[#30d158]`}>
+                  <span className={`${badgeClass} bg-[#86BC8E]/[0.14] text-[#86BC8E]`}>
                     {t('pricing.yourPlan')}
                   </span>
                 ) : (
@@ -412,62 +402,57 @@ export default function PricingPage({ freeTier, premiumTier }: PricingPageProps)
                 )}
               </div>
               <div className="relative mt-6 flex items-baseline gap-2">
-                <span className="text-[3.5rem] font-semibold leading-none tracking-[-0.02em] text-mist">
+                <span className="font-display text-[3.25rem] font-bold leading-none text-mist">
                   {PREMIUM_PRICE_LABEL}
                 </span>
-                <span className="type-caption text-mist-3">{t('pricing.perMonth')}</span>
+                <span className="text-[15px] leading-6 text-mist-3">{t('pricing.perMonth')}</span>
               </div>
-              <p className="type-body relative mt-4 text-mist-2">{t('pricing.premiumBlurb')}</p>
+              <p className="text-[17px] leading-7 mt-4 text-mist-2">{t('pricing.premiumBlurb')}</p>
 
-              <ul className="relative mt-7 flex-1 space-y-3 border-t border-white/[0.08] pt-7">
+              <ul className="relative mt-7 flex-1 space-y-3 border-t border-night-line pt-7">
                 {premiumFeatures.map((feature) => (
-                  <li key={feature} className="type-caption flex items-start gap-3 text-mist-2">
+                  <li key={feature} className="text-[15px] leading-6 flex items-start gap-3 text-mist-2">
                     <Check aria-hidden className="mt-0.5 h-4 w-4 flex-shrink-0 text-gold" strokeWidth={2.2} />
                     <span>{feature}</span>
                   </li>
                 ))}
               </ul>
 
-              <p className="type-fine relative mt-7 text-mist-3">{t('pricing.billedMonthly')}</p>
+              <p className="text-[14px] leading-5 mt-7 text-mist-3">{t('pricing.billedMonthly')}</p>
 
               <div className="relative mt-4">{premiumCta}</div>
             </section>
           </div>
 
           {/* Non-custodial assurance */}
-          <section className="mt-5 rounded-[28px] bg-ink-surface p-7 sm:p-9">
-            <div className="flex items-start gap-4">
-              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-gold/[0.12] text-gold">
-                <ShieldCheck aria-hidden className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-[21px] font-semibold tracking-[0.011em] text-mist">
-                  {t('pricing.assuranceTitle')}
-                </h2>
-                <p className="type-body mt-2 max-w-3xl text-mist-2">{t('pricing.assuranceBody')}</p>
-              </div>
-            </div>
+          <section className="mt-12 border-t border-night-line pt-10 md:mt-16">
+            <h2 className="font-display text-[clamp(1.5rem,1.3rem+0.9vw,2rem)] font-semibold leading-[1.12] text-mist">
+              {t('pricing.assuranceTitle')}
+            </h2>
+            <p className="mt-3 max-w-3xl text-[17px] leading-7 text-mist-2">{t('pricing.assuranceBody')}</p>
           </section>
 
           {/* Mini FAQ */}
-          <section className="mt-24 md:mt-32">
-            <h2 className="type-section text-center text-balance text-mist">{t('pricing.faqTitle')}</h2>
-            <div className="mt-12 grid gap-4 md:grid-cols-2 md:gap-5">
-              {(['whoPays', 'cancel', 'fees', 'gas'] as const).map((key) => (
-                <div key={key} className="rounded-[28px] bg-ink-surface p-7 sm:p-8">
-                  <h3 className="text-[19px] font-semibold tracking-[0.012em] text-mist">
-                    {t(`pricing.faq.${key}.q`)}
-                  </h3>
-                  <p className="type-body mt-3 text-mist-2">{t(`pricing.faq.${key}.a`)}</p>
-                </div>
-              ))}
+          <section className="mt-14 md:mt-24">
+            <h2 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] text-mist">{t('pricing.faqTitle')}</h2>
+            <div className="mt-6 max-w-[860px]">
+              <FaqList
+                idPrefix="pricing-faq"
+                items={(['whoPays', 'cancel', 'fees', 'gas'] as const).map((key) => ({
+                  id: key,
+                  question: t(`pricing.faq.${key}.q`),
+                  answer: t(`pricing.faq.${key}.a`),
+                }))}
+                open={openFaq}
+                onToggle={(id) => setOpenFaq((prev) => ({ ...prev, [id]: !prev[id] }))}
+              />
             </div>
           </section>
         </main>
 
         {/* ================= DISCLAIMER ================= */}
         <aside className="px-5 pb-16 sm:px-8">
-          <p className="type-fine mx-auto max-w-[44rem] text-center text-mist-3">
+          <p className="mx-auto max-w-[1100px] text-[14px] leading-5 text-mist-3">
             {t('pricing.footerDisclaimer')}
           </p>
         </aside>

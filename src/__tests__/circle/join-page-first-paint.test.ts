@@ -25,7 +25,7 @@ describe('join page first paint', () => {
 
   it('shows the server read while the page reads, and the spinner only without one', () => {
     expect(page).toMatch(/\{loading && invitePreview\?\.name \? \(/);
-    expect(page).toMatch(/\) : loading \? \(\s*<>\s*<div className="border-b border-\[#ece4d7\] px-6 py-8 sm:px-8">\s*<span className=\{eyebrowClass\}>Join circle<\/span>/);
+    expect(page).toMatch(/\) : loading \? \(\s*<Screen\s+width="narrow"\s+stage=\{\s*<StageHeader back=\{back\} title="Opening your invitation">/);
     // Rows appear only for what the server read; no default terms.
     expect(page).toContain('{invitePreview.contributionUsd !== null ? (');
     expect(page).toContain('{inviteTerms && inviteTerms.depositUsd !== null ? (');

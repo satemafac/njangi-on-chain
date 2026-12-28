@@ -14,9 +14,10 @@
 //  * "Share your story" is a quote with an explicit marketing-consent
 //    checkbox; nothing is stored without it (see /api/testimonials).
 //
-// Visual language mirrors VerificationRequiredModal / BillingUpsellModal
-// (paper surface, ink text, pill buttons) so the moment feels like the
-// product, and the confetti is the same restrained kind GoalCelebration uses.
+// Visual language is the design system's sheet (docs/design-system.md): a
+// bottom sheet on a phone, a centred panel on a larger screen. The moment
+// itself is the ring closing in gold around the amount, once; with reduced
+// motion the ring is simply closed.
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -25,6 +26,7 @@ import { CheckCircle2, Copy, MessageSquareQuote, PlusCircle, X } from 'lucide-re
 import { toast } from 'react-hot-toast';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { buildShareText } from '@/lib/payout-share-text';
+import { buttonClass, WovenBand } from '@/components/njangi';
 
 export interface PayoutCelebrationProps {
   open: boolean;
@@ -117,108 +119,131 @@ export function PayoutCelebration({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#14161c]/50 backdrop-blur-sm" />
+        <Dialog.Overlay className="sheet-scrim fixed inset-0 z-[80] bg-night/60" />
         <Dialog.Content
-          className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[28px] border border-[#dfd6ca] bg-[#fbfaf7] p-6 shadow-[0_28px_80px_-40px_rgba(15,23,42,0.45)] sm:p-7"
+          className="sheet-up fixed inset-x-0 bottom-0 z-[81] flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[28px] bg-paper text-soot shadow-2xl focus:outline-none sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[86dvh] sm:max-w-md sm:rounded-[28px]"
           aria-describedby="payout-celebration-desc"
         >
-          {!reduceMotion && mode === 'moment' ? (
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 overflow-hidden">
-              {Array.from({ length: 14 }).map((_, i) => (
-                <span
-                  key={i}
-                  className="absolute block h-2 w-2 rounded-sm"
-                  style={{
-                    left: `${6 + i * 6.5}%`,
-                    top: '-8px',
-                    background: i % 3 === 0 ? '#E8B04B' : i % 3 === 1 ? '#3f7d54' : '#171923',
-                    animation: `njangi-confetti-fall ${1.6 + (i % 4) * 0.3}s ease-in ${(i % 5) * 0.12}s both`,
-                    transform: `rotate(${(i * 37) % 360}deg)`,
-                    opacity: 0.85,
-                  }}
-                />
-              ))}
-              <style>{`@keyframes njangi-confetti-fall { to { transform: translateY(120px) rotate(200deg); opacity: 0; } }`}</style>
-            </div>
-          ) : null}
-
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {mode === 'moment' ? (
             <>
-              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#e9dcb8] bg-[#fbf3df]">
-                <CheckCircle2 className="h-5 w-5 text-[#b9832a]" />
+              {/* The pot, come round to its member: the ring closes in gold
+                  once, and stays closed. With reduced motion it is simply
+                  closed. */}
+              <div className="bg-night px-6 pb-5 pt-6 text-center text-mist">
+                <div className="relative mx-auto h-36 w-36">
+                  <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
+                    <circle cx="60" cy="60" r="52" fill="none" stroke="#2B251D" strokeWidth="9" />
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="52"
+                      fill="none"
+                      stroke="#E8B04B"
+                      strokeWidth="9"
+                      strokeLinecap="round"
+                      strokeDasharray="327"
+                      strokeDashoffset="0"
+                      style={reduceMotion ? undefined : { animation: 'njangi-ring-close 0.9s cubic-bezier(0.3, 0, 0.2, 1) both' }}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center px-6">
+                    <CheckCircle2 aria-hidden className="h-6 w-6 text-gold" />
+                    <span className="mt-1.5 font-display text-2xl font-bold leading-none tracking-tight [overflow-wrap:anywhere]">
+                      {amount}
+                    </span>
+                  </div>
+                  {!reduceMotion ? (
+                    <style>{`@keyframes njangi-ring-close { from { stroke-dashoffset: 327; } to { stroke-dashoffset: 0; } }`}</style>
+                  ) : null}
+                </div>
               </div>
-              <Dialog.Title className="mt-4 pr-8 text-2xl font-semibold tracking-[-0.03em] text-[#171923]">
+              <WovenBand />
+              <div className="px-6 pb-6 pt-6">
+              <Dialog.Title className="pe-8 font-display text-[1.75rem] font-bold leading-tight text-soot">
                 You&apos;ve been paid.
               </Dialog.Title>
               <Dialog.Description
                 id="payout-celebration-desc"
-                className="mt-2 text-sm leading-6 text-[#5d6674]"
+                className="mt-2 text-base leading-relaxed text-soot-2"
               >
                 Your circle paid in, and the pot came to you on schedule. Nobody held it
                 along the way.
               </Dialog.Description>
 
-              <dl className="mt-5 grid grid-cols-2 gap-3 rounded-[18px] border border-[#e9e1d6] bg-white p-4">
-                <div>
-                  <dt className="text-[11px] uppercase tracking-[0.14em] text-[#8b8578]">Your payout</dt>
-                  <dd className="mt-1 text-lg font-semibold text-[#171923]">{amount}</dd>
+              <dl className="mt-5 divide-y divide-paper-line border-y border-paper-line text-base">
+                <div className="flex items-baseline justify-between gap-5 py-3">
+                  <dt className="text-soot-2">Your payout</dt>
+                  <dd className="text-end font-semibold text-soot">{amount}</dd>
                 </div>
                 {roundNo !== null ? (
-                  <div>
-                    <dt className="text-[11px] uppercase tracking-[0.14em] text-[#8b8578]">Round</dt>
-                    <dd className="mt-1 text-lg font-semibold text-[#171923]">{roundNo}</dd>
+                  <div className="flex items-baseline justify-between gap-5 py-3">
+                    <dt className="text-soot-2">Round</dt>
+                    <dd className="text-end font-semibold text-soot">{roundNo}</dd>
                   </div>
                 ) : null}
                 {circleName ? (
-                  <div className="col-span-2">
-                    <dt className="text-[11px] uppercase tracking-[0.14em] text-[#8b8578]">Circle</dt>
-                    <dd className="mt-1 text-sm font-medium text-[#171923]">{circleName}</dd>
+                  <div className="flex items-baseline justify-between gap-5 py-3">
+                    <dt className="text-soot-2">Circle</dt>
+                    <dd className="min-w-0 text-end font-semibold text-soot [overflow-wrap:anywhere]">{circleName}</dd>
                   </div>
                 ) : null}
               </dl>
 
+              <p className="mt-4 text-base leading-relaxed text-soot-2">
+                It is in your wallet now.
+              </p>
+
               <div className="mt-6 flex flex-col gap-3">
                 <button
                   type="button"
-                  onClick={() => setMode('story')}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1d2533] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#101723]"
+                  onClick={onClose}
+                  className={buttonClass({ tone: 'gold', full: true })}
                 >
-                  <MessageSquareQuote className="h-4 w-4" />
+                  Done
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('story')}
+                  className={buttonClass({ tone: 'quiet', full: true })}
+                >
+                  <MessageSquareQuote aria-hidden className="h-4 w-4" />
                   Share your story
                 </button>
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <Link
                     href="/create-circle"
                     onClick={onClose}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-[#d5ccbf] bg-white px-5 py-2.5 text-sm font-semibold text-[#334155] transition-colors duration-200 hover:bg-[#f6f3ee]"
+                    className={`${buttonClass({ tone: 'quiet', size: 'sm' })} flex-1`}
                   >
-                    <PlusCircle className="h-4 w-4" />
+                    <PlusCircle aria-hidden className="h-4 w-4" />
                     Start your own circle
                   </Link>
                   <button
                     type="button"
                     onClick={onCopyCard}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-[#d5ccbf] bg-white px-5 py-2.5 text-sm font-semibold text-[#334155] transition-colors duration-200 hover:bg-[#f6f3ee]"
+                    className={`${buttonClass({ tone: 'quiet', size: 'sm' })} flex-1`}
                   >
-                    <Copy className="h-4 w-4" />
+                    <Copy aria-hidden className="h-4 w-4" />
                     Copy share text
                   </button>
                 </div>
-                <p className="text-center text-[11px] leading-5 text-[#8b8578]">
+                <p className="text-center text-sm leading-relaxed text-soot-3">
                   We never post on your behalf. Sharing is always your choice.
                 </p>
+              </div>
               </div>
             </>
           ) : null}
 
           {mode === 'story' ? (
-            <>
-              <Dialog.Title className="pr-8 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
+            <div className="px-6 pb-6 pt-7">
+              <Dialog.Title className="pe-8 font-display text-[1.75rem] font-bold leading-tight text-soot">
                 What has your circle meant to you?
               </Dialog.Title>
               <Dialog.Description
                 id="payout-celebration-desc"
-                className="mt-2 text-sm leading-6 text-[#5d6674]"
+                className="mt-2 text-base leading-relaxed text-soot-2"
               >
                 A sentence or two, in your own words. Real stories from real circles
                 are how other families find out this exists.
@@ -229,17 +254,18 @@ export function PayoutCelebration({
                 rows={4}
                 maxLength={QUOTE_MAX}
                 placeholder="For example: I run our family circle from Maryland now, and nobody has to hold the cash anymore."
-                className="mt-4 w-full rounded-[16px] border border-[#e9e1d6] bg-white p-3 text-sm leading-6 text-[#171923] outline-none focus:border-[#b9832a]"
+                aria-label="Your story"
+                className="mt-4 w-full rounded-2xl border border-slate-300 bg-white p-3 text-base leading-relaxed text-soot outline-none focus-visible:border-soot focus-visible:ring-2 focus-visible:ring-gold"
               />
-              <div className="mt-1 text-right text-[11px] text-[#8b8578]">
+              <div className="mt-1 text-end text-sm text-soot-3">
                 {quote.trim().length}/{QUOTE_MAX}
               </div>
-              <label className="mt-3 flex items-start gap-3 rounded-[16px] border border-[#e9e1d6] bg-white p-3 text-xs leading-5 text-[#4b5565]">
+              <label className="mt-3 flex items-start gap-3 rounded-2xl bg-paper-sunk p-4 text-[15px] leading-relaxed text-soot-2">
                 <input
                   type="checkbox"
                   checked={consent}
                   onChange={(e) => setConsent(e.target.checked)}
-                  className="mt-0.5 h-4 w-4"
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-[#1A150F]"
                 />
                 <span>
                   I agree that Njangi On-Chain may quote this story, with my first name
@@ -251,7 +277,7 @@ export function PayoutCelebration({
                 <button
                   type="button"
                   onClick={() => setMode('moment')}
-                  className="inline-flex items-center justify-center rounded-full border border-[#d5ccbf] bg-white px-5 py-2.5 text-sm font-semibold text-[#334155] hover:bg-[#f6f3ee]"
+                  className={buttonClass({ tone: 'quiet' })}
                 >
                   Back
                 </button>
@@ -259,22 +285,22 @@ export function PayoutCelebration({
                   type="button"
                   onClick={onSubmitStory}
                   disabled={submitting || !consent || quote.trim().length < QUOTE_MIN}
-                  className="inline-flex items-center justify-center rounded-full bg-[#1d2533] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#101723] disabled:opacity-50"
+                  className={buttonClass({ tone: 'ink' })}
                 >
                   {submitting ? 'Saving…' : 'Share my story'}
                 </button>
               </div>
-            </>
+            </div>
           ) : null}
 
           {mode === 'thanks' ? (
-            <>
-              <Dialog.Title className="pr-8 text-xl font-semibold tracking-[-0.03em] text-[#171923]">
+            <div className="px-6 pb-6 pt-7">
+              <Dialog.Title className="pe-8 font-display text-[1.75rem] font-bold leading-tight text-soot">
                 Thank you.
               </Dialog.Title>
               <Dialog.Description
                 id="payout-celebration-desc"
-                className="mt-2 text-sm leading-6 text-[#5d6674]"
+                className="mt-2 text-base leading-relaxed text-soot-2"
               >
                 Your story is saved. A person reads every one before anything is shared,
                 and you can withdraw it from your record page whenever you like.
@@ -283,21 +309,22 @@ export function PayoutCelebration({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex items-center justify-center rounded-full bg-[#1d2533] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#101723]"
+                  className={buttonClass({ tone: 'ink' })}
                 >
                   Done
                 </button>
               </div>
-            </>
+            </div>
           ) : null}
 
+          </div>
           <Dialog.Close asChild>
             <button
               type="button"
               onClick={onClose}
-              className="absolute right-5 top-5 rounded-full border border-[#e5ddd2] bg-white p-2 text-[#667085] transition-colors duration-200 hover:text-[#171923]"
+              className={`absolute end-3 top-3 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${mode === 'moment' ? 'text-mist hover:bg-white/10' : 'text-soot-2 hover:bg-paper-sunk'}`}
             >
-              <X className="h-4 w-4" />
+              <X aria-hidden className="h-5 w-5" />
               <span className="sr-only">Close</span>
             </button>
           </Dialog.Close>
