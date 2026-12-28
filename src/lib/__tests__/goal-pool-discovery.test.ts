@@ -11,7 +11,7 @@ jest.mock('../circle-chain', () => ({
 }));
 jest.mock('../../services/sui-rpc-failover', () => ({ getPooledSuiClient: jest.fn() }));
 
-import { findGoalPoolsByAdmin, listGoalPoolContributors } from '../goal-pool-discovery';
+import { findGoalPoolsByAdmin, findGoalPoolsForMember, listGoalPoolContributors } from '../goal-pool-discovery';
 
 const ADMIN = '0x' + 'a'.repeat(64);
 const POOL = '0x' + 'b'.repeat(64);
@@ -60,5 +60,40 @@ describe('listGoalPoolContributors', () => {
     await expect(listGoalPoolContributors(client, 'testnet', POOL)).resolves.toEqual([
       { contributor: ADMIN, amount: '5' },
     ]);
+  });
+});
+
+describe('findGoalPoolsForMember', () => {
+  const ME = ADMIN;
+  const OTHER = '0x' + 'c'.repeat(64);
+  const opened = (pool: string, admin: string, beneficiary: string) => ({
+    parsedJson: { pool_id: pool, admin, beneficiary, name: pool, goal_kind: 0 },
+  });
+  const paid = (pool: string, contributor: string) => ({ parsedJson: { pool_id: pool, contributor, amount: '5' } });
+  const page = (data: unknown[]) => Promise.resolve({ data, hasNextPage: false, nextCursor: null });
+  const chain = (openedPage: () => Promise<unknown>, paidPage: () => Promise<unknown>) =>
+    ({
+      queryEvents: jest.fn(({ query }: { query: { MoveEventType: string } }) =>
+        query.MoveEventType.includes('ContributionRecorded') ? paidPage() : openedPage(),
+      ),
+    }) as never;
+
+  it('lists goals the member opened, receives or chipped in to, and says which', async () => {
+    const client = chain(
+      () => page([opened('0x4', ME, ME), opened('0x3', OTHER, OTHER), opened('0x2', OTHER, ME), opened('0x1', OTHER, OTHER)]),
+      () => page([paid('0x3', ME), paid('0x3', ME), paid('0x4', ME), paid('0x1', OTHER)]),
+    );
+    const pools = await findGoalPoolsForMember(client, 'testnet', ME);
+    expect(pools.map((p) => [p.poolId, p.roles])).toEqual([
+      ['0x4', ['organizer', 'receiver', 'contributor']],
+      ['0x3', ['contributor']],
+      ['0x2', ['receiver']],
+    ]);
+  });
+
+  it('throws when either read fails, rather than leaving goals out', async () => {
+    const some = () => page([opened('0x4', ME, ME)]);
+    await expect(findGoalPoolsForMember(chain(some, down), 'testnet', ME)).rejects.toThrow('503');
+    await expect(findGoalPoolsForMember(chain(down, () => page([])), 'testnet', ME)).rejects.toThrow('503');
   });
 });
