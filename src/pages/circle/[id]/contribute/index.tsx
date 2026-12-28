@@ -3,7 +3,9 @@ import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { toast } from 'react-hot-toast';
-import { AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { Button, ButtonLink, EmptyState, Facts, More, Notice, Screen, Section, Skeleton, StageHeader, Status, buttonClass } from '@/components/njangi';
+import type { EscrowStage } from '@/lib/cycle-escrow-collect';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { priceService } from '../../../../services/price-service';
 import {
@@ -71,6 +73,7 @@ import {
 import { RAMP_PROVIDER_LABELS, anyRampProviderEnabled, type RampProviderId } from '@/lib/ramp-geo';
 import { getCircleConfigFieldsFromDynamicFields } from '@/lib/circle-config';
 import { isRecoveryStopped, parseRecoveryStateValue } from '@/lib/circle-recovery-state';
+import { stopVoteFromConfig, stopVoteHref, type StopVoteReading } from '@/lib/dashboard-stop-vote';
 import {
   getMigrationLedgerFromDynamicFields,
   hasMemberAcknowledged,
@@ -205,6 +208,12 @@ interface Circle {
    * CircleConfig this page loads). Null when that state did not read.
    */
   stopped?: boolean | null;
+  /**
+   * A stop vote that is open or has passed, from the same CircleConfig read,
+   * as the circle page and the home page decide it (dashboard-stop-vote.ts).
+   * Shown as one notice that links to the vote; it changes nothing else here.
+   */
+  stopVote?: StopVoteReading;
 }
 
 // Define a type for the fields from the SUI object
@@ -347,14 +356,14 @@ const shortenAddress = (value: string): string =>
  */
 function NotRunningNote({ circle, depositPaid }: { circle: Circle; depositPaid: boolean }) {
   if (circle.stopped === true && !circle.isActive) {
-    return <p className="text-sm text-amber-700 font-medium">This circle is no longer running</p>;
+    return <p className="text-base font-medium text-amber-900">This circle is no longer running</p>;
   }
   return (
     <>
-      <p className="text-sm text-amber-700 font-medium">
+      <p className="text-base font-medium text-amber-900">
         {!circle.isActive ? "This circle hasn't started yet" : "Everyone has been paid once"}
       </p>
-      <p className="text-xs text-amber-600 mt-1">
+      <p className="mt-1 text-[15px] text-amber-800">
         {!depositPaid
           ? "You can still pay your security deposit before the circle starts, or while it's paused between laps."
           : circle.pausedAfterCycle
@@ -518,6 +527,9 @@ export default function ContributeToCircle() {
   // The signed-in member's part in the current round, reported by the
   // CycleEscrowPanel from the escrow itself (round-member-status.ts).
   const [roundStatus, setRoundStatus] = useState<RoundMemberStatus>('checking');
+  // The round's stage as the panel read it: the page title says "Collect your
+  // payout" only once the pot is full. A label; nothing signs from it.
+  const [roundStage, setRoundStage] = useState<{ stage: EscrowStage; recipient: string | null } | null>(null);
 
   // Add a state for tracking if user is current recipient
   const [isCurrentRecipient, setIsCurrentRecipient] = useState<boolean>(false);
@@ -1471,6 +1483,7 @@ export default function ContributeToCircle() {
         maxMembers: maxMembers, 
         pausedAfterCycle: isPausedAfterCycle,
         stopped: isRecoveryStopped(parseRecoveryStateValue(circleConfigFields)),
+        stopVote: stopVoteFromConfig(circleConfigFields, userAddress),
       });
       
       console.log('Contribute - Final walletId set in circle:', walletId);
@@ -3180,32 +3193,16 @@ export default function ContributeToCircle() {
     contributeSectionRefs.current[key] = element;
   };
 
-  const scrollToContributeSection = (key: ContributeSectionKey) => {
-    const target = contributeSectionRefs.current[key];
-    if (!target || typeof window === 'undefined') return;
-
-    const top = target.getBoundingClientRect().top + window.scrollY - 88;
-    window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' });
-  };
-
-  const pageSurfaceClass =
-    'rounded-[28px] border border-stone-200 bg-white shadow-[0_24px_70px_-42px_rgba(15,23,42,0.32)] sm:rounded-[32px]';
-  const sectionCardClass =
-    'rounded-[24px] border border-stone-200 bg-white px-4 py-4 shadow-[0_18px_50px_-38px_rgba(15,23,42,0.24)] sm:rounded-[28px] sm:px-6 sm:py-6';
-  const mutedPanelClass = 'rounded-[20px] border border-stone-200 bg-stone-50/80 p-3 sm:rounded-[24px] sm:p-5';
-  const warningPanelClass = 'rounded-[20px] border border-amber-200 bg-amber-50/75 p-3 sm:rounded-[24px] sm:p-5';
-  const successPanelClass = 'rounded-[20px] border border-emerald-200 bg-emerald-50/70 p-3 sm:rounded-[24px] sm:p-5';
-  const infoPanelClass = 'rounded-[20px] border border-sky-200 bg-sky-50/65 p-3 sm:rounded-[24px] sm:p-5';
-  const sectionTitleClass = 'text-xl font-semibold tracking-tight text-slate-950';
-  const sectionEyebrowClass = 'text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500';
-  const primaryActionClass =
-    'inline-flex items-center justify-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const secondaryActionClass =
-    'inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const subtleTagClass =
-    'inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-slate-600';
-  const mobileWorkspaceButtonClass =
-    'rounded-[18px] border border-stone-200 bg-white px-3 py-3 text-left transition hover:border-stone-300 hover:bg-stone-50 sm:rounded-[20px]';
+  const sectionCardClass = 'border-t border-paper-line py-8 first:border-t-0 first:pt-0';
+  const mutedPanelClass = 'rounded-2xl bg-paper-sunk p-4 sm:p-5';
+  const warningPanelClass = 'rounded-2xl bg-amber-50 p-4 sm:p-5';
+  const successPanelClass = 'rounded-2xl bg-leaf-50 p-4 sm:p-5';
+  const infoPanelClass = 'rounded-2xl bg-ndop-50 p-4 sm:p-5';
+  const sectionTitleClass = 'text-[21px] font-semibold leading-tight tracking-tight text-soot';
+  const sectionEyebrowClass = 'text-[15px] font-semibold text-soot-2';
+  const primaryActionClass = buttonClass({ tone: 'ink', size: 'sm' });
+  const payNowClass = buttonClass({ tone: 'gold' });
+  const secondaryActionClass = buttonClass({ tone: 'quiet', size: 'sm' });
   // With no record to go by (no pinned terms), "no deposit record" says
   // nothing about the viewer's deposit.
   const endedDepositView: EndedDepositView =
@@ -3235,6 +3232,10 @@ export default function ContributeToCircle() {
         stopped: circle?.stopped,
         checking: !circle,
       });
+  // A stop vote that is open or has passed, and the circle not stopped: the
+  // header says so in place of "Active", and one notice links to the vote.
+  const liveStopVote =
+    !endedCopy && (circle?.stopVote?.status === 'open' || circle?.stopVote?.status === 'passed') ? circle.stopVote : null;
   const roundStatusCopy = roundMemberStatusCopy(roundStatus);
   const paymentStatusLabel = endedCopy
     ? endedCopy.depositTag
@@ -3254,10 +3255,6 @@ export default function ContributeToCircle() {
     sui: userBalance,
     usdc: userUsdcBalance,
   });
-  const walletSummaryLabel = fetchingBalance ? 'Refreshing' : userAddress ? 'Connected' : 'Not ready';
-  const walletSummaryDetail = userAddress
-    ? `${userAddress.substring(0, 6)}...${userAddress.substring(userAddress.length - 4)}`
-    : 'Wallet unavailable';
   // This circle may have been running elsewhere before it joined. Marking a
   // member as already collected takes them out of this round's payout queue,
   // so nobody's turn is written off until every member confirms the same
@@ -3355,25 +3352,25 @@ export default function ContributeToCircle() {
     }
 
     return (
-      <div className="mb-4 rounded-[22px] border border-sky-200 bg-sky-50 p-4 sm:p-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-700">
+      <div className="mb-4 rounded-2xl bg-ndop-50 p-4 sm:p-5">
+        <p className="text-[15px] font-semibold text-sky-800">
           Before this circle starts
         </p>
         <h4 className="mt-2 text-lg font-semibold text-sky-950">
           Does this match where your circle is?
         </h4>
-        <p className="mt-2 text-sm leading-6 text-sky-900/80">
+        <p className="mt-2 text-[15px] leading-relaxed text-sky-900/80">
           Your organiser recorded that this circle has been running already.
           Everyone checks it before the first payout here, because it decides
           who is still owed a turn in this round.
         </p>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-[16px] border border-sky-200 bg-white p-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="rounded-xl bg-white p-3">
+            <p className="text-[15px] font-semibold text-soot-2">
               Already collected
             </p>
-            <ul className="mt-2 space-y-1 text-sm text-slate-700">
+            <ul className="mt-2 space-y-1 text-[15px] text-slate-700">
               {migrationRatification.alreadyCollected.length === 0 ? (
                 <li className="text-slate-500">Nobody yet</li>
               ) : (
@@ -3386,11 +3383,11 @@ export default function ContributeToCircle() {
               )}
             </ul>
           </div>
-          <div className="rounded-[16px] border border-sky-200 bg-white p-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="rounded-xl bg-white p-3">
+            <p className="text-[15px] font-semibold text-soot-2">
               Still to collect
             </p>
-            <ul className="mt-2 space-y-1 text-sm text-slate-700">
+            <ul className="mt-2 space-y-1 text-[15px] text-slate-700">
               {migrationRatification.stillWaiting.map((address, index) => (
                 <li key={address}>
                   {migrationRatification.alreadyCollected.length + index + 1}.{' '}
@@ -3402,7 +3399,7 @@ export default function ContributeToCircle() {
           </div>
         </div>
 
-        <p className="mt-3 text-sm text-sky-900/80">
+        <p className="mt-3 text-[15px] text-sky-900/80">
           {migrationLedger && migrationLedger.priorRoundsCompleted > 0
             ? `Your group also recorded ${migrationLedger.priorRoundsCompleted} full ${
                 migrationLedger.priorRoundsCompleted === 1 ? 'round' : 'rounds'
@@ -3422,13 +3419,13 @@ export default function ContributeToCircle() {
             {isConfirmingMigration ? 'Confirming...' : 'Yes, this is right'}
           </button>
         ) : (
-          <p className="mt-4 rounded-[16px] bg-white px-3 py-2 text-sm text-slate-600">
+          <p className="mt-4 rounded-xl bg-white px-3 py-2 text-[15px] text-slate-600">
             You confirm this in the same step as your security deposit below —
             one signature, both at once.
           </p>
         )}
 
-        <p className="mt-3 text-xs text-sky-900/70">
+        <p className="mt-3 text-sm text-sky-900/70">
           Not right? Ask your organiser to correct it. Changing it asks
           everyone to check again.
         </p>
@@ -3451,15 +3448,15 @@ export default function ContributeToCircle() {
           <p className={sectionEyebrowClass}>Circle ended</p>
           <h3 className={`${sectionTitleClass} mt-2`}>{endedCopy.heading}</h3>
           {endedCopy.ending && (
-            <p className="mt-2 text-sm leading-6 text-slate-600">{endedCopy.ending}</p>
+            <p className="mt-2 text-[15px] leading-relaxed text-slate-600">{endedCopy.ending}</p>
           )}
           <div
             className={`mt-4 ${
               endedCopy.tone === 'done' ? successPanelClass : endedCopy.tone === 'waiting' ? warningPanelClass : mutedPanelClass
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Your security deposit</p>
-            <p className="mt-2 text-sm leading-6 text-slate-800">{endedCopy.deposit}</p>
+            <p className="text-[15px] font-semibold text-slate-800">Your security deposit</p>
+            <p className="mt-2 text-[15px] leading-relaxed text-slate-800">{endedCopy.deposit}</p>
             {endedCopy.showCollectLink && typeof id === 'string' && (
               <Link href={`/circle/${id}`} className={`${secondaryActionClass} mt-3`}>
                 Go to the circle&apos;s page
@@ -3483,10 +3480,10 @@ export default function ContributeToCircle() {
       // Paid or not is unknown: offer no deposit payment, only a re-check.
       return (
         <div className={warningPanelClass}>
-          <p className="text-sm font-semibold text-amber-900">
+          <p className="text-[15px] font-semibold text-amber-900">
             Couldn&apos;t check your security deposit just now
           </p>
-          <p className="mt-1 text-sm leading-6 text-amber-800">
+          <p className="mt-1 text-[15px] leading-relaxed text-amber-800">
             The network did not answer, so this page cannot tell whether your
             deposit is paid. Try again in a moment.
           </p>
@@ -3572,13 +3569,13 @@ export default function ContributeToCircle() {
           <div>
             <p className={sectionEyebrowClass}>Payment</p>
             <h3 className={`${sectionTitleClass} mt-2`}>Pay Your Security Deposit</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-500">
+            <p className="mt-2 text-[15px] leading-relaxed text-slate-500">
               Pay your security deposit here, in {circleModeLabel}.
             </p>
           </div>
           <button
             onClick={handleRefreshContributionStatus}
-            className={`${secondaryActionClass} px-3 py-2 text-xs sm:text-sm`}
+            className={`${secondaryActionClass} px-3 py-2 text-sm `}
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="mr-2 h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -3592,16 +3589,16 @@ export default function ContributeToCircle() {
             Say so rather than leaving every payment button inert with no reason. */}
         {!circleWalletReady && (
           <div className={`${warningPanelClass} mb-4`}>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">Circle Wallet</p>
+            <p className="text-[15px] font-semibold text-amber-800">Circle Wallet</p>
             <h4 className="mt-2 font-semibold text-amber-950">Still loading this circle&apos;s wallet</h4>
-            <p className="mt-2 text-sm leading-6 text-amber-900/80">
+            <p className="mt-2 text-[15px] leading-relaxed text-amber-900/80">
               Payments stay disabled until the circle&apos;s wallet finishes loading. This usually clears in a
               moment; if it persists, refresh the status below.
             </p>
             <button
               type="button"
               onClick={handleRefreshContributionStatus}
-              className={`${secondaryActionClass} mt-3 px-3 py-2 text-xs sm:text-sm`}
+              className={`${secondaryActionClass} mt-3 px-3 py-2 text-sm `}
             >
               Retry loading circle details
             </button>
@@ -3622,17 +3619,17 @@ export default function ContributeToCircle() {
                 </svg>
               </div>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">Between laps</p>
+                <p className="text-[15px] font-semibold text-amber-800">Between laps</p>
                 <h4 className="mt-2 text-lg font-semibold text-amber-950">Everyone has been paid once</h4>
-                <p className="mt-2 text-sm leading-6 text-amber-900/80">
+                <p className="mt-2 text-[15px] leading-relaxed text-amber-900/80">
                   Every member has collected once in lap {currentCycle}, so the circle is paused. Shares can&apos;t be paid until the organizer starts the next lap.
                 </p>
                 {!userDepositPaid && (
-                  <p className="mt-3 text-sm font-medium text-amber-900">
+                  <p className="mt-3 text-[15px] font-medium text-amber-900">
                     You can still pay your security deposit while the circle is paused to prepare for the next lap.
                   </p>
                 )}
-                <p className="mt-3 text-sm text-amber-800">
+                <p className="mt-3 text-[15px] text-amber-800">
                   <span className="font-medium">Note:</span> Security deposits stay in place between laps. If yours is already paid, you will not be asked for it again when the organizer starts the next lap.
                 </p>
               </div>
@@ -3650,9 +3647,9 @@ export default function ContributeToCircle() {
                 </svg>
               </div>
               <div className="flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Current Role</p>
+                <p className="text-[15px] font-semibold text-emerald-800">Current Role</p>
                 <h4 className="mt-2 font-semibold text-emerald-950">You are the recipient for this round</h4>
-                <p className="mt-2 text-sm leading-6 text-emerald-900/80">
+                <p className="mt-2 text-[15px] leading-relaxed text-emerald-900/80">
                   You don&apos;t need to make a contribution for the current cycle because you are the member receiving the payout. Enjoy your payout!
                 </p>
               </div>
@@ -3670,9 +3667,9 @@ export default function ContributeToCircle() {
                 </svg>
               </div>
               <div className="flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Current Role</p>
+                <p className="text-[15px] font-semibold text-emerald-800">Current Role</p>
                 <h4 className="mt-2 font-semibold text-emerald-950">You already contributed for this round</h4>
-                <p className="mt-2 text-sm leading-6 text-emerald-900/80">
+                <p className="mt-2 text-[15px] leading-relaxed text-emerald-900/80">
                   Your contribution for this round has been recorded. You&apos;ll be able to contribute again in the next round.
                 </p>
               </div>
@@ -3690,9 +3687,9 @@ export default function ContributeToCircle() {
                 </svg>
               </div>
               <div className="flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-700">Wallet Payment</p>
+                <p className="text-[15px] font-semibold text-sky-800">Wallet Payment</p>
                 <h4 className="mt-2 font-semibold text-sky-950">Pay in SUI from your wallet</h4>
-                <p className="mt-2 text-sm leading-6 text-sky-900/80">
+                <p className="mt-2 text-[15px] leading-relaxed text-sky-900/80">
                   You have <span className="font-medium">{userBalance?.toFixed(4)} SUI</span> available.
                   This payment needs about <span className="font-medium">{currentSuiPaymentAmount.toFixed(4)} SUI</span> including slippage and gas.
                 </p>
@@ -3707,11 +3704,11 @@ export default function ContributeToCircle() {
                       isProcessing ||
                       isPayingDeposit
                     }
-                    className={`${primaryActionClass} w-full sm:w-auto`}
+                    className={`${payNowClass} w-full sm:w-auto`}
                   >
                     {(isProcessing || isPayingDeposit) ? (
                       <span className="flex items-center">
-                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
@@ -3733,7 +3730,7 @@ export default function ContributeToCircle() {
                   </button>
                 </div>
                 {!hasEnoughSuiForCurrentPayment && (
-                  <p className="mt-2 text-xs text-amber-700">
+                  <p className="mt-2 text-sm text-amber-700">
                     Your SUI balance is short for this payment. Use the assist option below to top up or convert before retrying.
                   </p>
                 )}
@@ -3752,9 +3749,9 @@ export default function ContributeToCircle() {
                 </svg>
               </div>
               <div className="flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700">Wallet Payment</p>
+                <p className="text-[15px] font-semibold text-emerald-800">Wallet Payment</p>
                 <h4 className="mt-2 font-semibold text-emerald-950">Use USDC from your wallet</h4>
-                <p className="mt-2 text-sm leading-6 text-emerald-900/80">
+                <p className="mt-2 text-[15px] leading-relaxed text-emerald-900/80">
                   You have enough USDC to pay your security deposit.
                   {userUsdcBalanceText && (
                     <>
@@ -3768,11 +3765,11 @@ export default function ContributeToCircle() {
                     disabled={!circleWalletReady ||
                             (userDepositPaid && (!circle?.isActive || circle?.pausedAfterCycle || userHasContributed || isCurrentRecipient)) ||
                             (!userDepositPaid && (circle?.securityDepositUsd || 0) <= 0)}
-                    className={`${primaryActionClass} w-full sm:w-auto`}
+                    className={`${payNowClass} w-full sm:w-auto`}
                   >
                     {directDepositProcessing ? (
                       <span className="flex items-center">
-                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
@@ -3810,23 +3807,23 @@ export default function ContributeToCircle() {
                 <div className="flex-1">
                   <p className={sectionEyebrowClass}>Auto Assist</p>
                   <h4 className="mt-2 font-semibold text-slate-950">Convert SUI to USDC and pay</h4>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">
+                  <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
                     One click swaps only the missing USDC first, then submits your {paymentLabel.toLowerCase()} once the swap confirms.
                   </p>
-                  <p className="mt-2 text-xs text-slate-600">
+                  <p className="mt-2 text-sm text-slate-600">
                     Estimated SUI input: <span className="font-semibold">{getOneClickSwapAmountSui().toFixed(4)} SUI</span> for{' '}
                     <span className="font-semibold">{formatUSD(currentUsdcShortfall)} USDC</span> shortfall.
                   </p>
                   {isOneClickSwapQuoteLoading && (
-                    <p className="mt-2 text-xs text-slate-600">Refreshing live Cetus quote...</p>
+                    <p className="mt-2 text-sm text-slate-600">Refreshing live Cetus quote...</p>
                   )}
                   {oneClickSwapQuote && (
-                    <p className="mt-2 text-xs text-slate-600">
+                    <p className="mt-2 text-sm text-slate-600">
                       Live quote price impact: <span className="font-semibold">{oneClickSwapQuote.priceImpact.toFixed(2)}%</span>
                     </p>
                   )}
                   {oneClickSwapQuoteError && (
-                    <p className="mt-2 text-xs text-amber-700">{oneClickSwapQuoteError}</p>
+                    <p className="mt-2 text-sm text-amber-700">{oneClickSwapQuoteError}</p>
                   )}
                   <button
                     type="button"
@@ -3849,19 +3846,19 @@ export default function ContributeToCircle() {
                   </button>
 
                   {!hasSufficientSuiForOneClickSwap() && (
-                    <p className="mt-2 text-xs text-amber-700">
+                    <p className="mt-2 text-sm text-amber-700">
                       You need about {getOneClickQuotedSuiInput().toFixed(4)} SUI plus gas reserve to run this conversion.
                     </p>
                   )}
 
                   {oneClickSwapDigest && (
-                    <p className="mt-2 break-all text-xs text-slate-600">
+                    <p className="mt-2 break-all text-sm text-slate-600">
                       Tracking transaction: {oneClickSwapDigest}
                     </p>
                   )}
 
                   {oneClickSwapError && (
-                    <p className="mt-2 text-xs text-red-600">{oneClickSwapError}</p>
+                    <p className="mt-2 text-sm text-red-600">{oneClickSwapError}</p>
                   )}
                 </div>
               </div>
@@ -3880,27 +3877,27 @@ export default function ContributeToCircle() {
               <div className="flex-1">
                 <p className={sectionEyebrowClass}>Auto Assist</p>
                 <h4 className="mt-2 font-semibold text-slate-950">Convert USDC to SUI for this payment</h4>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
+                <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
                   Your wallet is short on SUI. This conversion tops up the payment gap and keeps a small reserve for swap execution.
                 </p>
-                <p className="mt-2 text-xs text-slate-600">
+                <p className="mt-2 text-sm text-slate-600">
                   Estimated conversion: <span className="font-semibold">{formatUSD(estimatedUsdcNeededForSuiSwap)} USDC</span> into
                   approximately <span className="font-semibold"> {quotedSuiOutputForAssistSwap.toFixed(4)} SUI</span>.
                 </p>
-                <p className="mt-2 text-xs text-slate-600">
+                <p className="mt-2 text-sm text-slate-600">
                   This target includes <span className="font-semibold">{TOKEN_ASSIST_SWAP_GAS_RESERVE_SUI.toFixed(4)} SUI</span> reserved for swap gas
                   and <span className="font-semibold"> {tokenAssistExecutionBufferSui.toFixed(4)} SUI</span> as an execution buffer.
                 </p>
                 {isTokenAssistQuoteLoading && (
-                  <p className="mt-2 text-xs text-slate-600">Refreshing live Cetus quote...</p>
+                  <p className="mt-2 text-sm text-slate-600">Refreshing live Cetus quote...</p>
                 )}
                 {tokenAssistQuote && (
-                  <p className="mt-2 text-xs text-slate-600">
+                  <p className="mt-2 text-sm text-slate-600">
                     Live quote price impact: <span className="font-semibold">{tokenAssistQuote.priceImpact.toFixed(2)}%</span>
                   </p>
                 )}
                 {tokenAssistQuoteError && (
-                  <p className="mt-2 text-xs text-amber-700">{tokenAssistQuoteError}</p>
+                  <p className="mt-2 text-sm text-amber-700">{tokenAssistQuoteError}</p>
                 )}
                 <button
                   type="button"
@@ -3918,13 +3915,13 @@ export default function ContributeToCircle() {
                 </button>
 
                 {tokenAssistSwapDigest && (
-                  <p className="mt-2 break-all text-xs text-slate-600">
+                  <p className="mt-2 break-all text-sm text-slate-600">
                     Swap submitted: {tokenAssistSwapDigest}
                   </p>
                 )}
 
                 {tokenAssistSwapError && (
-                  <p className="mt-2 text-xs text-red-600">{tokenAssistSwapError}</p>
+                  <p className="mt-2 text-sm text-red-600">{tokenAssistSwapError}</p>
                 )}
               </div>
             </div>
@@ -3939,7 +3936,7 @@ export default function ContributeToCircle() {
               <div>
                 <p className={sectionEyebrowClass}>Top Up</p>
                 <h4 className="mt-2 font-semibold text-slate-950">Top up your wallet to continue</h4>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
+                <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
                   You do not have enough {selectedPaymentCurrency} or convertible balance to cover this {paymentLabel.toLowerCase()} right now.
                 </p>
               </div>
@@ -3961,20 +3958,20 @@ export default function ContributeToCircle() {
               </div>
 
               {showInlineOnrampLauncher && (
-                <div className="rounded-[18px] border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+                <div className="rounded-2xl bg-white p-3 sm:p-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                      <p className="text-[15px] font-semibold text-soot-2">
                         Instant Onramp
                       </p>
-                      <p className="mt-1 text-sm text-slate-600">
+                      <p className="mt-1 text-[15px] text-slate-600">
                         Buy {coinbaseAssetIntent === 'SUI' ? 'SUI' : 'USDC on Sui'} without leaving this payment flow.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={closeInlineOnrampLauncher}
-                      className="text-xs text-slate-500 hover:text-slate-700"
+                      className="text-sm text-slate-500 hover:text-slate-700"
                     >
                       Close
                     </button>
@@ -4029,9 +4026,9 @@ export default function ContributeToCircle() {
         ) : (
           <>
           {!showPrimaryWalletActionCard && (
-          <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-4 sm:p-6">
+          <div className="rounded-2xl bg-paper-sunk p-4 sm:p-6">
             <div className="mb-6">
-              <p className="mb-2 text-sm text-slate-600">You are about to contribute:</p>
+              <p className="mb-2 text-[15px] text-slate-600">You are about to contribute:</p>
               <div className="flex items-center">
                 <span className="rounded-full border border-stone-200 bg-white px-4 py-2 text-xl font-semibold text-slate-950">
                   {formatUsdCentsAsUsdc(circle?.contributionAmountUsd || 0)} ({getValidContributionAmount().toFixed(4)} SUI)
@@ -4065,11 +4062,11 @@ export default function ContributeToCircle() {
               if (userBalance >= requiredAmount) return null;
               
               return (
-                <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-lg border border-red-200">
-                  <p className="text-sm font-medium">
+                <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-2xl">
+                  <p className="text-[15px] font-medium">
                     ⚠️ Your wallet balance is insufficient for this contribution.
                   </p>
-                  <p className="text-xs mt-1">
+                  <p className="text-sm mt-1">
                     Required base amount: {getValidContributionAmount().toFixed(4)} SUI<br/>
                     With slippage & fees: {requiredAmount.toFixed(4)} SUI<br/>
                     Available: {userBalance.toFixed(4)} SUI
@@ -4080,11 +4077,11 @@ export default function ContributeToCircle() {
 
             {/* Show detailed breakdown of contribution amount if deposit is paid */}
             {userDepositPaid && circle && getValidContributionAmount() > 0 && selectedPaymentCurrency === 'SUI' && (
-              <div className="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                <p className="text-sm font-medium text-blue-800">
+              <div className="mb-4 p-3 bg-blue-50 rounded-2xl">
+                <p className="text-[15px] font-medium text-blue-800">
                   Estimated amount needed for contribution:
                 </p>
-                <div className="text-blue-700 text-xs space-y-1 mt-2">
+                <div className="text-blue-700 text-sm space-y-1 mt-2">
                   <p>Base contribution: {getValidContributionAmount().toFixed(4)} SUI</p>
                   <p>+ Slippage ({DEFAULT_SLIPPAGE}%): {(getValidContributionAmount() * DEFAULT_SLIPPAGE / 100).toFixed(4)} SUI</p>
                   <p>+ Rate buffer ({BUFFER_PERCENTAGE}%): {(getValidContributionAmount() * BUFFER_PERCENTAGE / 100).toFixed(4)} SUI</p>
@@ -4104,7 +4101,7 @@ export default function ContributeToCircle() {
                     <p className="text-base font-medium text-amber-700 mb-1">
                       ⚠️ Security deposit required
                     </p>
-                    <p className="text-sm text-amber-600">
+                    <p className="text-[15px] text-amber-600">
                       You need to pay a security deposit of{' '}
                       {!circle ? (
                         'amount unavailable'
@@ -4115,7 +4112,7 @@ export default function ContributeToCircle() {
                       )}{' '}
                       before contributing.
                     </p>
-                    <p className="text-xs text-amber-500 mt-2 italic">
+                    <p className="text-sm text-amber-500 mt-2 italic">
                       Note: You post the security deposit once. It stays in place for every cycle and is not
                       collected again when the organizer starts the next lap.
                     </p>
@@ -4123,9 +4120,9 @@ export default function ContributeToCircle() {
                   
                   {/* Show the required amount including slippage and fees */}
                   {selectedPaymentCurrency === 'SUI' && userBalance !== null && circle && circle.securityDeposit > 0 && (
-                    <div className="rounded border border-blue-100 bg-blue-50 p-2 text-sm">
+                    <div className="rounded-xl bg-blue-50 p-2 text-[15px]">
                       <p className="font-medium text-blue-800">Estimated amount needed:</p>
-                      <div className="text-blue-700 text-xs space-y-1 mt-1">
+                      <div className="text-blue-700 text-sm space-y-1 mt-1">
                         <p>Base deposit: {getSecurityDepositInSui().toFixed(4)} SUI</p>
                         <p>+ Slippage ({DEFAULT_SLIPPAGE}%): {(getSecurityDepositInSui() * DEFAULT_SLIPPAGE / 100).toFixed(4)} SUI</p>
                         <p>+ Rate buffer ({BUFFER_PERCENTAGE}%): {(getSecurityDepositInSui() * BUFFER_PERCENTAGE / 100).toFixed(4)} SUI</p>
@@ -4139,9 +4136,9 @@ export default function ContributeToCircle() {
                   
                   {/* Show combined insufficient balance warning for both security deposit and contribution */}
                   {selectedPaymentCurrency === 'SUI' && userBalance !== null && circle && userBalance < getRequiredDepositAmount() && (
-                    <div className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-700">
+                    <div className="rounded-xl bg-red-50 p-2 text-[15px] text-red-700">
                       <p className="font-medium">Insufficient funds for security deposit</p>
-                      <p className="text-xs mt-1">
+                      <p className="text-sm mt-1">
                         You need {getRequiredDepositAmount().toFixed(4)} SUI for the security deposit (including slippage & fees), but your balance is only {userBalance.toFixed(4)} SUI.
                       </p>
                     </div>
@@ -4157,7 +4154,7 @@ export default function ContributeToCircle() {
                   >
                     {isPayingDeposit ? (
                       <span className="flex items-center justify-center">
-                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
@@ -4171,7 +4168,7 @@ export default function ContributeToCircle() {
                   </button>
                   
                   {/* Add note about payment sequence */}
-                  <p className="text-xs text-gray-600">
+                  <p className="text-sm text-gray-600">
                     Note: You must pay the security deposit before you can make contributions.
                     You get it back when the organizer closes the circle after everyone has had their turn.
                     It also comes back if the organizer removes you before the circle starts,
@@ -4185,30 +4182,30 @@ export default function ContributeToCircle() {
             {userDepositPaid && (
               <div className="mb-4 rounded-lg border p-3">
                 {selectedPaymentCurrency === 'USDC' ? (
-                  <div className="flex flex-col items-start space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 sm:flex-row sm:space-x-3 sm:space-y-0">
+                  <div className="flex flex-col items-start space-y-2 rounded-2xl bg-emerald-50 p-3 sm:flex-row sm:space-x-3 sm:space-y-0">
                     <div className="bg-green-100 rounded-full p-1 self-start">
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-green-600" viewBox="0 0 20 20" fill="currentColor">
                         <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                       </svg>
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-green-800">USDC selected (default)</p>
-                      <p className="text-xs text-green-700 mt-1">
+                      <p className="text-[15px] font-medium text-green-800">USDC selected (default)</p>
+                      <p className="text-sm text-green-700 mt-1">
                         Required: {formatUsdCentsAsUsdc(circle?.contributionAmountUsd || 0)}.
                         Available in wallet: {userUsdcBalance !== null ? `${formatUSD(userUsdcBalance)} USDC` : 'loading...'}.
                       </p>
                     </div>
                   </div>
                 ) : (
-                  <div className="flex flex-col items-start space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3 sm:flex-row sm:space-x-3 sm:space-y-0">
+                  <div className="flex flex-col items-start space-y-2 rounded-2xl bg-blue-50 p-3 sm:flex-row sm:space-x-3 sm:space-y-0">
                     <div className="bg-blue-100 rounded-full p-1 self-start">
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-blue-600" viewBox="0 0 20 20" fill="currentColor">
                         <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
                       </svg>
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-blue-800">SUI opt-in selected</p>
-                      <p className="text-xs text-blue-700 mt-1">
+                      <p className="text-[15px] font-medium text-blue-800">SUI opt-in selected</p>
+                      <p className="text-sm text-blue-700 mt-1">
                         This contribution will require {getValidContributionAmount().toFixed(4)} SUI from your wallet.
                       </p>
                     </div>
@@ -4221,7 +4218,7 @@ export default function ContributeToCircle() {
                 Members now contribute via the CycleEscrowPanel at the top of
                 this page (which calls njangi_cycle_escrow::contribute<T>).
                 The status block below is informational only. */}
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-[15px] text-emerald-900">
               <p className="font-semibold">Contribute in the round panel above</p>
               <p className="mt-1 text-emerald-800/90">
                 Pay your share through the green &ldquo;This round&rsquo;s pot&rdquo;
@@ -4233,7 +4230,7 @@ export default function ContributeToCircle() {
             
             {/* Add inactive or paused circle message */}
             {circle && (!circle.isActive || circle.pausedAfterCycle) && (
-              <div className="mt-3 p-3 bg-amber-50 rounded-lg border border-amber-200">
+              <div className="mt-3 p-3 bg-amber-50 rounded-2xl">
                 <NotRunningNote circle={circle} depositPaid={userDepositPaid} />
               </div>
             )}
@@ -4243,14 +4240,14 @@ export default function ContributeToCircle() {
           {showPrimaryWalletActionCard && (
             <div className="space-y-3">
               {circle && (!circle.isActive || circle.pausedAfterCycle) && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <div className="rounded-2xl bg-amber-50 p-3">
                   <NotRunningNote circle={circle} depositPaid={userDepositPaid} />
                 </div>
               )}
             </div>
           )}
 
-          <p className="text-center text-xs text-slate-500">
+          <p className="text-center text-sm text-slate-500">
             By contributing, you agree to the circle&apos;s terms and conditions.
           </p>
           </>
@@ -4263,56 +4260,172 @@ export default function ContributeToCircle() {
     return null;
   }
 
-  return (
-    <div className="min-h-screen bg-[#f6f3ee] text-slate-950 [background-image:radial-gradient(circle_at_top_left,_rgba(255,255,255,0.92),_transparent_30%),radial-gradient(circle_at_top_right,_rgba(226,232,240,0.7),_transparent_26%)]">
-      <main className="mx-auto max-w-7xl px-3 py-6 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => router.push('/dashboard')}
-            className={secondaryActionClass}
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            {t('contribute.backToDashboard')}
-          </button>
-          <div className="text-right">
-            <p className={sectionEyebrowClass}>{t('contribute.eyebrow')}</p>
-            <h1 className="mt-1 text-lg font-semibold text-slate-950 sm:text-xl">{t('contribute.title')}</h1>
-          </div>
-        </div>
+  // ── What the stage says. Display only: every status below is one the page
+  // or the round panel already worked out.
+  const walletKnown = walletBalancesRead && !depositStatusUnreadable;
+  const betweenLaps = circle?.isActive === true && circle.pausedAfterCycle === true;
+  const pageTitle: string = (() => {
+    if (!circle || loading) return t('contribute.workspaceEyebrow');
+    if (endedCopy) return 'Nothing to pay right now';
+    if (!walletKnown) return t('contribute.workspaceEyebrow');
+    if (!userDepositPaid) return 'Pay your security deposit';
+    // Between laps no round can be open: the last member's collect is what
+    // paused the circle.
+    if (betweenLaps) return 'Nothing to pay right now';
+    switch (roundStatus) {
+      case 'due':
+        return 'Pay your share';
+      case 'recipient':
+        return roundStage?.stage === 'full-waiting-for-claim' ? 'Collect your payout' : 'Your turn this round';
+      case 'checking':
+      case 'unknown':
+        return t('contribute.workspaceEyebrow');
+      default:
+        return 'Nothing to pay right now';
+    }
+  })();
+  const stageSentence: string | null = !(walletKnown && userDepositPaid)
+    ? null
+    : betweenLaps
+      ? "Everyone has been paid once. There's nothing to pay until the organizer starts the next lap."
+      : roundStatus !== 'due' && roundStatus !== 'checking' && roundStatus !== 'unknown'
+        ? roundStatusCopy.detail
+        : null;
+  // The security deposit as the stage's amount, until it is paid: the same
+  // figure the payment line names (mobilePaymentAmountLabel).
+  const depositHeroText: string | null =
+    circle && !endedCopy && walletKnown && !userDepositPaid && mobilePaymentAmountLabel
+      ? mobilePaymentAmountLabel.replace(/^Deposit: /, '')
+      : null;
+  // "Can I afford it?" in one line, from the balance and the amount the page
+  // already holds. Only a USDC amount is compared: a SUI payment also needs
+  // the network fee, which Pay checks itself before it builds anything.
+  const dueNow = 'baseUnits' in addFundsAmountDue ? addFundsAmountDue : null;
+  const dueApplies = dueNow !== null && (dueNow.purpose === 'deposit' || roundStatus === 'due');
+  const dueUsdc = dueApplies && dueNow.symbol === 'USDC' && circleModeLabel === 'USDC' ? Number(dueNow.baseUnits) / 1e6 : null;
+  const coversDue = dueUsdc !== null && userUsdcBalance !== null ? userUsdcBalance >= dueUsdc : null;
+  const dueWord = dueNow?.purpose === 'deposit' ? 'security deposit' : 'share';
+  const affordLine = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-testid="afford-line">
+      {fetchingBalance || !walletBalancesRead ? (
+        <Skeleton onNight className="h-6 w-56" />
+      ) : (
+        <p className="text-base leading-relaxed text-mist-2">
+          {walletBalance.headline !== null ? 'You have ' : 'Your balance: '}
+          <span className="font-semibold text-mist">{walletBalance.headline ?? "Couldn't check"}</span>
+          {walletBalance.headline !== null ? '.' : ''}
+          {coversDue === true ? ` That covers your ${dueWord}.` : ''}
+          {coversDue === false && dueUsdc !== null
+            ? ` Your ${dueWord} is ${formatCoinAmount(dueUsdc, 'USDC') ?? ''}.`
+            : ''}
+          {walletBalance.otherCoin && (
+            <span className="block text-[15px] text-mist-3">{walletBalance.otherCoin}</span>
+          )}
+        </p>
+      )}
+      {coversDue === false || (walletBalancesRead && walletBalance.headline === null) ? (
+        <Button size="sm" tone="quiet" onNight onClick={openAddFundsFromPicker}>
+          Add funds
+        </Button>
+      ) : null}
+    </div>
+  );
 
-        <div className={`${pageSurfaceClass} overflow-hidden`}>
-          <div className="border-b border-stone-200 px-4 py-5 sm:px-8 sm:py-8">
-            <div className="flex flex-col gap-6">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <p className={sectionEyebrowClass}>{t('contribute.workspaceEyebrow')}</p>
-                  <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
-                    {!loading && circle
-                      ? t('contribute.headingWithCircle', { circle: circle.name })
-                      : t('contribute.heading')}
-                  </h2>
+  return (
+    <>
+      <Screen
+        stage={
+          <div className="flex flex-col gap-7">
+            <StageHeader
+              back={{ href: '/dashboard', label: t('contribute.backToDashboard') }}
+              title={pageTitle}
+              status={
+                !loading && circle ? (
+                  liveStopVote ? (
+                    <Status onNight tone="attention">
+                      {liveStopVote.status === 'passed' ? 'Stop vote passed' : 'Stop vote open'}
+                    </Status>
+                  ) : (
+                    <Status onNight>{circleStatusLabel}</Status>
+                  )
+                ) : null
+              }
+            >
+              {!loading && circle ? (
+                <>
+                  <span className="font-semibold text-mist">{circle.name}</span>
+                  {' · '}Pays in {circleModeLabel}
                   {/* An ended circle has nothing left to pay in: say so, not "pay
                       your deposit and your shares". */}
                   {circleEnded ? (
-                    <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600" data-testid="contribute-blurb-ended">
+                    <span className="mt-1 block" data-testid="contribute-blurb-ended">
                       {t('contribute.blurb.ended')}
-                    </p>
+                    </span>
+                  ) : stageSentence ? (
+                    <span className="mt-1 block">{stageSentence}</span>
                   ) : (
-                    <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+                    <span className="mt-1 block">
                       {t('contribute.blurb')}
-                    </p>
+                    </span>
                   )}
-                </div>
-                {!loading && circle && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-                    <span className={subtleTagClass}>{circleStatusLabel}</span>
-                    <span className={subtleTagClass}>{paymentStatusLabel}</span>
-                    <span className={subtleTagClass}>Pays in {circleModeLabel}</span>
-                  </div>
-                )}
-              </div>
+                </>
+              ) : null}
+            </StageHeader>
 
-              {!loading && circle && typeof id === 'string' ? (
+            {!loading && circle && liveStopVote && typeof id === 'string' ? (
+              <div data-testid="contribute-stop-vote-notice">
+                <Notice
+                  tone="info"
+                  title={
+                    liveStopVote.status === 'passed'
+                      ? 'The vote to stop this circle passed'
+                      : 'A vote to stop this circle is open'
+                  }
+                  action={
+                    <ButtonLink href={stopVoteHref(id)} tone="quiet" size="sm">
+                      {liveStopVote.status === 'passed'
+                        ? 'See how to stop the circle'
+                        : liveStopVote.viewer === 'can-vote'
+                          ? 'Read and vote'
+                          : 'See the vote'}
+                    </ButtonLink>
+                  }
+                >
+                  {liveStopVote.status === 'passed'
+                    ? 'Anyone in the circle can now stop it, and stopping sends every security deposit back to the member who paid it.'
+                    : liveStopVote.viewer === 'can-vote'
+                      ? "Your vote is needed. Read what stopping means on the circle's page, then vote."
+                      : liveStopVote.viewer === 'voted'
+                        ? "You have voted. You can follow the vote on the circle's page."
+                        : "Only members who were active when it was called can vote, and you are not one of them. You can follow it on the circle's page."}{' '}
+                  Until the circle is stopped, shares can still be paid and payouts collected.
+                </Notice>
+              </div>
+            ) : null}
+
+            {loading ? (
+              <div className="space-y-3" aria-busy="true">
+                <Skeleton onNight className="h-11 w-52" />
+                <Skeleton onNight className="h-[52px] w-full rounded-full" />
+                <Skeleton onNight className="h-6 w-64" />
+              </div>
+            ) : null}
+
+            {!loading && circle && depositHeroText ? (
+              <div className="border-b border-white/10 pb-7">
+                <p className="text-base text-mist-2">Security deposit, paid once</p>
+                <p className="mt-1 font-display text-[clamp(2rem,1.6rem+2.4vw,2.75rem)] font-bold leading-[1.05] tracking-tight">
+                  {depositHeroText}
+                </p>
+                <p className="mt-2 max-w-prose text-base leading-relaxed text-mist-2">
+                  You pay it below, before your first share. It is held in this circle&apos;s wallet while the
+                  circle runs.
+                </p>
+                <div className="mt-4">{affordLine}</div>
+              </div>
+            ) : null}
+
+            {!loading && circle && typeof id === 'string' ? (
                 <CycleEscrowPanel
                   circleId={id}
                   network={getCurrentNetwork() as NetworkType}
@@ -4321,6 +4434,7 @@ export default function ContributeToCircle() {
                   memberNames={memberNameMap}
                   adminAddress={circle.admin}
                   onRoundStatusChange={setRoundStatus}
+                  onRoundStageChange={setRoundStage}
                   viewerAddress={userAddress}
                   // A collect can end the lap and pause the circle, and every
                   // pay or collect moves the wallet balance: re-read both
@@ -4336,385 +4450,244 @@ export default function ContributeToCircle() {
                   hideSettledRound={circleEnded}
                   // Pay short of the share offers the Add funds guide below.
                   onAddFunds={openAddFundsFromPicker}
+                  tone="night"
+                  afterAction={depositHeroText || circleEnded ? undefined : affordLine}
                 />
-              ) : null}
+            ) : null}
+          </div>
+        }
+      >
+        {loading ? (
+          <div className="space-y-4" aria-hidden>
+            <Skeleton className="h-7 w-40" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        ) : circle ? (
+          <>
+            {renderMigrationConfirmation()}
+            {renderContributionOptions()}
 
-              {!loading && circle && (
-                <div className="grid gap-3 md:hidden">
-                  <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-3 sm:p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className={sectionEyebrowClass}>Payment Snapshot</p>
-                        <p className="mt-1 text-sm text-slate-600">
-                          Your wallet, this circle and your payment at a glance.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => scrollToContributeSection('payment')}
-                        className="text-sm font-medium text-slate-600 transition hover:text-slate-950"
-                      >
-                        Open payment
-                      </button>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => scrollToContributeSection('wallet')}
-                        className={mobileWorkspaceButtonClass}
-                      >
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                          Wallet
-                        </p>
-                        <p className="mt-2 text-sm font-semibold text-slate-950">{walletSummaryLabel}</p>
-                        <p className="mt-1 truncate text-xs text-slate-500">{walletSummaryDetail}</p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollToContributeSection('circle')}
-                        className={mobileWorkspaceButtonClass}
-                      >
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                          Circle
-                        </p>
-                        <p className="mt-2 text-sm font-semibold text-slate-950">{circleStatusLabel}</p>
-                        <p className="mt-1 text-xs text-slate-500">Pays in {circleModeLabel}</p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollToContributeSection('payment')}
-                        className={`${mobileWorkspaceButtonClass} col-span-2`}
-                      >
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                          Payment
-                        </p>
-                        <p className="mt-2 text-sm font-semibold text-slate-950">{paymentStatusLabel}</p>
-                        {mobilePaymentAmountLabel && (
-                          <p className="mt-1 text-xs text-slate-500">{mobilePaymentAmountLabel}</p>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {!loading && circle && (
-                <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
-                  <div className={mutedPanelClass}>
-                    <p className={sectionEyebrowClass}>Contribution</p>
-                    <div className="mt-3 text-lg font-semibold text-slate-950">
+            <Section title="What you pay">
+              <Facts
+                items={[
+                  {
+                    label: 'Share each round',
+                    value: (
                       <CurrencyDisplay
                         localAmount={circle.contributionAmountLocal}
                         coin="contribution"
                         sui={circle.contributionAmount}
                         currencyType={circle.currencyType}
                       />
-                    </div>
-                    <p className="mt-2 text-sm text-slate-500">A member&apos;s share for one round.</p>
-                  </div>
-                  <div className={mutedPanelClass}>
-                    <p className={sectionEyebrowClass}>Deposit</p>
-                    <div className="mt-3 text-lg font-semibold text-slate-950">
+                    ),
+                    note: <>A member&apos;s share for one round.</>,
+                  },
+                  {
+                    label: 'Security deposit',
+                    value: (
                       <CurrencyDisplay
                         localAmount={circle.securityDepositLocal}
                         coin="deposit"
                         sui={circle.securityDeposit}
                         currencyType={circle.currencyType}
                       />
-                    </div>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {depositStatusUnreadable
-                        ? "Couldn't check your deposit just now."
-                        : userDepositPaid ? 'Security deposit already paid.' : 'Required before contributing.'}
+                    ),
+                    note: endedCopy
+                      ? endedCopy.depositLabel
+                      : fetchingBalance && !walletBalancesRead
+                        ? 'Checking…'
+                        : depositStatusUnreadable
+                          ? "Couldn't check your deposit just now."
+                          : userDepositPaid ? 'Security deposit already paid.' : 'Required before contributing.',
+                  },
+                  {
+                    label: 'Coin',
+                    value: circleModeLabel,
+                    note: <>Every deposit and share in this circle is in {circleModeLabel}.</>,
+                  },
+                ]}
+              />
+            </Section>
+
+            <div>
+              <More summary="Your wallet">
+                <div ref={(element) => setContributeSectionRef('wallet', element)}>
+                  {/* Nothing is submitted on an ended circle. */}
+                  {!circleEnded ? (
+                    <p className="max-w-prose text-base leading-relaxed text-soot-2">
+                      Check that you have enough before you pay your deposit or your share.
                     </p>
-                  </div>
-                  <div className={mutedPanelClass}>
-                    <p className={sectionEyebrowClass}>Pays In</p>
-                    <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                      {circleModeLabel}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">Every deposit and share in this circle is in {circleModeLabel}.</p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {loading ? (
-              <div className="px-6 py-12 text-center sm:px-8">
-                <svg className="mx-auto h-8 w-8 animate-spin text-slate-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-              </div>
-            ) : circle ? (
-              <div className="space-y-6 bg-stone-50/60 px-3 py-5 sm:px-6 sm:py-8">
-                <div className={sectionCardClass} ref={(element) => setContributeSectionRef('wallet', element)}>
-                  <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className={sectionEyebrowClass}>Wallet</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>Your Wallet</h3>
-                      {/* Nothing is submitted on an ended circle. */}
-                      {!circleEnded ? (
-                        <p className="mt-2 text-sm leading-6 text-slate-500">
-                          Check that you have enough before you pay your deposit or your share.
-                        </p>
-                      ) : null}
-                    </div>
-                    <button
-                      onClick={() => fetchUserWalletInfo()}
-                      disabled={fetchingBalance}
-                      className={`${secondaryActionClass} px-3 py-2 text-xs sm:text-sm`}
-                    >
-                      {fetchingBalance ? (
-                        <span className="flex items-center">
-                          <svg className="mr-2 h-3.5 w-3.5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          Refreshing...
-                        </span>
-                      ) : (
-                        <>
-                          <svg xmlns="http://www.w3.org/2000/svg" className="mr-2 h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                          </svg>
-                          Refresh Balance
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Your Balance</p>
-                      {fetchingBalance || !walletBalancesRead ? (
-                        <div className="mt-3 h-7 w-44 animate-pulse rounded bg-stone-200"></div>
-                      ) : (
-                        <>
-                          <p className="mt-3 text-lg font-semibold text-slate-950">
-                            {walletBalance.headline ?? "Couldn't check"}
-                          </p>
-                          {walletBalance.otherCoin && (
-                            <p className="mt-1 text-sm text-slate-500">{walletBalance.otherCoin}</p>
-                          )}
-                        </>
-                      )}
-                    </div>
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Wallet Address</p>
-                      <p className="mt-3 break-all font-mono text-sm text-slate-700">
-                        {userAddress ? `${userAddress.substring(0, 6)}...${userAddress.substring(userAddress.length - 4)}` : ''}
-                      </p>
-                    </div>
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>{endedCopy ? 'Your deposit' : 'Payment Readiness'}</p>
-                      <p className="mt-3 text-lg font-semibold text-slate-950">{paymentStatusLabel}</p>
-                      <p className="mt-2 text-sm text-slate-500">
-                        {paymentStatusDetail}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={sectionCardClass} ref={(element) => setContributeSectionRef('circle', element)}>
-                  <div className="mb-5">
-                    <p className={sectionEyebrowClass}>Circle Overview</p>
-                    <h3 className={`${sectionTitleClass} mt-2`}>Circle Details</h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-500">
-                      What each member pays, and the money in this circle&apos;s wallet.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Circle Name</p>
-                      <p className="mt-3 text-lg font-semibold text-slate-950">{circle.name}</p>
-                    </div>
-
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Contribution Amount</p>
-                      <div className="mt-3 text-lg font-semibold text-slate-950">
-                        <CurrencyDisplay coin="contribution" localAmount={circle.contributionAmountLocal} sui={circle.contributionAmount} currencyType={circle.currencyType} />
-                      </div>
-                    </div>
-
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Security Deposit</p>
-                      <div className="mt-3 text-lg font-semibold text-slate-950">
-                        <CurrencyDisplay coin="deposit" localAmount={circle.securityDepositLocal} sui={circle.securityDeposit} currencyType={circle.currencyType} />
-                      </div>
-                    </div>
-
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Deposit Status</p>
-                      {endedCopy ? (
-                        <div className="mt-3 flex items-center gap-3">
-                          <span
-                            className={`h-2.5 w-2.5 rounded-full ${
-                              endedCopy.tone === 'done' ? 'bg-emerald-500' : endedCopy.tone === 'waiting' ? 'bg-amber-500' : 'bg-stone-400'
-                            }`}
-                          ></span>
-                          <span
-                            className={`font-medium ${
-                              endedCopy.tone === 'done' ? 'text-emerald-700' : endedCopy.tone === 'waiting' ? 'text-amber-700' : 'text-slate-600'
-                            }`}
-                          >
-                            {endedCopy.depositLabel}
-                          </span>
-                        </div>
-                      ) : fetchingBalance ? (
-                        <div className="mt-3 h-6 w-28 animate-pulse rounded bg-stone-200"></div>
-                      ) : depositStatusUnreadable ? (
-                        <div className="mt-3 flex items-center gap-3">
-                          <span className="h-2.5 w-2.5 rounded-full bg-stone-400"></span>
-                          <span className="font-medium text-slate-600">Couldn&apos;t check</span>
-                        </div>
-                      ) : (
-                        <div className="mt-3 flex items-center gap-3">
-                          <span className={`h-2.5 w-2.5 rounded-full ${userDepositPaid ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-                          <span className={`font-medium ${userDepositPaid ? 'text-emerald-700' : 'text-amber-700'}`}>
-                            {userDepositPaid ? 'Paid' : 'Not Paid'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Cycle Progress is now rendered by the CycleEscrowPanel
-                        ("This round's pot") at the top of the page, which owns
-                        the round ring + per-member status. The legacy
-                        ContributionProgress card was removed to avoid showing
-                        two trackers for the same data. */}
-
-                    <div className={`${mutedPanelClass} md:col-span-2`}>
-                      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <p className={sectionEyebrowClass}>Circle Wallet</p>
-                          <h4 className="mt-2 text-lg font-semibold text-slate-950">Money in this circle&apos;s wallet</h4>
-                        </div>
-                        <button
-                          onClick={refreshData}
-                          disabled={loadingStablecoinBalance || fetchingSuiBalance}
-                          className={`${secondaryActionClass} px-3 py-2 text-xs sm:text-sm`}
-                        >
-                          {loadingStablecoinBalance || fetchingSuiBalance ? (
-                            <span className="flex items-center">
-                              <svg className="mr-2 h-3.5 w-3.5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                              </svg>
-                              Refreshing...
-                            </span>
-                          ) : (
+                  ) : null}
+                  <div className="mt-4">
+                    <Facts
+                      items={[
+                        {
+                          label: 'Your balance',
+                          value:
+                            fetchingBalance || !walletBalancesRead ? (
+                              <Skeleton className="ms-auto h-6 w-36" />
+                            ) : (
+                              <>{walletBalance.headline ?? "Couldn't check"}</>
+                            ),
+                          note:
+                            !(fetchingBalance || !walletBalancesRead) && walletBalance.otherCoin ? (
+                              <>{walletBalance.otherCoin}</>
+                            ) : undefined,
+                        },
+                        {
+                          label: endedCopy ? 'Your deposit' : 'Your payment',
+                          value: paymentStatusLabel,
+                          note: (
                             <>
-                              <svg xmlns="http://www.w3.org/2000/svg" className="mr-2 h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                              </svg>
-                              Refresh All Balances
+                              {paymentStatusDetail}
+                              {mobilePaymentAmountLabel && (
+                                <span className="block">{mobilePaymentAmountLabel}</span>
+                              )}
                             </>
-                          )}
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                        {(fetchingSuiBalance || custodySuiBalance !== null) && (
-                          <div className="rounded-[20px] border border-stone-200 bg-white p-3 sm:p-4">
-                            <p className={sectionEyebrowClass}>SUI</p>
-                            {fetchingSuiBalance ? (
-                              <div className="mt-3 h-6 w-32 animate-pulse rounded bg-stone-200"></div>
-                            ) : (
-                              <div className="mt-3 flex items-center gap-2">
-                                <span className="text-lg font-semibold text-slate-950">
-                                  {custodySuiBalance !== null ? `${custodySuiBalance.toFixed(4)} SUI` : '-'}
-                                </span>
-                                <span className={subtleTagClass}>Total</span>
-                              </div>
-                            )}
-                            {(custodySuiBalance !== null && custodySuiBalance > 0) && (
-                              <div className="mt-4 space-y-2">
-                                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-                                  <div className="h-3 w-3 rounded-sm bg-amber-300"></div>
-                                  <span>{suiSecurityDepositBalance !== null ? `${suiSecurityDepositBalance.toFixed(6)} SUI` : '-'}</span>
-                                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Security Deposits</span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-                                  <div className="h-3 w-3 rounded-sm bg-emerald-300"></div>
-                                  <span>{suiContributionBalance !== null ? `${suiContributionBalance.toFixed(6)} SUI` : '-'}</span>
-                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Available for Contributions</span>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {(loadingStablecoinBalance || custodyStablecoinBalance !== null) && (
-                          <div className="rounded-[20px] border border-stone-200 bg-white p-3 sm:p-4">
-                            <p className={sectionEyebrowClass}>USDC</p>
-                            {loadingStablecoinBalance ? (
-                              <div className="mt-3 h-6 w-32 animate-pulse rounded bg-stone-200"></div>
-                            ) : (
-                              <div className="mt-3 flex items-center gap-2">
-                                <span className="text-lg font-semibold text-slate-950">
-                                  {custodyUsdcTotalLocalDisplay !== null ? custodyUsdcTotalLocalDisplay : custodyStablecoinBalance !== null ? `${formatUSD(custodyStablecoinBalance)} USDC` : '-'}
-                                </span>
-                                <span className={subtleTagClass}>Total</span>
-                              </div>
-                            )}
-                            {(custodyStablecoinBalance !== null && custodyStablecoinBalance > 0) && (
-                              <div className="mt-4 space-y-2">
-                                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-                                  <div className="h-3 w-3 rounded-sm bg-amber-300"></div>
-                                  <span>{custodyUsdcSecurityDepositLocalDisplay !== null ? custodyUsdcSecurityDepositLocalDisplay : securityDepositBalance !== null ? `${formatUSD(securityDepositBalance)} USDC` : '-'}</span>
-                                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Security Deposits</span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-                                  <div className="h-3 w-3 rounded-sm bg-emerald-300"></div>
-                                  <span>{custodyUsdcContributionLocalDisplay !== null ? custodyUsdcContributionLocalDisplay : contributionBalance !== null ? `${formatUSD(contributionBalance)} USDC` : '-'}</span>
-                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Available for Contributions</span>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {!fetchingSuiBalance && custodySuiBalance === null && !loadingStablecoinBalance && custodyStablecoinBalance === null && (
-                        <p className="py-4 text-center text-sm text-slate-500">Couldn&apos;t read this circle&apos;s wallet just now.</p>
-                      )}
-                    </div>
+                          ),
+                        },
+                        {
+                          label: 'Your account',
+                          value: (
+                            <span className="font-mono text-[15px]">
+                              {userAddress ? `${userAddress.substring(0, 6)}...${userAddress.substring(userAddress.length - 4)}` : ''}
+                            </span>
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                  <div className="mt-5 flex flex-wrap gap-3">
+                    <Button
+                      size="sm"
+                      tone="quiet"
+                      onClick={() => fetchUserWalletInfo()}
+                      busy={fetchingBalance}
+                      icon={<RefreshCw aria-hidden className="h-4 w-4" />}
+                    >
+                      {fetchingBalance ? 'Refreshing...' : 'Refresh Balance'}
+                    </Button>
+                    {!circleEnded ? (
+                      <Button size="sm" tone="quiet" onClick={openAddFundsFromPicker}>
+                        Add funds
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
+              </More>
 
-                {renderMigrationConfirmation()}
-                {renderContributionOptions()}
-              </div>
-            ) : loadError ? (
-              <div className="px-6 py-10 text-center sm:px-8">
-                <AlertTriangle className="mx-auto h-8 w-8 text-amber-600" />
-                <h3 className="mt-4 text-lg font-semibold text-slate-950">
-                  Couldn&apos;t load this circle just now
-                </h3>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                  The network did not answer when we read this circle. That is
-                  not the same as the circle being gone, so try again in a moment.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => loadCircle()}
-                  className={`${primaryActionClass} mt-5`}
-                >
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  Try again
-                </button>
-              </div>
-            ) : (
-              <div className="px-6 py-10 text-center sm:px-8">
-                <p className="text-slate-500">Circle not found</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </main>
+              <More summary={<>Money in this circle&apos;s wallet</>}>
+                <div ref={(element) => setContributeSectionRef('circle', element)}>
+                  <p className="max-w-prose text-base leading-relaxed text-soot-2">
+                    What each member pays, and the money in this circle&apos;s wallet.
+                  </p>
+
+                  {/* Cycle Progress is now rendered by the CycleEscrowPanel
+                      ("This round's pot") at the top of the page, which owns
+                      the round ring + per-member status. The legacy
+                      ContributionProgress card was removed to avoid showing
+                      two trackers for the same data. */}
+
+                  <div className="mt-4 divide-y divide-paper-line">
+                    {(fetchingSuiBalance || custodySuiBalance !== null) && (
+                      <div className="py-3 first:pt-0">
+                        <div className="flex items-baseline justify-between gap-5">
+                          <p className="text-base text-soot-2">SUI in total</p>
+                          {fetchingSuiBalance ? (
+                            <Skeleton className="h-6 w-28" />
+                          ) : (
+                            <p className="text-end text-base font-semibold">
+                              {custodySuiBalance !== null ? `${custodySuiBalance.toFixed(4)} SUI` : '-'}
+                            </p>
+                          )}
+                        </div>
+                        {(custodySuiBalance !== null && custodySuiBalance > 0) && (
+                          <dl className="mt-2 space-y-1 text-[15px] text-soot-2">
+                            <div className="flex items-baseline justify-between gap-5">
+                              <dt>Security Deposits</dt>
+                              <dd className="text-end font-medium text-soot">{suiSecurityDepositBalance !== null ? `${suiSecurityDepositBalance.toFixed(6)} SUI` : '-'}</dd>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-5">
+                              <dt>Available for Contributions</dt>
+                              <dd className="text-end font-medium text-soot">{suiContributionBalance !== null ? `${suiContributionBalance.toFixed(6)} SUI` : '-'}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      </div>
+                    )}
+
+                    {(loadingStablecoinBalance || custodyStablecoinBalance !== null) && (
+                      <div className="py-3 first:pt-0">
+                        <div className="flex items-baseline justify-between gap-5">
+                          <p className="text-base text-soot-2">USDC in total</p>
+                          {loadingStablecoinBalance ? (
+                            <Skeleton className="h-6 w-28" />
+                          ) : (
+                            <p className="text-end text-base font-semibold">
+                              {custodyUsdcTotalLocalDisplay !== null ? custodyUsdcTotalLocalDisplay : custodyStablecoinBalance !== null ? `${formatUSD(custodyStablecoinBalance)} USDC` : '-'}
+                            </p>
+                          )}
+                        </div>
+                        {(custodyStablecoinBalance !== null && custodyStablecoinBalance > 0) && (
+                          <dl className="mt-2 space-y-1 text-[15px] text-soot-2">
+                            <div className="flex items-baseline justify-between gap-5">
+                              <dt>Security Deposits</dt>
+                              <dd className="text-end font-medium text-soot">{custodyUsdcSecurityDepositLocalDisplay !== null ? custodyUsdcSecurityDepositLocalDisplay : securityDepositBalance !== null ? `${formatUSD(securityDepositBalance)} USDC` : '-'}</dd>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-5">
+                              <dt>Available for Contributions</dt>
+                              <dd className="text-end font-medium text-soot">{custodyUsdcContributionLocalDisplay !== null ? custodyUsdcContributionLocalDisplay : contributionBalance !== null ? `${formatUSD(contributionBalance)} USDC` : '-'}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {!fetchingSuiBalance && custodySuiBalance === null && !loadingStablecoinBalance && custodyStablecoinBalance === null && (
+                    <p className="py-2 text-base text-soot-2">Couldn&apos;t read this circle&apos;s wallet just now.</p>
+                  )}
+
+                  <div className="mt-5">
+                    <Button
+                      size="sm"
+                      tone="quiet"
+                      onClick={refreshData}
+                      busy={loadingStablecoinBalance || fetchingSuiBalance}
+                      icon={<RefreshCw aria-hidden className="h-4 w-4" />}
+                    >
+                      {loadingStablecoinBalance || fetchingSuiBalance ? 'Refreshing...' : 'Refresh All Balances'}
+                    </Button>
+                  </div>
+                </div>
+              </More>
+
+              {typeof id === 'string' ? (
+                <div className="border-t border-paper-line pt-5">
+                  <ButtonLink href={`/circle/${id}`} tone="text" size="sm">
+                    See the whole circle and its payout order
+                  </ButtonLink>
+                </div>
+              ) : null}
+            </div>
+          </>
+        ) : loadError ? (
+          <EmptyState
+            title={<>Couldn&apos;t load this circle just now</>}
+            action={
+              <Button tone="ink" onClick={() => loadCircle()} icon={<RefreshCw aria-hidden className="h-4 w-4" />}>
+                Try again
+              </Button>
+            }
+          >
+            The network did not answer when we read this circle. That is
+            not the same as the circle being gone, so try again in a moment.
+          </EmptyState>
+        ) : (
+          <EmptyState title="Circle not found" />
+        )}
+      </Screen>
 
       <ReceiveFundsModal
         isOpen={isReceiveOpen}
@@ -4726,6 +4699,6 @@ export default function ContributeToCircle() {
         amountDue={addFundsAmountDue}
         onCovered={handleFundsArrived}
       />
-    </div>
+    </>
   );
 }

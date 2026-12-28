@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/contexts/AuthContext';
-import { ArrowLeft, AlertCircle, LogIn } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { getCircleConfigFieldsFromDynamicFields } from '@/lib/circle-config';
 import {
@@ -44,6 +44,9 @@ import { getCurrentNetwork } from '@/services/network-config';
 import { circleCoinFromConfig, formatUsdcFromCents, type CircleCoin } from '@/lib/circle-coin-display';
 import { JOIN_CLOSED_COPY, joinPaysInCoin } from '@/lib/join-page-labels';
 import { CIRCLE_READ_RETRY_WAITS_MS, isRetryableCircleReadFailure } from '@/lib/circle-read-retry';
+import { circleScheduleSummary } from '@/lib/circle-schedule-summary';
+import { Button, ButtonLink, EmptyState, Notice, Screen, Section, Skeleton, StageHeader, Status } from '@/components/njangi';
+import { JoinFact, JoinFacts, NextSteps, SeatsRing } from '@/components/join/parts';
 
 // Define Circle type
 interface Circle {
@@ -145,7 +148,7 @@ export const getServerSideProps: GetServerSideProps<JoinCircleProps> = async ({ 
 export default function JoinCircle({ invitePreview, inviteTerms }: JoinCircleProps) {
   const router = useRouter();
   const { id } = router.query;
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const {
     isAuthenticated,
     userAddress,
@@ -836,16 +839,16 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
     const coinLine = coin === 'USDC' ? usdc : coin === 'SUI' ? `${formattedSui} SUI` : null;
 
     return (
-      <div className={`flex flex-col gap-1 ${className}`}>
-        <span className="text-xl font-semibold tracking-[-0.02em] text-[#171923]">
+      <span className={`flex flex-col items-end ${className}`}>
+        <span className="font-display text-[26px] font-bold leading-none tracking-tight">
           {formatCurrency(usdValue, currencyType)}
         </span>
         {coinLine ? (
-          <span className="text-sm font-medium text-[#667085]">
+          <span className="mt-1 text-[15px] font-normal text-soot-2">
             {coinLine}
           </span>
         ) : null}
-      </div>
+      </span>
     );
   };
 
@@ -912,57 +915,84 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
 
   const backDestination = isAuthenticated ? '/dashboard' : '/';
   const backLabel = isAuthenticated ? t('join.backToDashboard') : t('join.backToHome');
-  const pageShellClass =
-    'relative isolate min-h-screen overflow-hidden bg-[#f5f1e8] text-[#171923]';
-  const shellCardClass =
-    'overflow-hidden rounded-[30px] border border-[#e6ded0] bg-white/95 shadow-[0_28px_90px_-50px_rgba(15,23,42,0.28)] backdrop-blur';
-  const sectionCardClass =
-    'rounded-[24px] border border-[#e8dfd2] bg-[#fcfbf8] p-5 shadow-[0_24px_60px_-42px_rgba(15,23,42,0.2)] sm:p-6';
-  const nestedCardClass =
-    'rounded-[20px] border border-[#ebe3d6] bg-white p-4 shadow-[0_16px_40px_-36px_rgba(15,23,42,0.18)] sm:p-5';
-  const eyebrowClass =
-    'text-[0.72rem] font-semibold uppercase tracking-[0.32em] text-[#6b7280]';
-  const badgeClass =
-    'inline-flex items-center rounded-full border border-[#ddd4c5] bg-white px-4 py-2 text-[0.7rem] font-semibold uppercase tracking-[0.24em] text-[#64748b]';
-  const secondaryActionClass =
-    'inline-flex items-center justify-center gap-2 rounded-full border border-[#d8cfbf] bg-white px-5 py-3 text-sm font-semibold text-[#1f2430] transition-all duration-200 hover:border-[#cbbfae] hover:bg-[#fcfbf8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70819b]/30';
-  const primaryActionClass =
-    'inline-flex w-full items-center justify-center rounded-full bg-[#171923] px-5 py-3.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#10131b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70819b]/35';
+  const back = { href: backDestination, label: backLabel };
+
+  // --- Presentation only below ---------------------------------------------
+  // "You're invited to <name>" in English; the other languages keep the name
+  // and the sentence they already have (src/lib/i18n.ts).
+  const invitedTitle = (name: string) => (locale === 'en' ? <>You&apos;re invited to {name}</> : name);
+  const invitedLine =
+    locale === 'en' ? 'Check what you would agree to, then ask the organizer to let you in.' : t('join.reviewTerms');
+
+  // When rounds fall due, in the words the circle page uses
+  // (circle-schedule-summary.ts): "Monthly (1st)" alone reads as "pay on the
+  // 1st of each month", which is not what a circle does.
+  const scheduleFacts = (cycleLength: number, cycleDay: number, members: number | null) => {
+    const summary = circleScheduleSummary({ cycleLength, cycleDay, members, started: 'unknown' });
+    return {
+      due: summary.roundsDue,
+      note: `${summary.fullTurn ? `${summary.fullTurn}. ` : ''}Set up as ${formatCycleInfo(cycleLength, cycleDay).toLowerCase()}.`,
+    };
+  };
+
+  const checkingLine = (
+    <p className="flex items-center gap-3 text-base leading-relaxed text-soot-2" role="status">
+      <Loader2 aria-hidden className="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" />
+      <span>
+        We&apos;re checking the contribution terms and whether you already
+        have an active request.
+      </span>
+    </p>
+  );
+
+  const nextSteps = (
+    <Section title="What happens next">
+      <NextSteps
+        steps={[
+          {
+            title: 'Check the amounts',
+            body: 'Make sure the contribution, how often you pay and the security deposit work for you.',
+          },
+          { title: 'Ask to join', body: 'The organizer gets your request. You pay nothing yet.' },
+          {
+            title: 'Pay once you are approved',
+            body: 'When the organizer says yes, the circle shows on your home page and tells you what to pay and when.',
+          },
+        ]}
+      />
+    </Section>
+  );
 
   const renderSignInSection = () => (
-    <section className={sectionCardClass}>
-      <div className="flex items-start gap-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ddd4c5] bg-white">
-          <LogIn className="h-5 w-5 text-[#5f6b7f]" />
-        </div>
-        <div>
-          <span className={eyebrowClass}>Last step</span>
-          <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-            {t('join.signInToRequest')}
-          </h3>
-          <p className="mt-4 text-sm leading-7 text-[#667085]">
-            {t('join.signInBody')}
-          </p>
-        </div>
-      </div>
+    <div>
+      <h2 className="text-[21px] font-semibold leading-tight tracking-tight">{t('join.signInToRequest')}</h2>
+      <p className="mt-2 text-base leading-relaxed text-soot-2">{t('join.signInBody')}</p>
       <LoginButton
         variant="landing"
-        className="mt-6 sm:!grid-cols-1"
+        className="mt-4 sm:!grid-cols-1"
       />
-    </section>
-  );
-
-  const renderBackButton = () => (
-    <div className="mb-6 sm:mb-8">
-      <button
-        onClick={() => router.push(backDestination)}
-        className={secondaryActionClass}
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {backLabel}
-      </button>
     </div>
   );
+
+  /** The stage's picture of the circle: the seats, and how many are taken. */
+  const renderSeats = (taken: number, seats: number, extra?: React.ReactNode) => {
+    const countLabel = t('join.members', { current: taken, max: seats });
+    return (
+      <div className="mt-6 flex items-center gap-5">
+        <SeatsRing taken={taken} seats={seats} countLabel={countLabel} className="!w-[120px] shrink-0 sm:hidden" />
+        <SeatsRing taken={taken} seats={seats} countLabel={countLabel} showCount className="hidden !w-[176px] shrink-0 sm:block" />
+        <div className="min-w-0 space-y-2">
+          <p className="text-[19px] font-semibold leading-tight">{countLabel}</p>
+          {taken >= seats && (
+            <p className="text-[15px] leading-snug text-mist-2">
+              Every seat is taken right now. You can still ask: the organizer decides.
+            </p>
+          )}
+          {extra}
+        </div>
+      </div>
+    );
+  };
 
   // Update the component's return statement to safely check auth state
   if (!router.isReady) {
@@ -971,45 +1001,21 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
     return (
       <>
       {shareCard}
-      <div className={pageShellClass}>
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[360px] bg-[radial-gradient(circle_at_top,rgba(112,129,155,0.18),transparent_68%)]" />
-        <main className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-          {renderBackButton()}
-          <div className={shellCardClass}>
-            <div className="border-b border-[#ece4d7] px-6 py-8 sm:px-8">
-              <span className={eyebrowClass}>Join circle</span>
-              <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.8rem]">
-                Preparing the join flow
-              </h1>
-              <p className="mt-4 max-w-2xl text-base leading-8 text-[#5f6b7f]">
-                Loading the circle terms, member count, and approval state.
-              </p>
-            </div>
-            <div className="flex justify-center px-6 py-14 sm:px-8 sm:py-20">
-              <svg
-                className="h-8 w-8 animate-spin text-[#70819b]"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                />
-              </svg>
-            </div>
-          </div>
-        </main>
-      </div>
+      <Screen
+        width="narrow"
+        stage={
+          <StageHeader back={back} title="Opening your invitation">
+            Loading the circle terms, member count, and approval state.
+          </StageHeader>
+        }
+      >
+        <div className="space-y-4" aria-hidden>
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      </Screen>
       </>
     );
   }
@@ -1018,33 +1024,19 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
     return (
       <>
       {shareCard}
-      <div className={pageShellClass}>
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[360px] bg-[radial-gradient(circle_at_top,rgba(112,129,155,0.18),transparent_68%)]" />
-        <main className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-          {renderBackButton()}
-          <div className={shellCardClass}>
-            <div className="px-6 py-14 text-center sm:px-8 sm:py-20">
-              <span className={eyebrowClass}>Join circle</span>
-              <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.8rem]">
-                Invalid circle link
-              </h1>
-              <p className="mx-auto mt-4 max-w-xl text-base leading-8 text-[#5f6b7f]">
-                This join page is missing a valid circle identifier. Return to the
-                dashboard and open the invitation again.
-              </p>
-              <div className="mt-8 flex justify-center">
-                <button
-                  onClick={() => router.push('/dashboard')}
-                  className={secondaryActionClass}
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Go to dashboard
-                </button>
-              </div>
-            </div>
-          </div>
-        </main>
-      </div>
+      <Screen width="narrow" stage={<StageHeader back={back} title="Invalid circle link" />}>
+        <EmptyState
+          title="This link is incomplete"
+          action={
+            <ButtonLink href="/dashboard" tone="quiet" icon={<ArrowLeft aria-hidden className="h-5 w-5 rtl:rotate-180" />}>
+              Go to dashboard
+            </ButtonLink>
+          }
+        >
+          This join page is missing a valid circle identifier. Return to the
+          dashboard and open the invitation again.
+        </EmptyState>
+      </Screen>
       </>
     );
   }
@@ -1059,472 +1051,304 @@ export default function JoinCircle({ invitePreview, inviteTerms }: JoinCirclePro
           The image was /og-image.png, a stale blue-brand card left over from
           the previous visual identity. */}
       {shareCard}
-      
-      <div className={pageShellClass}>
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[360px] bg-[radial-gradient(circle_at_top,rgba(112,129,155,0.18),transparent_68%)]" />
-        <main className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-          {renderBackButton()}
 
-          <div className={shellCardClass}>
             {loading && invitePreview?.name ? (
               // The server's read of this circle, in the first HTML: a friend
               // on a slow phone sees the name, the terms and how to ask while
               // the page's own read runs; that read then replaces all of it.
               // Only what the server read is shown, never a default.
-              <>
-                <div className="grid gap-8 border-b border-[#ece4d7] px-6 py-8 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_340px]">
-                  <div className="space-y-4">
-                    <span className={eyebrowClass}>{t('join.eyebrow')}</span>
-                    <div className="space-y-3">
-                      <h1 className="text-3xl font-semibold tracking-[-0.05em] text-[#171923] sm:text-[3rem]">
-                        {invitePreview.name}
-                      </h1>
-                      <p className="max-w-2xl text-base leading-8 text-[#5f6b7f]">
-                        {t('join.reviewTerms')}
-                      </p>
-                    </div>
-                  </div>
-
+              <Screen
+                width="narrow"
+                stage={
+                  <>
+                    <StageHeader back={back} title={invitedTitle(invitePreview.name)}>
+                      {invitedLine}
+                    </StageHeader>
+                    {invitePreview.currentMembers !== null && invitePreview.maxMembers !== null
+                      ? renderSeats(
+                          invitePreview.currentMembers,
+                          invitePreview.maxMembers,
+                          joinPaysInCoin(inviteTerms?.coin) ? (
+                            <p className="text-[15px] text-mist-2">
+                              {t('join.paysIn', { coin: joinPaysInCoin(inviteTerms?.coin) as string })}
+                            </p>
+                          ) : null,
+                        )
+                      : null}
+                  </>
+                }
+              >
                   {invitePreview.contributionUsd !== null ? (
-                    <div className={sectionCardClass}>
-                      <span className={eyebrowClass}>At a glance</span>
-                      <dl className="mt-6 space-y-4">
-                        <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
-                          <dt className="text-sm font-medium text-[#667085]">
-                            {t('join.contribution')}
-                          </dt>
-                          <dd>
+                    <Section title="What you agree to" intro="By asking to join, you agree to:">
+                      <JoinFacts>
+                        <JoinFact
+                          label="Your share each round"
+                          value={
                             <CurrencyDisplay
                               usd={invitePreview.contributionUsd}
                               sui={inviteTerms?.contributionSui ?? undefined}
                               usdc={inviteTerms?.contributionUsdc ?? null}
                               coin={inviteTerms?.coin ?? null}
                               currencyType={inviteTerms?.currencyType ?? 'USD'}
-                              className="items-end text-right"
                             />
-                          </dd>
-                        </div>
+                          }
+                        />
+                        {invitePreview.cycleLength !== null && inviteTerms && inviteTerms.cycleDay !== null ? (
+                          <JoinFact
+                            label="A round is due"
+                            value={scheduleFacts(invitePreview.cycleLength, inviteTerms.cycleDay, invitePreview.maxMembers).due}
+                            note={scheduleFacts(invitePreview.cycleLength, inviteTerms.cycleDay, invitePreview.maxMembers).note}
+                          />
+                        ) : null}
                         {inviteTerms && inviteTerms.depositUsd !== null ? (
-                          <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
-                            <dt className="text-sm font-medium text-[#667085]">
-                              {t('join.securityDeposit')}
-                            </dt>
-                            <dd>
+                          <JoinFact
+                            label={t('join.securityDeposit')}
+                            value={
                               <CurrencyDisplay
                                 usd={inviteTerms.depositUsd}
                                 sui={inviteTerms.depositSui ?? undefined}
                                 usdc={inviteTerms.depositUsdc}
                                 coin={inviteTerms.coin}
                                 currencyType={inviteTerms.currencyType ?? 'USD'}
-                                className="items-end text-right"
                               />
-                            </dd>
-                          </div>
+                            }
+                            note="Once. The deposit comes back to you when the circle is closed or stopped."
+                          />
                         ) : null}
-                        {invitePreview.cycleLength !== null && inviteTerms && inviteTerms.cycleDay !== null ? (
-                          <div className="flex items-start justify-between gap-4">
-                            <dt className="text-sm font-medium text-[#667085]">
-                              How often
-                            </dt>
-                            <dd className="text-right text-sm font-semibold text-[#171923]">
-                              {formatCycleInfo(invitePreview.cycleLength, inviteTerms.cycleDay)}
-                            </dd>
-                          </div>
-                        ) : null}
-                      </dl>
-                    </div>
+                      </JoinFacts>
+                    </Section>
                   ) : null}
-                </div>
 
-                <div className="space-y-6 px-6 py-8 sm:px-8">
+                <Section>
+                  <div className="space-y-6">
                   {/* Signing in is safe to offer before the page's own read:
                       the request itself is sent only after it. */}
                   {inviteTerms?.requestsOpen === true && !isAuthenticated ? renderSignInSection() : null}
-                  <p className="flex items-center gap-3 text-sm leading-7 text-[#667085]">
-                    <svg
-                      className="h-4 w-4 shrink-0 animate-spin text-[#70819b]"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      />
-                    </svg>
-                    We&apos;re checking the contribution terms and whether you already
-                    have an active request.
-                  </p>
-                </div>
-              </>
+                  {checkingLine}
+                  </div>
+                </Section>
+              </Screen>
             ) : loading ? (
-              <>
-                <div className="border-b border-[#ece4d7] px-6 py-8 sm:px-8">
-                  <span className={eyebrowClass}>Join circle</span>
-                  <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.8rem]">
-                    Preparing the circle details
-                  </h1>
-                  <p className="mt-4 max-w-2xl text-base leading-8 text-[#5f6b7f]">
+              <Screen
+                width="narrow"
+                stage={
+                  <StageHeader back={back} title="Opening your invitation">
                     We&apos;re checking the contribution terms and whether you already
                     have an active request.
-                  </p>
+                  </StageHeader>
+                }
+              >
+                <div className="space-y-4" role="status" aria-label="Loading the circle">
+                  <Skeleton className="h-7 w-48" />
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-16 w-full" />
                 </div>
-                <div className="flex justify-center px-6 py-14 sm:px-8 sm:py-20">
-                  <svg
-                    className="h-8 w-8 animate-spin text-[#70819b]"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    />
-                  </svg>
-                </div>
-              </>
+              </Screen>
             ) : circle ? (
-              <>
-                <div className="grid gap-8 border-b border-[#ece4d7] px-6 py-8 sm:px-8 lg:grid-cols-[minmax(0,1.2fr)_340px]">
-                  <div className="space-y-6">
-                    <div className="space-y-4">
-                      <span className={eyebrowClass}>{t('join.eyebrow')}</span>
-                      <div className="space-y-3">
-                        <h1 className="text-3xl font-semibold tracking-[-0.05em] text-[#171923] sm:text-[3rem]">
-                          {circle.name}
-                        </h1>
-                        <p className="max-w-2xl text-base leading-8 text-[#5f6b7f]">
-                          {t('join.reviewTerms')}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-3">
-                      <span className={badgeClass}>
-                        {t('join.members', {
-                          current: circle.currentMembers,
-                          max: circle.maxMembers,
-                        })}
-                      </span>
-                      <span className={badgeClass}>
-                        {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
-                      </span>
-                      {joinPaysInCoin(circle.coin) && (
-                        <span className={badgeClass}>
+              <Screen
+                width="narrow"
+                stage={
+                  <>
+                    <StageHeader
+                      back={back}
+                      title={invitedTitle(circle.name)}
+                      status={
+                        hasPendingRequest ? (
+                          <Status tone="done" onNight>Request sent</Status>
+                        ) : (
+                          <Status tone={joinRequestsOpen ? 'done' : 'attention'} onNight>
+                            {joinRequestsOpen ? t('join.requestsOpen') : t('join.requestsPaused')}
+                          </Status>
+                        )
+                      }
+                    >
+                      {joinRequestsOpen ? invitedLine : JOIN_CLOSED_COPY.title}
+                    </StageHeader>
+                    {renderSeats(
+                      circle.currentMembers,
+                      circle.maxMembers,
+                      joinPaysInCoin(circle.coin) ? (
+                        <p className="text-[15px] text-mist-2">
                           {t('join.paysIn', { coin: joinPaysInCoin(circle.coin) as string })}
-                        </span>
-                      )}
-                      <span className={badgeClass}>
-                        {joinRequestsOpen ? t('join.requestsOpen') : t('join.requestsPaused')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className={sectionCardClass}>
-                    <span className={eyebrowClass}>At a glance</span>
-                    <dl className="mt-6 space-y-4">
-                      <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
-                        <dt className="text-sm font-medium text-[#667085]">
-                          {t('join.contribution')}
-                        </dt>
-                        <dd>
-                          <CurrencyDisplay
-                            usd={circle.contributionAmountUsd}
-                            sui={circle.contributionAmount}
-                            usdc={circle.contributionUsdc}
-                            coin={circle.coin}
-                            currencyType={circle.currencyType}
-                            className="items-end text-right"
-                          />
-                        </dd>
-                      </div>
-                      <div className="flex items-start justify-between gap-4 border-b border-[#ece4d7] pb-4">
-                        <dt className="text-sm font-medium text-[#667085]">
-                          {t('join.securityDeposit')}
-                        </dt>
-                        <dd>
-                          <CurrencyDisplay
-                            usd={circle.securityDepositUsd}
-                            sui={circle.securityDeposit}
-                            usdc={circle.securityDepositUsdc}
-                            coin={circle.coin}
-                            currencyType={circle.currencyType}
-                            className="items-end text-right"
-                          />
-                        </dd>
-                      </div>
-                      <div className="flex items-start justify-between gap-4">
-                        <dt className="text-sm font-medium text-[#667085]">
-                          How often
-                        </dt>
-                        <dd className="text-right text-sm font-semibold text-[#171923]">
-                          {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-                </div>
-
-                {/* On a phone the terms, the risk and the button come before the
-                    explainer: an invited member should not scroll past it to act. */}
-                <div className="grid gap-6 px-6 py-8 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_360px]">
-                  <div className="order-2 space-y-6 lg:order-1">
-                    <section className={sectionCardClass}>
-                      <span className={eyebrowClass}>How joining works</span>
-                      <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                        What happens next
-                      </h2>
-
-                      <div className="mt-6 grid gap-4 sm:grid-cols-3">
-                        <div className={nestedCardClass}>
-                          <p className="text-sm font-semibold text-[#455468]">01</p>
-                          <p className="mt-4 text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                            Check the amounts
-                          </p>
-                          <p className="mt-3 text-sm leading-6 text-[#667085]">
-                            Make sure the contribution, how often you pay and the
-                            security deposit work for you.
-                          </p>
-                        </div>
-                        <div className={nestedCardClass}>
-                          <p className="text-sm font-semibold text-[#455468]">02</p>
-                          <p className="mt-4 text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                            Ask to join
-                          </p>
-                          <p className="mt-3 text-sm leading-6 text-[#667085]">
-                            The organizer gets your request. You pay nothing yet.
-                          </p>
-                        </div>
-                        <div className={nestedCardClass}>
-                          <p className="text-sm font-semibold text-[#455468]">03</p>
-                          <p className="mt-4 text-lg font-semibold tracking-[-0.03em] text-[#171923]">
-                            Pay once you are approved
-                          </p>
-                          <p className="mt-3 text-sm leading-6 text-[#667085]">
-                            When the organizer says yes, the circle shows on your home
-                            page and tells you what to pay and when.
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-                  </div>
-
-                  <aside className="order-1 space-y-6 lg:order-2">
-                    <section className={sectionCardClass}>
-                      <span className={eyebrowClass}>Before you join</span>
-                      <h2 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                        What you are agreeing to
-                      </h2>
-                      <p className="mt-4 text-base leading-8 text-[#5f6b7f]">
-                        By asking to join, you agree to contribute{' '}
-                        {formatCurrency(
-                          circle.contributionAmountUsd,
-                          circle.currencyType,
-                        )}{' '}
-                        each time (
-                        {formatCycleInfo(
-                          circle.cycleLength,
-                          circle.cycleDay,
-                        ).toLowerCase()}
-                        ) and to put down a security deposit of{' '}
-                        {formatCurrency(
-                          circle.securityDepositUsd,
-                          circle.currencyType,
-                        )}
-                        . The deposit comes back to you when the circle is closed or stopped.
-                      </p>
-                      {circle.contributionAmountUsd > 0 && circle.maxMembers > 1 && (
-                        <p className="mt-4 rounded-[22px] border border-amber-200 bg-amber-50/90 p-4 text-sm leading-6 text-amber-900">
-                          {t('join.missedPaymentRisk', {
-                            amount: formatCurrency(
-                              // The last to collect pays into every other member's round first.
-                              circle.contributionAmountUsd * (circle.maxMembers - 1),
-                              circle.currencyType,
-                            ),
-                          })}
                         </p>
-                      )}
+                      ) : null,
+                    )}
+                  </>
+                }
+              >
+                {/* The terms, the risk and the button come before the
+                    explainer: an invited member should not scroll past it to act. */}
+                <Section title="What you agree to" intro="By asking to join, you agree to:">
+                  <JoinFacts>
+                    <JoinFact
+                      label="Your share each round"
+                      value={
+                        <CurrencyDisplay
+                          usd={circle.contributionAmountUsd}
+                          sui={circle.contributionAmount}
+                          usdc={circle.contributionUsdc}
+                          coin={circle.coin}
+                          currencyType={circle.currencyType}
+                        />
+                      }
+                    />
+                    <JoinFact
+                      label="A round is due"
+                      value={scheduleFacts(circle.cycleLength, circle.cycleDay, circle.isActive ? circle.currentMembers : circle.maxMembers).due}
+                      note={scheduleFacts(circle.cycleLength, circle.cycleDay, circle.isActive ? circle.currentMembers : circle.maxMembers).note}
+                    />
+                    <JoinFact
+                      label={t('join.securityDeposit')}
+                      value={
+                        <CurrencyDisplay
+                          usd={circle.securityDepositUsd}
+                          sui={circle.securityDeposit}
+                          usdc={circle.securityDepositUsdc}
+                          coin={circle.coin}
+                          currencyType={circle.currencyType}
+                        />
+                      }
+                      note="Once. The deposit comes back to you when the circle is closed or stopped."
+                    />
+                    <JoinFact
+                      label="People"
+                      value={circle.maxMembers}
+                      note={`${circle.currentMembers} in the circle so far. Each round, one of them collects the pot.`}
+                    />
+                  </JoinFacts>
 
-                    </section>
+                  {circle.contributionAmountUsd > 0 && circle.maxMembers > 1 && (
+                    <div className="mt-6">
+                      <Notice tone="attention">
+                        {t('join.missedPaymentRisk', {
+                          amount: formatCurrency(
+                            // The last to collect pays into every other member's round first.
+                            circle.contributionAmountUsd * (circle.maxMembers - 1),
+                            circle.currencyType,
+                          ),
+                        })}
+                      </Notice>
+                    </div>
+                  )}
 
+                  <div className="mt-8">
                     {!joinRequestsOpen ? (
-                      <section className={sectionCardClass}>
-                        <div className="flex items-start gap-4">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ddd4c5] bg-white">
-                            <AlertCircle className="h-5 w-5 text-[#5f6b7f]" />
-                          </div>
-                          <div>
-                            <span className={eyebrowClass}>Request status</span>
-                            <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                              {JOIN_CLOSED_COPY.title}
-                            </h3>
-                            <p className="mt-4 text-sm leading-7 text-[#667085]">
-                              {JOIN_CLOSED_COPY.body}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="mt-6 rounded-[20px] border border-[#e8dfd2] bg-white px-4 py-4 text-sm leading-7 text-[#455468]">
+                      <Notice tone="attention" title={JOIN_CLOSED_COPY.title}>
+                        <p>
+                          {JOIN_CLOSED_COPY.body}
+                        </p>
+                        <p className="mt-2">
                           {JOIN_CLOSED_COPY.reopen}
-                        </div>
-                      </section>
+                        </p>
+                      </Notice>
                     ) : !isAuthenticated ? (
                       renderSignInSection()
                     ) : hasPendingRequest ? (
-                      <section className={sectionCardClass}>
-                        <div className="flex items-start gap-4">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ddd4c5] bg-white">
-                            <AlertCircle className="h-5 w-5 text-[#5f6b7f]" />
-                          </div>
-                          <div>
-                            <span className={eyebrowClass}>Request status</span>
-                            <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                              Request sent
-                            </h3>
-                            <p className="mt-4 text-sm leading-7 text-[#667085]">
-                              Your request is already with the organizer. You&apos;ll
-                              be able to join once it has been approved.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="mt-6 rounded-[20px] border border-[#e8dfd2] bg-white px-4 py-4 text-sm leading-7 text-[#455468]">
+                      <Notice tone="done" title="Request sent">
+                        <p>
+                          Your request is already with the organizer. You&apos;ll
+                          be able to join once it has been approved.
+                        </p>
+                        <p className="mt-2">
                           No further action is needed right now. You can safely leave
                           this page and return later to check the decision.
-                        </div>
-                      </section>
-                    ) : pendingCheckError && !isMember ? (
-                      <section className={sectionCardClass}>
-                        <div className="flex items-start gap-4">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#ddd4c5] bg-white">
-                            <AlertCircle className="h-5 w-5 text-[#5f6b7f]" />
-                          </div>
-                          <div>
-                            <span className={eyebrowClass}>Request status</span>
-                            <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                              We couldn&apos;t check your request
-                            </h3>
-                            <p className="mt-4 text-sm leading-7 text-[#667085]" role="alert">
-                              {pendingCheckError}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => checkPendingRequest()}
-                          disabled={checkingRequest}
-                          className={`${secondaryActionClass} mt-6 ${
-                            checkingRequest ? 'cursor-not-allowed opacity-60' : ''
-                          }`}
-                        >
-                          {checkingRequest ? 'Checking…' : 'Try again'}
-                        </button>
-                      </section>
-                    ) : (
-                      <section className={sectionCardClass}>
-                        <span className={eyebrowClass}>Request status</span>
-                        <h3 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#171923]">
-                          Send your request
-                        </h3>
-                        <p className="mt-4 text-sm leading-7 text-[#667085]">
-                          The organizer decides who joins. You will see their answer
-                          on your home page.
                         </p>
-                        <div className="mt-6 rounded-[20px] border border-[#e8dfd2] bg-white px-4 py-4 text-sm leading-7 text-[#455468]">
-                          Asking to join costs nothing. You only pay after the
-                          organizer approves you.
-                        </div>
-                        <button
+                      </Notice>
+                    ) : pendingCheckError && !isMember ? (
+                      <Notice
+                        tone="attention"
+                        title={<>We couldn&apos;t check your request</>}
+                        action={
+                          <Button
+                            size="sm"
+                            onClick={() => checkPendingRequest()}
+                            disabled={checkingRequest}
+                          >
+                            {checkingRequest ? 'Checking…' : 'Try again'}
+                          </Button>
+                        }
+                      >
+                        <p role="alert">
+                          {pendingCheckError}
+                        </p>
+                      </Notice>
+                    ) : (
+                      <div>
+                        <Button
+                          tone="gold"
+                          full
                           onClick={handleSubmit}
+                          busy={isSubmitting}
                           disabled={
                             isSubmitting ||
                             isMember ||
                             hasPendingRequest ||
                             !joinRequestsOpen
                           }
-                          className={`${primaryActionClass} mt-6 ${
-                            isSubmitting ||
-                            isMember ||
-                            hasPendingRequest ||
-                            !joinRequestsOpen
-                              ? 'cursor-not-allowed opacity-60'
-                              : ''
-                          }`}
                         >
                           {isSubmitting
                             ? t('join.submitting')
                             : isMember
                               ? t('join.alreadyMember')
                               : t('join.requestToJoin')}
-                        </button>
-                      </section>
+                        </Button>
+                        <p className="mt-3 text-base leading-relaxed text-soot-2">
+                          Asking to join costs nothing. You only pay after the
+                          organizer approves you. The organizer decides who joins. You will see their answer
+                          on your home page.
+                        </p>
+                      </div>
                     )}
-                  </aside>
-                </div>
-              </>
+                  </div>
+                </Section>
+
+                {nextSteps}
+              </Screen>
             ) : circleGone ? (
-              <div className="px-6 py-14 text-center sm:px-8 sm:py-20">
-                <span className={eyebrowClass}>Join circle</span>
-                <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.8rem]">
-                  Circle not found
-                </h1>
-                <p className="mx-auto mt-4 max-w-xl text-base leading-8 text-[#5f6b7f]">
+              <Screen width="narrow" stage={<StageHeader back={back} title="Circle not found" />}>
+                <EmptyState
+                  title="This circle no longer exists"
+                  action={
+                    <ButtonLink href={backDestination} tone="quiet" icon={<ArrowLeft aria-hidden className="h-5 w-5 rtl:rotate-180" />}>
+                      {backLabel}
+                    </ButtonLink>
+                  }
+                >
                   The network says this circle no longer exists. Ask the organizer for
                   a new invitation link.
-                </p>
-                <div className="mt-8 flex justify-center">
-                  <button
-                    onClick={() => router.push(backDestination)}
-                    className={secondaryActionClass}
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    {backLabel}
-                  </button>
-                </div>
-              </div>
+                </EmptyState>
+              </Screen>
             ) : (
-              <div className="px-6 py-14 text-center sm:px-8 sm:py-20">
-                <span className={eyebrowClass}>Join circle</span>
-                <h1 className="mt-4 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.8rem]">
-                  We couldn&apos;t load this circle just now
-                </h1>
-                <p className="mx-auto mt-4 max-w-xl text-base leading-8 text-[#5f6b7f]" role={loadError ? 'alert' : undefined}>
-                  The network did not answer when we read this circle. That is not
-                  the same as the circle being gone, so try again in a moment.
-                </p>
-                <div className="mt-8 flex flex-wrap justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void fetchCircleDetails();
-                    }}
-                    className={secondaryActionClass}
-                  >
-                    Try again
-                  </button>
-                  <button
-                    onClick={() => router.push(backDestination)}
-                    className={secondaryActionClass}
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    {backLabel}
-                  </button>
-                </div>
-              </div>
+              <Screen
+                width="narrow"
+                stage={<StageHeader back={back} title={<>We couldn&apos;t load this circle just now</>} />}
+              >
+                <EmptyState
+                  title="Try again in a moment"
+                  action={
+                    <>
+                      <Button
+                        tone="gold"
+                        onClick={() => {
+                          void fetchCircleDetails();
+                        }}
+                      >
+                        Try again
+                      </Button>
+                      <ButtonLink href={backDestination} tone="quiet">
+                        {backLabel}
+                      </ButtonLink>
+                    </>
+                  }
+                >
+                  <p role={loadError ? 'alert' : undefined}>
+                    The network did not answer when we read this circle. That is not
+                    the same as the circle being gone, so try again in a moment.
+                  </p>
+                </EmptyState>
+              </Screen>
             )}
-          </div>
-        </main>
-      </div>
     </>
   );
 }

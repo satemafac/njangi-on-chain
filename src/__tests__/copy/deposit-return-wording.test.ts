@@ -161,14 +161,17 @@ function inviteEmailDepositText(): string {
   return flatten(bullet.join(' '));
 }
 
-/** create-circle.tsx: the InfoTooltip under the "Security Deposit" label. */
+/**
+ * create-circle.tsx: the help under the "Security deposit per person" setting
+ * (a tooltip before the More settings redesign, now always on the page).
+ */
 function securityDepositTooltipText(): string {
   const source = read('pages/create-circle.tsx');
   const anchor = source.indexOf('{/* Security Deposit */}');
   expect(anchor).toBeGreaterThan(-1);
-  const open = source.indexOf('<InfoTooltip', anchor);
+  const open = source.indexOf('<div id="security-deposit-help"', anchor);
   expect(open).toBeGreaterThan(-1);
-  const close = source.indexOf('</InfoTooltip>', open);
+  const close = source.indexOf('</div>', open);
   expect(close).toBeGreaterThan(open);
   return untag(source.slice(open, close));
 }
@@ -196,7 +199,7 @@ function dictionaryString(locale: Lang, key: string): string {
 describe('NJA-2847: deposit wording names the ways the deposit comes back', () => {
   const strings: Array<[string, Lang, () => string]> = [
     ['create-circle.tsx invite email, "Security Deposit" bullet', 'en', inviteEmailDepositText],
-    ['create-circle.tsx "Security Deposit" tooltip', 'en', securityDepositTooltipText],
+    ['create-circle.tsx "Security deposit" setting help', 'en', securityDepositTooltipText],
     ['contribute/index.tsx note under "Pay Security Deposit"', 'en', payDepositNoteText],
     ['i18n en create.depositAuto', 'en', () => dictionaryString('en', 'create.depositAuto')],
     ['i18n en create.depositAutoEmpty', 'en', () => dictionaryString('en', 'create.depositAutoEmpty')],

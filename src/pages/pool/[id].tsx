@@ -6,6 +6,7 @@ import { getCurrentNetwork } from '@/services/network-config';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
 import GoalPoolPanel from '@/components/goals/GoalPoolPanel';
 import { Seo } from '@/components/Seo';
+import { Screen, StageHeader } from '@/components/njangi';
 import { buildGoalShareCopy, readGoalPreview, type GoalPreview } from '@/lib/goal-preview';
 import { normalizeCircleIdParam } from '@/lib/invite-preview';
 import { getReadingSuiClient } from '@/lib/reading-sui-client';
@@ -38,7 +39,7 @@ export default function GoalPoolPage({ goalPreview }: GoalPoolPageProps) {
   const shareCopy = buildGoalShareCopy(goalPreview);
 
   return (
-    <div className="min-h-screen bg-[#f6f3ee] text-[#171923]">
+    <div className="min-h-screen bg-paper text-soot">
       {/* noindex: this overrides _app's tags, which block app pages from search. */}
       <Seo
         title={shareCopy.title}
@@ -48,26 +49,13 @@ export default function GoalPoolPage({ goalPreview }: GoalPoolPageProps) {
         noindex
         nofollow
       />
-      <main className="relative mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-6">
-          <button
-            type="button"
-            onClick={() => router.push('/dashboard')}
-            className="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-stone-50"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-            Dashboard
-          </button>
-        </div>
-
-        {poolId ? (
-          <GoalPoolPanel poolId={poolId} network={network} userAddress={userAddress ?? null} />
-        ) : (
-          <p className="text-sm text-[#5f6674]">Loading…</p>
-        )}
-      </main>
+      {poolId ? (
+        <GoalPoolPanel poolId={poolId} network={network} userAddress={userAddress ?? null} />
+      ) : (
+        <Screen width="narrow" stage={<StageHeader back={{ href: '/dashboard', label: 'Home' }} title="Shared goal" />}>
+          <p className="text-base text-soot-2" role="status">Loading…</p>
+        </Screen>
+      )}
     </div>
   );
 }

@@ -104,10 +104,12 @@ describe('the manage page and the payout-order editor use the labels', () => {
     expect(page).toContain('{memberText(member.address)}\n                                    </option>');
   });
 
-  it('labels both roster layouts by name with the short address underneath', () => {
-    expect(page.match(/const label = memberLabel\(member\.address\);/g)).toHaveLength(2);
+  it('labels the member list (one layout for every screen size) by name, with the short address beside it', () => {
+    expect(page.match(/const label = memberLabel\(member\.address\);/g)).toHaveLength(1);
     expect(page.match(/\{label\.primary\}/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(page.match(/\{label\.secondary && \(/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(page.match(/\{label\.secondary && \(/g)?.length).toBeGreaterThanOrEqual(1);
+    // The member's sheet is titled by the same label, address underneath.
+    expect(page).toContain('const sheetMemberLabel = sheetMember ? memberLabel(sheetMember.address) : null;');
     expect(page).not.toMatch(/>\s*Admin\s*</);
   });
 

@@ -45,10 +45,10 @@ export function SignedInElsewhereBanner() {
     <div
       role="status"
       data-testid="signed-in-elsewhere-banner"
-      className="border-b border-amber-200 bg-amber-50 text-amber-950"
+      className="bg-amber-100 text-soot"
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 text-sm">
-        <p className="min-w-0 flex-1">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-[15px] leading-snug sm:px-8">
+        <p className="min-w-0 flex-1 basis-64">
           {t('auth.signedInElsewhere', {
             signer: shortAccount(signerAddress),
             shown: shortAccount(userAddress),
@@ -61,7 +61,7 @@ export function SignedInElsewhereBanner() {
             disabled={state.pending !== null}
             aria-busy={state.pending !== null || undefined}
             data-testid="signed-in-elsewhere-sign-in-again"
-            className="inline-flex shrink-0 items-center rounded-full bg-amber-900 px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-amber-950 disabled:opacity-60"
+            className="inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-soot px-5 text-[15px] font-semibold text-paper transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-amber-100 disabled:opacity-60"
           >
             {state.pending ? t('auth.signedInElsewhere.opening') : t('auth.signedInElsewhere.signInAgain')}
           </button>
@@ -69,7 +69,7 @@ export function SignedInElsewhereBanner() {
           <LoginButton />
         )}
         {state.failure ? (
-          <p role="alert" className="w-full text-sm text-[#a1493c]">
+          <p role="alert" className="w-full text-[15px] font-medium text-camwood-700">
             {t(state.failure)}
           </p>
         ) : null}

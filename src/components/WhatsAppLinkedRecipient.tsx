@@ -26,15 +26,15 @@ const WhatsAppLinkedRecipient: React.FC<WhatsAppLinkedRecipientProps> = ({ statu
   if (!maskedRecipient && !recipientGap) return null;
 
   return (
-    <div className="rounded-[18px] border border-stone-200 bg-white p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Recipient</p>
+    <div className="rounded-2xl bg-white p-4">
+      <p className="text-sm font-medium text-soot-2">Recipient</p>
       {maskedRecipient ? (
-        <p className="mt-2 text-lg font-semibold text-gray-900">{maskedRecipient}</p>
+        <p className="mt-2 text-lg font-semibold text-soot">{maskedRecipient}</p>
       ) : (
-        <p className="mt-2 text-sm text-gray-600">{GAP_COPY[recipientGap ?? 'unavailable']}</p>
+        <p className="mt-2 text-sm text-soot-2">{GAP_COPY[recipientGap ?? 'unavailable']}</p>
       )}
       {linkedAt && (
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-sm text-soot-2">
           Linked on: {new Date(linkedAt).toLocaleDateString()}
         </p>
       )}

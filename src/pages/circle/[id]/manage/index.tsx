@@ -4,9 +4,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { SuiEvent } from '@mysten/sui/client';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard as copyTextToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
-import { ArrowLeft, Copy, Link, Check, X, Pause, ListOrdered, CheckCircle, AlertTriangle, Edit3, Users, Crown, RefreshCw, Info } from 'lucide-react';
+import { Copy, Check, X, ListOrdered, CheckCircle, AlertTriangle, Edit3, Users, RefreshCw, Clock, Loader2, MoreHorizontal } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import * as Dialog from '@radix-ui/react-dialog';
 import { RecoveryRefundTable } from '@/components/recovery/RecoveryRefundTable';
 import { RecoveryStateBadge } from '@/components/recovery/RecoveryStateBadge';
 import { getCircleConfigFieldsFromDynamicFields } from '@/lib/circle-config';
@@ -63,7 +62,6 @@ import { JOIN_REQUESTS_LOAD_FAILED, joinRequestAccessMessage } from '@/lib/join-
 import { JOIN_REQUEST_TIME_UNKNOWN, formatJoinRequestTime } from '@/lib/join-request-time';
 import {
   ADVANCED_TILE,
-  MANAGE_PAGE_EYEBROW,
   MANAGE_PAGE_INTRO,
   circleNotStarted,
   safetyTile,
@@ -119,6 +117,23 @@ import { SafetySummary } from '@/components/recovery/SafetySummary';
 import { startBlockedReason } from '@/lib/start-blocked-reason';
 import { organizerPlan, type OrganizerActionTarget } from '@/lib/organizer-next-step';
 import { OrganizerNextStepCard } from '@/components/manage/OrganizerNextStepCard';
+import { JumpChip, MemberState, PayoutPosition, SectionHead } from '@/components/manage/parts';
+import {
+  Screen,
+  StageHeader,
+  Facts,
+  Notice,
+  Status,
+  EmptyState,
+  Skeleton,
+  More,
+  Sheet,
+  ButtonLink,
+  buttonClass,
+  RotationRing,
+  RingAmount,
+  type RingSeat,
+} from '@/components/njangi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { pinnedAmountText } from '@/lib/circle-amount-display';
 
@@ -594,31 +609,32 @@ interface CircleCreatedEvent {
 
 // Skeleton component for loading state
 const ManageCircleSkeleton = () => (
-  <div className="animate-pulse space-y-6">
-    <div className="rounded-[32px] border border-stone-200 bg-white px-8 py-8 shadow-[0_24px_70px_-42px_rgba(15,23,42,0.32)]">
-      <div className="h-4 w-28 rounded-full bg-stone-200"></div>
-      <div className="mt-4 h-10 w-72 rounded-full bg-stone-200"></div>
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-[24px] border border-stone-200 bg-stone-50 p-5">
-            <div className="h-3 w-20 rounded-full bg-stone-200"></div>
-            <div className="mt-3 h-6 w-28 rounded-full bg-stone-200"></div>
-          </div>
-        ))}
-      </div>
+  <div aria-busy="true" aria-label="Loading this circle">
+    <div className="flex gap-2 pb-6">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <Skeleton key={index} className="h-11 w-28 rounded-full" />
+      ))}
     </div>
-    {Array.from({ length: 3 }).map((_, index) => (
-      <div
-        key={index}
-        className="rounded-[28px] border border-stone-200 bg-white px-6 py-6 shadow-[0_18px_50px_-38px_rgba(15,23,42,0.24)]"
-      >
-        <div className="h-5 w-36 rounded-full bg-stone-200"></div>
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="h-24 rounded-[24px] bg-stone-100"></div>
-          <div className="h-24 rounded-[24px] bg-stone-100"></div>
+    <Skeleton className="h-7 w-32" />
+    <div className="mt-4 divide-y divide-paper-line">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <div key={index} className="flex items-center gap-3 py-3.5">
+          <Skeleton className="h-10 w-10 rounded-full" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-28" />
+          </div>
         </div>
-      </div>
-    ))}
+      ))}
+    </div>
+    <div className="mt-8 border-t border-paper-line pt-8">
+      <Skeleton className="h-7 w-24" />
+      <Skeleton className="mt-4 h-14 w-full rounded-2xl" />
+    </div>
+    <div className="mt-8 border-t border-paper-line pt-8">
+      <Skeleton className="h-7 w-36" />
+      <Skeleton className="mt-4 h-40 w-full rounded-2xl" />
+    </div>
   </div>
 );
 
@@ -846,6 +862,8 @@ export default function ManageCircle() {
   // "Payout expired" in the member list, not "Receiving payout".
   const [panelRound, setPanelRound] = useState<{ stage: EscrowStage; recipient: string | null } | null>(null);
   const [panelRoundNo, setPanelRoundNo] = useState<number | null>(null);
+  // Who has paid into the round the panel shows; null until it has read one.
+  const [panelRoundPaid, setPanelRoundPaid] = useState<string[] | null>(null);
   const payoutExpiredFor = useCallback(
     (address: string): boolean =>
       panelRound?.stage === 'claim-expired' &&
@@ -892,7 +910,6 @@ export default function ManageCircle() {
     large: { min: 11, max: 20, label: 'Large circle (11-20 members)', description: 'Larger pool, longer wait for payouts' }
   };
 
-  const [isMobileOverviewSheetOpen, setIsMobileOverviewSheetOpen] = useState(false);
   const [selectedMobileMember, setSelectedMobileMember] = useState<Member | null>(null);
   const manageSectionRefs = useRef<Record<ManageSectionKey, HTMLElement | null>>({
     overview: null,
@@ -1941,19 +1958,6 @@ export default function ManageCircle() {
     [recoveryDepositRefunds],
   );
 
-  const getContributionToneClasses = useCallback((tone: 'stone' | 'amber' | 'emerald' | 'sky') => {
-    if (tone === 'emerald') {
-      return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-    }
-    if (tone === 'amber') {
-      return 'border-amber-200 bg-amber-50 text-amber-700';
-    }
-    if (tone === 'sky') {
-      return 'border-sky-200 bg-sky-50 text-sky-700';
-    }
-    return 'border-stone-200 bg-stone-100 text-slate-600';
-  }, []);
-
   const handleJoinRequest = async (request: JoinRequest, approve: boolean) => {
     try {
       console.log(`[ManagePage] ${approve ? 'Approving' : 'Rejecting'} join request for user ${request.user_address} in circle ${request.circle_id}`);
@@ -3001,24 +3005,28 @@ export default function ManageCircle() {
     // Shown whether or not the custody wallet has been found: the coin comes
     // from the circle's own terms, not from the wallet.
     const pinnedCoinBlock = coinTerms.status === 'pinned' ? (
-      <div className="rounded-[18px] border border-stone-200 bg-white p-3">
-        <p className="text-xs text-gray-500 mb-1">This circle&rsquo;s coin</p>
-        <p className="text-sm font-semibold text-gray-800">
-          {coinTerms.symbol ?? UNSUPPORTED_COIN_LABEL}
-        </p>
-        {coinTerms.contributionLabel && coinTerms.depositLabel && (
-          <p className="text-xs text-gray-500 mt-1">
-            Contribution {coinTerms.contributionLabel} &middot; security deposit {coinTerms.depositLabel}
-          </p>
-        )}
-      </div>
+      <Facts
+        items={[
+          {
+            label: <>This circle&rsquo;s coin</>,
+            value: coinTerms.symbol ?? UNSUPPORTED_COIN_LABEL,
+            note:
+              coinTerms.contributionLabel && coinTerms.depositLabel ? (
+                <>
+                  Contribution {coinTerms.contributionLabel} &middot; security deposit {coinTerms.depositLabel}
+                </>
+              ) : undefined,
+          },
+        ]}
+      />
     ) : null;
+    const balanceRefreshing = fetchingSuiBalance || fetchingUsdcBalance;
 
     return (
-      <div className="space-y-4">
-        <div className="rounded-[20px] border border-blue-100 bg-blue-50 px-3 py-3 sm:px-4 sm:py-4">
-          <h3 className="text-lg font-semibold text-blue-800">Circle coin</h3>
-          <p className="text-sm text-blue-600">
+      <div className="space-y-5">
+        <div>
+          <h3 className="sr-only">Circle coin</h3>
+          <p className="max-w-prose text-base leading-relaxed text-soot-2">
             {coinIsPinned
               ? 'Members pay in and collect in this coin. It was fixed when the circle was set up, so it can\u2019t be switched.'
               : 'Set one circle-wide coin for contributions and payouts. Once a cycle is active, the coin is locked until the cycle completes and payouts finish.'}
@@ -3029,7 +3037,7 @@ export default function ManageCircle() {
           {!circle.custody?.walletId ? (
             <div className="space-y-4">
               {pinnedCoinBlock}
-              <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4 text-center text-gray-500">
+              <div className="rounded-2xl bg-paper-sunk p-4 text-base text-soot-2">
                 <p>The circle&rsquo;s wallet hasn&rsquo;t loaded. Refresh if this persists.</p>
               </div>
             </div>
@@ -3038,31 +3046,33 @@ export default function ManageCircle() {
               <div className="space-y-4">
                 {pinnedCoinBlock ?? (
                 <>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <h4 className="font-medium text-gray-800">Use SUI For Active Circle</h4>
-                    <p className="text-sm text-gray-500">If enabled, all active-cycle contributions and payouts run in SUI for all members. This setting cannot be changed mid-cycle.</p>
+                    <h4 className="text-base font-semibold text-soot">Use SUI For Active Circle</h4>
+                    <p className="mt-1 text-sm leading-relaxed text-soot-2">If enabled, all active-cycle contributions and payouts run in SUI for all members. This setting cannot be changed mid-cycle.</p>
                   </div>
-                  <div className="flex items-center">
+                  <div className="flex min-h-[44px] items-center">
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={allowNativeSui}
                       onClick={handleToggleNativeSuiOptIn}
                       disabled={isConfiguring || isTokenModeLocked || coinTermsUnknown}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full ${allowNativeSui ? 'bg-blue-600' : 'bg-gray-200'} ${(isConfiguring || isTokenModeLocked || coinTermsUnknown) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 ${allowNativeSui ? 'bg-soot' : 'bg-slate-300'} ${(isConfiguring || isTokenModeLocked || coinTermsUnknown) ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <span className="sr-only">Enable SUI circle mode</span>
                       <span 
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${allowNativeSui ? 'translate-x-6' : 'translate-x-1'}`} 
+                        className={`inline-block h-6 w-6 transform rounded-full bg-white transition motion-reduce:transition-none ${allowNativeSui ? 'translate-x-7 rtl:-translate-x-7' : 'translate-x-1 rtl:-translate-x-1'}`} 
                       />
                     </button>
                   </div>
                 </div>
 
                 {coinTerms.status === 'unknown' && (
-                  <div className="rounded-[18px] border border-amber-200 bg-amber-50 p-3">
-                    <p role="status" className="text-sm text-amber-700">
+                  <div className="rounded-2xl bg-amber-50 p-3.5">
+                    <p role="status" className="text-base text-amber-900">
                       We couldn&rsquo;t check whether this circle&rsquo;s coin is fixed, so it can&rsquo;t be switched right now.{' '}
-                      <button type="button" onClick={reloadCoinTerms} className="font-medium underline">
+                      <button type="button" onClick={reloadCoinTerms} className="font-semibold underline underline-offset-4">
                         Try again
                       </button>
                     </p>
@@ -3070,16 +3080,16 @@ export default function ManageCircle() {
                 )}
 
                 {tokenModeLock && (
-                  <div className="rounded-[18px] border border-amber-200 bg-amber-50 p-3">
-                    <p role="status" className="text-sm text-amber-700">
+                  <div className="rounded-2xl bg-amber-50 p-3.5">
+                    <p role="status" className="text-base text-amber-900">
                       {isTokenModeLocked ? <strong>Locked: </strong> : null}
                       {settlementModeLockMessage(tokenModeLock)}
                     </p>
                   </div>
                 )}
                 
-                <div className="rounded-[18px] border border-yellow-200 bg-yellow-50 p-3">
-                  <p className="text-sm text-yellow-700">
+                <div className="rounded-2xl bg-amber-50 p-3.5">
+                  <p className="text-base text-amber-900">
                     <strong>Note:</strong> This setting applies to every member in the circle.
                     Enabling SUI mode increases exposure to token price volatility.
                   </p>
@@ -3088,152 +3098,130 @@ export default function ManageCircle() {
                 )}
                 
                 {circle.custody && (
-                  <div className="rounded-[20px] border border-stone-200 bg-stone-50/60 p-3 sm:rounded-[22px] sm:p-4">
-                    <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <h5 className="font-medium text-gray-700">Wallet Balances</h5>
+                  <div className="border-t border-paper-line pt-5">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h5 className="text-base font-semibold text-soot">Wallet Balances</h5>
                       <button 
                         onClick={refreshAllBalances}
-                        disabled={fetchingSuiBalance || fetchingUsdcBalance}
-                        className="inline-flex w-full items-center justify-center rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-600 transition-colors hover:bg-indigo-100 disabled:opacity-50 sm:w-auto"
+                        disabled={balanceRefreshing}
+                        className={buttonClass({ tone: 'quiet', size: 'sm' })}
                       >
-                        {fetchingSuiBalance || fetchingUsdcBalance ? (
-                          <span className="flex items-center">
-                            <svg className="animate-spin -ml-1 mr-1 h-3 w-3 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                            Refreshing...
-                          </span>
-                        ) : (
-                          <span className="flex items-center">
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            Refresh Balances
-                          </span>
-                        )}
+                        <RefreshCw className={`h-4 w-4 ${balanceRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden />
+                        {balanceRefreshing ? 'Refreshing...' : 'Refresh Balances'}
                       </button>
                     </div>
 
                     {custodyBalancesUnreadable && (
-                      <p role="status" className="mb-3 rounded-[14px] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      <p role="status" className="mb-3 rounded-2xl bg-amber-50 px-4 py-3 text-base text-amber-900">
                         We couldn&rsquo;t read the circle wallet&rsquo;s balances just now. The figures below are the
                         last ones read, if any. Refresh to try again.
                       </p>
                     )}
 
-                    <div className="space-y-3">
+                    <div className="divide-y divide-paper-line">
                       {/* USDC Balance Section (Primary) */}
-                      <div className="rounded-[20px] border border-blue-200 bg-blue-50 p-3 sm:p-4">
-                        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-blue-700 tracking-wide">USDC (PRIMARY)</p>
-                            <p className="text-3xl font-bold text-blue-900 leading-tight">
-                              {formatUSD(usdcTotalBalance)}
-                            </p>
-                            <p className="text-xs text-blue-700">
-                              USD equivalent (1 USDC ~= $1.00)
-                              {totalLocalDisplay && ` | Local ~= ${totalLocalDisplay}`}
-                            </p>
-                          </div>
+                      <div className="pb-4">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <p className="text-base text-soot-2">USDC (PRIMARY)</p>
                           {fetchingUsdcBalance ? (
-                            <span className="text-xs text-gray-400">Updating...</span>
+                            <span className="text-sm text-soot-3">Updating...</span>
                           ) : (
-                            <span className="text-xs bg-white text-blue-700 px-2 py-0.5 rounded-full border border-blue-200">
+                            <span className="text-sm text-soot-2">
                               Total: {formatUSD(usdcTotalBalance)}
                             </span>
                           )}
                         </div>
+                        <p className="mt-1 font-display text-[2rem] font-bold leading-tight text-soot">
+                          {formatUSD(usdcTotalBalance)}
+                        </p>
+                        <p className="text-sm text-soot-2">
+                          USD equivalent (1 USDC ~= $1.00)
+                          {totalLocalDisplay && ` | Local ~= ${totalLocalDisplay}`}
+                        </p>
 
                         {!fetchingUsdcBalance && ((usdcContributionBalance !== null && usdcContributionBalance > 0) ||
                                                (usdcSecurityDepositBalance !== null && usdcSecurityDepositBalance > 0)) && (
-                          <div className="space-y-2">
+                          <dl className="mt-3 space-y-1.5">
                             {usdcContributionBalance !== null && usdcContributionBalance > 0 && (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <div className="w-3 h-3 bg-green-300 rounded-sm mr-2"></div>
-                                <span className="text-sm text-gray-700">
+                              <div className="flex items-baseline justify-between gap-4 text-base">
+                                <dt className="text-soot-2">
+                                  Contributions
+                                </dt>
+                                <dd className="font-semibold text-soot">
                                   {formatUSD(usdcContributionBalance)}
                                   {contributionLocalDisplay && ` (~= ${contributionLocalDisplay})`}
-                                </span>
-                                <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">
-                                  Contributions
-                                </span>
+                                </dd>
                               </div>
                             )}
 
                             {usdcSecurityDepositBalance !== null && usdcSecurityDepositBalance > 0 && (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <div className="w-3 h-3 bg-amber-300 rounded-sm mr-2"></div>
-                                <span className="text-sm text-gray-700">
+                              <div className="flex items-baseline justify-between gap-4 text-base">
+                                <dt className="text-soot-2">
+                                  Security Deposits
+                                </dt>
+                                <dd className="font-semibold text-soot">
                                   {formatUSD(usdcSecurityDepositBalance)}
                                   {securityDepositLocalDisplay && ` (~= ${securityDepositLocalDisplay})`}
-                                </span>
-                                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
-                                  Security Deposits
-                                </span>
+                                </dd>
                               </div>
                             )}
-                          </div>
+                          </dl>
                         )}
 
                         {!fetchingUsdcBalance && !custodyBalancesUnreadable && (usdcContributionBalance === null || usdcContributionBalance === 0) &&
                           (usdcSecurityDepositBalance === null || usdcSecurityDepositBalance === 0) && (
-                          <p className="text-sm text-gray-500 mt-1">No USDC balances available</p>
+                          <p className="mt-1 text-sm text-soot-2">No USDC balances available</p>
                         )}
 
                       </div>
 
                       {/* SUI Balance Section */}
-                      <div className="rounded-[20px] border border-stone-200 bg-white p-3">
-                        <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0">
-                            <p className="text-xs text-gray-500 font-medium">SUI</p>
-                            <p className="text-xs text-gray-500">
-                              USD equivalent at {formatUSD(suiPrice)} / SUI: {formatUSD(suiUsdEquivalent)}
-                            </p>
-                          </div>
+                      <div className="pt-4">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <p className="text-base text-soot-2">SUI</p>
                           {fetchingSuiBalance ? (
-                            <span className="text-xs text-gray-400">Updating...</span>
+                            <span className="text-sm text-soot-3">Updating...</span>
                           ) : (
-                            <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                            <span className="text-base font-semibold text-soot">
                               Total: {suiTotalBalance > 0 ? suiTotalBalance.toFixed(6) : '0'} SUI
                             </span>
                           )}
                         </div>
+                        <p className="mt-1 text-sm text-soot-2">
+                          USD equivalent at {formatUSD(suiPrice)} / SUI: {formatUSD(suiUsdEquivalent)}
+                        </p>
 
                         {!fetchingSuiBalance && ((suiContributionBalance !== null && suiContributionBalance > 0) ||
                                                (suiSecurityDepositBalance !== null && suiSecurityDepositBalance > 0)) && (
-                          <div className="space-y-2">
+                          <dl className="mt-3 space-y-1.5">
                             {suiContributionBalance !== null && suiContributionBalance > 0 && (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <div className="w-3 h-3 bg-green-300 rounded-sm mr-2"></div>
-                                <span className="text-sm text-gray-700">
-                                  {suiContributionBalance.toFixed(6)} SUI
-                                </span>
-                                <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">
+                              <div className="flex items-baseline justify-between gap-4 text-base">
+                                <dt className="text-soot-2">
                                   Contributions
-                                </span>
+                                </dt>
+                                <dd className="font-semibold text-soot">
+                                  {suiContributionBalance.toFixed(6)} SUI
+                                </dd>
                               </div>
                             )}
 
                             {suiSecurityDepositBalance !== null && suiSecurityDepositBalance > 0 && (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <div className="w-3 h-3 bg-amber-300 rounded-sm mr-2"></div>
-                                <span className="text-sm text-gray-700">
-                                  {suiSecurityDepositBalance.toFixed(6)} SUI
-                                </span>
-                                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                              <div className="flex items-baseline justify-between gap-4 text-base">
+                                <dt className="text-soot-2">
                                   Security Deposits
-                                </span>
+                                </dt>
+                                <dd className="font-semibold text-soot">
+                                  {suiSecurityDepositBalance.toFixed(6)} SUI
+                                </dd>
                               </div>
                             )}
-                          </div>
+                          </dl>
                         )}
 
                         {!fetchingSuiBalance && !custodyBalancesUnreadable && (suiContributionBalance === null || suiContributionBalance === 0) &&
                           (suiSecurityDepositBalance === null || suiSecurityDepositBalance === 0) && (
                           <div>
-                            <p className="text-sm text-gray-500 mt-1">No SUI balances available</p>
+                            <p className="mt-1 text-sm text-soot-2">No SUI balances available</p>
                           </div>
                         )}
                       </div>
@@ -4603,45 +4591,6 @@ export default function ManageCircle() {
     });
   };
 
-  const allContributionsMadeThisCycle = useMemo(() => {
-    if (loadingContributions || !circle || !circle.isActive) {
-      return false;
-    }
-    const { contributedMembers, totalActiveInRotation, activeMembersInRotation, currentPosition, currentCycle } = contributionStatus;
-    if (totalActiveInRotation === 0 || currentCycle === 0) return false; // Avoid division by zero or incorrect true for empty rotation
-    
-    // Get the recipient member who doesn't need to contribute
-    let recipientMember: string | null = null;
-    if (currentPosition !== null && currentPosition !== undefined) {
-      recipientMember = activeMembersInRotation[currentPosition] || null;
-    }
-    
-    // How many members should contribute = total active members - 1 (recipient)
-    const requiredContributions = recipientMember ? totalActiveInRotation - 1 : totalActiveInRotation;
-    
-    // Count how many non-recipient members have contributed
-    let validContributions = 0;
-    contributedMembers.forEach(member => {
-      // Don't count recipient's contribution
-      if (member !== recipientMember) {
-        validContributions++;
-      }
-    });
-    
-    const made = validContributions >= requiredContributions;
-    console.log('[ContributionStatus] All contributions made check:', {
-        made,
-        contributedSize: contributedMembers.size,
-        validContributions,
-        requiredContributions,
-        totalActive: totalActiveInRotation,
-        recipientMember,
-        currentPosition,
-        currentCycle: contributionStatus.currentCycle
-    });
-    return made;
-  }, [contributionStatus, circle, loadingContributions]);
-
   const paidDepositMembers = useMemo(
     () => members.filter((member) => member.depositPaid),
     [members],
@@ -5000,14 +4949,14 @@ export default function ManageCircle() {
             {eligibleRecoveryDelegateMembers.length > 0 ? (
               <>
                 <p className="mt-2 font-medium">Members you can choose:</p>
-                <ul className="mt-1 list-disc pl-5 text-xs">
+                <ul className="mt-1 list-disc ps-5 text-sm">
                   {eligibleRecoveryDelegateMembers.map((member) => (
                     <li key={member.address}>{memberText(member.address)}</li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p className="mt-2 text-xs">Approve members first, then choose one as your delegate.</p>
+              <p className="mt-2 text-sm">Approve members first, then choose one as your delegate.</p>
             )}
           </div>
         );
@@ -5022,7 +4971,7 @@ export default function ManageCircle() {
         <div>
           <p>Every member must pay their security deposit before you start.</p>
           <p className="mt-2 font-medium">Members missing security deposit:</p>
-          <ul className="mt-1 list-disc pl-5 text-xs">
+          <ul className="mt-1 list-disc ps-5 text-sm">
             {unpaidMembers.map(member => (
               <li key={member.address}>{memberText(member.address)}</li>
             ))}
@@ -5041,7 +4990,7 @@ export default function ManageCircle() {
           {unpositionedMembers.length > 0 && (
             <>
               <p className="mt-2 font-medium">Members without position:</p>
-              <ul className="mt-1 list-disc pl-5 text-xs">
+              <ul className="mt-1 list-disc ps-5 text-sm">
                 {unpositionedMembers.map(member => (
                   <li key={member.address}>{memberText(member.address)}</li>
                 ))}
@@ -5060,7 +5009,7 @@ export default function ManageCircle() {
             Members confirmed a different queue, so the record has to be made
             again with the order as it stands now.
           </p>
-          <p className="mt-2 text-xs">
+          <p className="mt-2 text-sm">
             Open Circle history above, start again, and members will be asked to
             confirm the new order.
           </p>
@@ -5076,12 +5025,12 @@ export default function ManageCircle() {
             can start.
           </p>
           <p className="mt-2 font-medium">Still to confirm:</p>
-          <ul className="mt-1 list-disc pl-5 text-xs">
+          <ul className="mt-1 list-disc ps-5 text-sm">
             {migrationRatification.pending.map((address) => (
               <li key={address}>{memberText(address)}</li>
             ))}
           </ul>
-          <p className="mt-2 text-xs">
+          <p className="mt-2 text-sm">
             Each member confirms on their own contribute page: paying the security
             deposit counts as confirming, and anyone who already paid sees a
             &ldquo;Yes, this is right&rdquo; button there instead.
@@ -5140,41 +5089,27 @@ export default function ManageCircle() {
     }
   };
 
-  const pageSurfaceClass =
-    'rounded-[28px] border border-stone-200 bg-white shadow-[0_24px_70px_-42px_rgba(15,23,42,0.32)] sm:rounded-[32px]';
-  const sectionCardClass =
-    'rounded-[24px] border border-stone-200 bg-white px-4 py-4 shadow-[0_18px_50px_-38px_rgba(15,23,42,0.24)] sm:rounded-[28px] sm:px-6 sm:py-6';
-  const mutedPanelClass = 'rounded-[20px] border border-stone-200 bg-stone-50/80 p-3 sm:rounded-[24px] sm:p-5';
-  const panelCardClass = 'rounded-[20px] border border-stone-200 bg-stone-50/85 p-3 sm:rounded-[24px] sm:p-5';
-  const tableCardClass =
-    'overflow-hidden rounded-[20px] border border-stone-200 bg-white shadow-[0_14px_34px_-26px_rgba(15,23,42,0.22)] sm:rounded-[24px]';
-  const sectionTitleClass = 'text-xl font-semibold tracking-tight text-slate-950';
-  const sectionEyebrowClass = 'text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500';
-  const primaryActionClass =
-    'inline-flex items-center justify-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const secondaryActionClass =
-    'inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const successActionClass =
-    'inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const warningActionClass =
-    'inline-flex items-center justify-center rounded-full bg-amber-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const infoActionClass =
-    'inline-flex items-center justify-center rounded-full bg-sky-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const dangerActionClass =
-    'inline-flex items-center justify-center rounded-full bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+  // ---------------------------------------------------------------------
+  // Presentation. The page is a black stage (the circle, where it stands,
+  // the one next step) over a paper body where each fact is shown once.
+  // The class names below are kept for the safety cards, which are restyled
+  // through them and otherwise left as they were.
+  // ---------------------------------------------------------------------
+  const sectionCardClass = 'scroll-mt-24 border-t border-paper-line py-8';
+  const mutedPanelClass = 'py-3';
+  const factGridClass = 'grid gap-x-8 divide-y divide-paper-line sm:grid-cols-2 sm:divide-y-0';
+  const panelCardClass = 'rounded-2xl bg-white p-4 sm:p-6';
+  const tableCardClass = 'overflow-hidden rounded-2xl border border-paper-line bg-white';
+  const sectionTitleClass = 'text-[21px] font-semibold leading-tight tracking-tight text-soot';
+  const sectionEyebrowClass = 'text-sm font-medium text-soot-2';
+  const primaryActionClass = buttonClass({ tone: 'ink', size: 'sm' });
+  const secondaryActionClass = buttonClass({ tone: 'quiet', size: 'sm' });
+  const warningActionClass = buttonClass({ tone: 'ink', size: 'sm' });
+  const dangerActionClass = buttonClass({ tone: 'danger', size: 'sm' });
   const subtleTagClass =
-    'inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-slate-600';
-  const subtleIconButtonClass =
-    'inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-500 transition hover:border-stone-300 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2';
-  const dialogOverlayClass =
-    'fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px]';
-  const mobileSheetContentClass =
-    'fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-hidden rounded-t-[32px] border border-stone-200 bg-white shadow-[0_-24px_70px_-42px_rgba(15,23,42,0.4)] focus:outline-none md:hidden';
-  const mobileSheetBodyClass =
-    'max-h-[calc(85dvh-112px)] overflow-y-auto px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5';
-  const mobileWorkspaceButtonClass =
-    'rounded-[18px] border border-stone-200 bg-white px-3 py-3 text-left transition hover:border-stone-300 hover:bg-stone-50 sm:rounded-[20px]';
-  const activeMembersCount = members.filter((member) => member.status === 'active').length;
+    'inline-flex items-center rounded-full bg-paper-sunk px-3 py-1.5 text-sm font-medium text-soot-2';
+  const iconButtonClass =
+    'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-soot-2 transition-colors hover:bg-paper-sunk hover:text-soot focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-50';
   // One word for where the circle stands, everywhere on this page
   // (circle-lifecycle-label.ts): never "Inactive" for a circle that has not
   // started, is between laps, or was closed.
@@ -5186,637 +5121,299 @@ export default function ManageCircle() {
     closedByOrganizer: completionRecord !== null,
     checking: !circle || (loadingRecoveryStatus && !recoveryStatusError),
   });
+  const circleStatusTone: 'idle' | 'done' | 'attention' | 'danger' =
+    circleStatusLabel === 'Active'
+      ? 'done'
+      : circleStatusLabel === 'Paused between laps'
+        ? 'attention'
+        : recoveryStopped === true && !completionRecord
+          ? 'danger'
+          : 'idle';
+
+  // The list and the ring both go round in payout order.
+  const membersInPayoutOrder = [...members].sort(
+    (a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER),
+  );
+  const rotationIsSet = isRotationOrderSet(members);
+  const circleRunning = Boolean(circle && circle.isActive && !circle.paused && recoveryStopped !== true);
+  // Whose turn it is, from the circle's own pointer.
+  const roundPointerKnown = circleRunning && !contributionStatusError && contributionStatus.currentCycle > 0;
+  const currentRecipientAddress =
+    roundPointerKnown && contributionStatus.currentPosition !== null && contributionStatus.currentPosition !== undefined
+      ? contributionStatus.activeMembersInRotation[contributionStatus.currentPosition] ?? null
+      : null;
+  // Who has paid this round comes from the round panel, which reads the
+  // round itself; the member records this page reads do not carry it. Null
+  // until the panel has read a round: the rows then say nothing about it.
+  // Only while that round is taking payments or waiting to be collected: a
+  // finished or refunded round's list would read as the next round's.
+  const roundTakingPayments =
+    panelRound?.stage === 'in-progress' ||
+    panelRound?.stage === 'stalled' ||
+    panelRound?.stage === 'full-waiting-for-claim';
+  const roundPaidAddresses: ReadonlySet<string> | null = panelRoundPaid && roundTakingPayments
+    ? new Set(panelRoundPaid.map((address) => address.toLowerCase()))
+    : null;
+  const ringSeats: RingSeat[] = circle
+    ? (() => {
+        const seated = membersInPayoutOrder.filter((member) => member.status === 'active');
+        const turnAt = currentRecipientAddress
+          ? seated.findIndex((member) => member.address === currentRecipientAddress)
+          : -1;
+        const lapDone = circle.isActive && circle.paused && recoveryStopped !== true;
+        const seats: RingSeat[] = seated.map((member, index) => ({
+          id: member.address,
+          name: memberLabel(member.address).primary,
+          turn: lapDone
+            ? 'collected'
+            : turnAt < 0
+              ? 'upcoming'
+              : index < turnAt
+                ? 'collected'
+                : index === turnAt
+                  ? 'current'
+                  : 'upcoming',
+          paid:
+            roundPaidAddresses && circleRunning && member.address !== currentRecipientAddress
+              ? roundPaidAddresses.has(member.address.toLowerCase())
+              : undefined,
+          you: member.address === userAddress,
+        }));
+        if (circleNotStarted(circle) && recoveryStopped !== true) {
+          for (let seat = seats.length; seat < Math.min(circle.maxMembers, 20); seat++) {
+            seats.push({ id: `open-${seat}`, name: '', turn: 'open' });
+          }
+        }
+        return seats;
+      })()
+    : [];
+  const ringLabel = circle
+    ? `${circle.name}: ${circle.currentMembers} of ${circle.maxMembers} members.${
+        currentRecipientAddress ? ` This round's payout goes to ${memberLabel(currentRecipientAddress).primary}.` : ''
+      }${circle.isActive && circle.paused ? ' Everyone has been paid once this lap.' : ''}`
+    : '';
+
+  // "Waiting for Paul and Esther": who the circle is waiting on when the next
+  // step is not the organizer's. Only from values already read; nothing is
+  // said when they were not.
+  const nameForSentence = (address: string) =>
+    userAddress && address.toLowerCase() === userAddress.toLowerCase() ? 'you' : memberLabel(address).primary;
+  const nameList = (names: string[]) =>
+    names.length <= 1
+      ? names[0] ?? ''
+      : names.length === 2
+        ? `${names[0]} and ${names[1]}`
+        : names.length === 3
+          ? `${names[0]}, ${names[1]} and ${names[2]}`
+          : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  const waitingOnLine: string | null = (() => {
+    if (!circle || !organizerNextPlan || organizerNextPlan.next.tone !== 'waiting') return null;
+    if (organizerNextPlan.next.key === 'deposits') {
+      const unpaid = membersInPayoutOrder
+        .filter((member) => member.status === 'active' && !member.depositPaid)
+        .map((member) => nameForSentence(member.address))
+        .sort((a, b) => (a === 'you' ? -1 : b === 'you' ? 1 : 0));
+      return unpaid.length > 0 ? `Waiting for ${nameList(unpaid)} to pay the security deposit.` : null;
+    }
+    if (organizerNextPlan.next.key !== 'round' || !panelRound) return null;
+    if (panelRound.stage === 'in-progress' && roundPaidAddresses && roundPointerKnown) {
+      const unpaid = contributionStatus.activeMembersInRotation
+        .filter((address) => address !== currentRecipientAddress && !roundPaidAddresses.has(address.toLowerCase()))
+        .map(nameForSentence)
+        .sort((a, b) => (a === 'you' ? -1 : b === 'you' ? 1 : 0));
+      return unpaid.length > 0 ? `Waiting for ${nameList(unpaid)} to pay this round’s share.` : null;
+    }
+    if (panelRound.stage === 'full-waiting-for-claim' && panelRound.recipient) {
+      const recipient = members.find(
+        (member) => member.address.toLowerCase() === panelRound.recipient!.toLowerCase(),
+      );
+      if (!recipient || recipient.address === userAddress) return null;
+      return `Waiting for ${memberLabel(recipient.address).primary} to collect the pot.`;
+    }
+    return null;
+  })();
+
+  // The second state on a member's row: this round. Nothing before Start,
+  // between laps or after a stop: the stage already says where the circle
+  // stands. Whose turn it is comes from the circle's pointer; who has paid
+  // comes only from the round (roundPaidAddresses above).
+  const memberRoundChip = (
+    member: Member,
+    state: { label: string; isRecipient: boolean },
+  ): 'recipient' | 'paid' | 'unpaid' | 'other' | null => {
+    if (!circle || recoveryStopped === true || circleNotStarted(circle) || circle.paused) return null;
+    if (state.isRecipient) return 'recipient';
+    if (state.label === 'Contributed' || state.label === 'Pending contribution') {
+      if (!roundPaidAddresses) return null;
+      return roundPaidAddresses.has(member.address.toLowerCase()) ? 'paid' : 'unpaid';
+    }
+    return 'other';
+  };
+
+  const openMore = (detailsId: string) => {
+    const details = document.getElementById(detailsId);
+    if (details instanceof HTMLDetailsElement) details.open = true;
+  };
+  const inviteLink = circle ? `${window.location.origin}/circle/${circle.id}/join` : '';
+  const sheetMember = selectedMobileMember;
+  const sheetMemberLabel = sheetMember ? memberLabel(sheetMember.address) : null;
 
   return (
-    <div className="min-h-screen bg-[#f6f3ee] text-slate-950 [background-image:radial-gradient(circle_at_top_left,_rgba(255,255,255,0.92),_transparent_30%),radial-gradient(circle_at_top_right,_rgba(226,232,240,0.7),_transparent_26%)]">
-      <main className="mx-auto max-w-7xl px-3 py-6 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => router.push('/dashboard')}
-            className={secondaryActionClass}
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Dashboard
-          </button>
-          <div className="text-right">
-            <p className={sectionEyebrowClass}>{tr('manage.header.eyebrow')}</p>
-            <h1 className="mt-1 text-lg font-semibold text-slate-950 sm:text-xl">Manage Circle</h1>
-          </div>
-        </div>
-
-        <div className={`${pageSurfaceClass} overflow-hidden`}>
-          <div className="border-b border-stone-200 px-4 py-5 sm:px-8 sm:py-8">
-            <div className="flex flex-col gap-6">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <p className={sectionEyebrowClass}>{MANAGE_PAGE_EYEBROW}</p>
-                  <h2 className="mt-3 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
-                {!loading && circle ? circle.name : 'Manage Circle'}
-                {!loading && circle && (
-                      <span className={subtleTagClass}>
-                    {circle.currentMembers}/{circle.maxMembers} Members
-                  </span>
-                )}
-              </h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-                    {MANAGE_PAGE_INTRO}
+    <>
+      <Screen
+        stage={
+          <div className="sm:grid sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-start sm:gap-10">
+            <div className="min-w-0">
+              <StageHeader
+                back={{ href: '/dashboard', label: 'Dashboard' }}
+                title={!loading && circle ? circle.name : 'Manage Circle'}
+                status={
+                  !loading && circle ? (
+                    <Status onNight tone={circleStatusTone}>
+                      {circleStatusLabel}
+                    </Status>
+                  ) : undefined
+                }
+              >
+                {!loading && circle ? (
+                  <p>
+                    {tr('manage.header.eyebrow')} · {circle.currentMembers}/{circle.maxMembers} Members ·{' '}
+                    <CurrencyDisplay
+                      usd={circle.contributionAmountUsd}
+                      coin="contribution"
+                      sui={circle.contributionAmount}
+                      currencyType={circle.currencyType}
+                    />{' '}
+                    each round
                   </p>
-                </div>
+                ) : (
+                  <p>{MANAGE_PAGE_INTRO}</p>
+                )}
+              </StageHeader>
               {!loading && circle && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-                    <span className={subtleTagClass}>{circleStatusLabel}</span>
-                    <span className={subtleTagClass}>{shortenId(id as string)}</span>
-                  <Tooltip.Provider>
-                    <Tooltip.Root>
-                      <Tooltip.Trigger asChild>
-                        <button
-                          onClick={() => copyToClipboard(id as string, 'id')}
-                            className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition ${
-                              copiedId
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : 'border-stone-300 bg-white text-slate-600 hover:border-stone-400 hover:bg-stone-50'
-                            }`}
-                        >
-                          {copiedId ? <Check size={16} /> : <Copy size={16} />}
-                        </button>
-                      </Tooltip.Trigger>
-                      <Tooltip.Portal>
-                        <Tooltip.Content
-                          className="bg-gray-800 text-white px-2 py-1 rounded text-xs"
-                          sideOffset={5}
-                        >
-                          {copiedId ? 'Copied!' : 'Copy Circle ID'}
-                          <Tooltip.Arrow className="fill-gray-800" />
-                        </Tooltip.Content>
-                      </Tooltip.Portal>
-                    </Tooltip.Root>
-                  </Tooltip.Provider>
-                  
-                  <Tooltip.Provider>
-                    <Tooltip.Root>
-                      <Tooltip.Trigger asChild>
-                        <button
-                          onClick={() => copyToClipboard(id as string, 'link')}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-300 bg-white text-slate-600 transition hover:border-stone-400 hover:bg-stone-50"
-                        >
-                          <Link size={16} />
-                        </button>
-                      </Tooltip.Trigger>
-                      <Tooltip.Portal>
-                        <Tooltip.Content
-                          className="bg-gray-800 text-white px-2 py-1 rounded text-xs"
-                          sideOffset={5}
-                        >
-                          Copy Invite Link
-                          <Tooltip.Arrow className="fill-gray-800" />
-                        </Tooltip.Content>
-                      </Tooltip.Portal>
-                    </Tooltip.Root>
-                  </Tooltip.Provider>
-                </div>
-              )}
-            </div>
-              {!loading && circle && (
-                <>
+                <div className="mt-7">
                   {organizerNextPlan && userAddress && circle.admin === userAddress ? (
                     <OrganizerNextStepCard plan={organizerNextPlan} onAction={handleOrganizerAction} />
                   ) : null}
-                  <div className="grid gap-3 md:hidden">
-                    <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-3 sm:p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className={sectionEyebrowClass}>{tr('manage.jump.eyebrow')}</p>
-                          <p className="mt-1 text-sm text-slate-600">
-                            Jump straight to the task you need without walking the whole page.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => scrollToManageSection('members')}
-                          className="text-sm font-medium text-slate-600 transition hover:text-slate-950"
-                        >
-                          Open roster
-                        </button>
-                      </div>
-
-                      <div className="mt-4 grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => scrollToManageSection('overview')}
-                          className={mobileWorkspaceButtonClass}
-                        >
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Overview
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">{circleStatusLabel}</p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {circle.currentMembers}/{circle.maxMembers} members
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => scrollToManageSection('recovery')}
-                          className={mobileWorkspaceButtonClass}
-                        >
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            {safetyTileCopy.eyebrow}
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {safetyTileCopy.title}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {safetyTileCopy.detail}
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => scrollToManageSection('members')}
-                          className={mobileWorkspaceButtonClass}
-                        >
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Members
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">{activeMembersCount} active</p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {paidDepositMembers.length} deposits settled
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            scrollToManageSection(
-                              pendingRequests.length > 0 || pendingRequestsError ? 'approvals' : 'invite',
-                            )
-                          }
-                          className={mobileWorkspaceButtonClass}
-                        >
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Approvals
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {pendingRequestsError ? '—' : pendingRequests.length}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {pendingRequestsError
-                              ? "Couldn't load"
-                              : pendingRequests.length > 0
-                                ? 'Requests waiting'
-                                : 'No pending requests'}
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => scrollToManageSection(circle.isActive ? 'rounds' : 'actions')}
-                          className={mobileWorkspaceButtonClass}
-                        >
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Actions
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {circle.isActive ? 'Payout flow' : recoveryStopped === true ? 'No longer running' : 'Before you start'}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {circle.isActive ? tr('manage.tile.actions.running') : tr('manage.tile.actions.setup')}
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => scrollToManageSection('invite')}
-                          className={mobileWorkspaceButtonClass}
-                        >
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Invite
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">Share join link</p>
-                          <p className="mt-1 text-xs text-slate-500">Bring new members in</p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => scrollToManageSection('tools')}
-                          className={mobileWorkspaceButtonClass}
-                        >
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            {ADVANCED_TILE.eyebrow}
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">{ADVANCED_TILE.title}</p>
-                          <p className="mt-1 text-xs text-slate-500">{ADVANCED_TILE.detail}</p>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-4">
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Members</p>
-                      <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                        {circle.currentMembers}/{circle.maxMembers}
-                      </p>
-                      <p className="mt-2 text-sm text-slate-500">Current capacity</p>
-                    </div>
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Status</p>
-                      <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                        {circleStatusLabel}
-                      </p>
-                      <p className="mt-2 text-sm text-slate-500">
-                        {circle.paused ? 'Cycle completed and awaiting admin action' : circle.isActive ? 'Contributions and payouts are live' : 'Setup is still in progress'}
-                      </p>
-                    </div>
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Contribution</p>
-                      <div className="mt-3 text-lg font-semibold text-slate-950">
-                        <CurrencyDisplay
-                          usd={circle.contributionAmountUsd}
-                          coin="contribution"
-                          sui={circle.contributionAmount}
-                          currencyType={circle.currencyType}
-                          className="font-semibold"
-                        />
-                      </div>
-                      <p className="mt-2 text-sm text-slate-500">Per member, per round</p>
-                    </div>
-                    <div className={mutedPanelClass}>
-                      <p className={sectionEyebrowClass}>Next payout</p>
-                      <p className="mt-3 text-lg font-semibold text-slate-950">{nextPayout?.headline}</p>
-                      {nextPayout?.detail ? (
-                        <p className="mt-2 text-sm text-slate-500">{nextPayout.detail}</p>
-                      ) : null}
-                    </div>
-                  </div>
-                </>
+                  {waitingOnLine ? (
+                    <p className="mt-4 flex items-start gap-2 text-[17px] leading-relaxed text-mist" data-testid="organizer-waiting-on">
+                      <Clock aria-hidden className="mt-1 h-5 w-5 shrink-0 text-gold" />
+                      <span>{waitingOnLine}</span>
+                    </p>
+                  ) : null}
+                </div>
               )}
             </div>
+            {!loading && circle && ringSeats.length > 0 ? (
+              <div className="mt-8 flex items-center gap-5 sm:mt-1 sm:flex-col sm:items-stretch sm:gap-4">
+                <RotationRing seats={ringSeats} label={ringLabel} tone="night" className="!w-36 shrink-0 sm:!w-full">
+                  {circle.isActive && circle.paused && recoveryStopped !== true ? (
+                    <RingAmount amount={`Lap ${circle.currentCycle}`} note="done" />
+                  ) : circleNotStarted(circle) && recoveryStopped !== true ? (
+                    <RingAmount amount={`${circle.currentMembers}/${circle.maxMembers}`} note="members" />
+                  ) : circleRunning && panelRoundNo !== null ? (
+                    <RingAmount amount={`Round ${panelRoundNo}`} />
+                  ) : null}
+                </RotationRing>
+                <div className="min-w-0 sm:text-center">
+                  <p className="text-[15px] text-mist-2">Next payout</p>
+                  <p className="text-[17px] font-semibold leading-snug text-mist">{nextPayout?.headline}</p>
+                  {nextPayout?.detail ? (
+                    <p className="mt-1 text-sm leading-snug text-mist-2">{nextPayout.detail}</p>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        }
+      >
             {loading ? (
               <ManageCircleSkeleton />
             ) : circle ? (
-              <div className="space-y-6 bg-stone-50/60 px-3 py-5 sm:px-6 sm:py-8">
-                {/* Circle Details */}
-                <div className={sectionCardClass} ref={(element) => setManageSectionRef('overview', element)}>
-                  <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className={sectionEyebrowClass}>Overview</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>Circle Details</h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        How much each member pays, how often, and how many seats are filled.
-                      </p>
-                    </div>
-                    {circle.isActive && (
-                      <button
-                        onClick={() => fetchContributionStatus()}
-                        disabled={loadingContributions}
-                        className={`${secondaryActionClass} px-3 py-2 text-xs sm:text-sm`}
-                      >
-                        {loadingContributions ? (
-                          <svg className="-ml-0.5 mr-2 h-3.5 w-3.5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                        ) : (
-                          <RefreshCw className="mr-2 h-3.5 w-3.5" />
-                        )}
-                        {loadingContributions ? 'Refreshing...' : 'Refresh Status'}
-                      </button>
+              <div className="[&>*:first-child]:border-t-0 [&>*:first-child]:pt-0">
+                {/* One slim jump bar: the page's stops, each said once. */}
+                <nav aria-label={tr('manage.jump.eyebrow')} className="-mx-5 pb-6 sm:mx-0">
+                  <div className="flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+                    {circle.paused && (
+                      <JumpChip onClick={() => scrollToManageSection('lap')}>Next lap</JumpChip>
                     )}
+                    <JumpChip onClick={() => scrollToManageSection('members')}>
+                      People · {circle.currentMembers}/{circle.maxMembers}
+                    </JumpChip>
+                    <JumpChip
+                      onClick={() =>
+                        scrollToManageSection(
+                          pendingRequests.length > 0 || pendingRequestsError ? 'approvals' : 'invite',
+                        )
+                      }
+                    >
+                      {pendingRequestsError
+                        ? "Requests · Couldn't load"
+                        : pendingRequests.length > 0
+                          ? `Requests · ${pendingRequests.length}`
+                          : 'Invite'}
+                    </JumpChip>
+                    <JumpChip onClick={() => scrollToManageSection(circle.isActive ? 'rounds' : 'actions')}>
+                      {circle.isActive ? 'Payout flow' : recoveryStopped === true ? 'No longer running' : 'Before you start'}
+                    </JumpChip>
+                    <JumpChip onClick={() => scrollToManageSection('recovery')}>
+                      {safetyTileCopy.eyebrow}: {safetyTileCopy.title}
+                    </JumpChip>
+                    <JumpChip
+                      onClick={() => {
+                        openMore('manage-more-details');
+                        scrollToManageSection('overview');
+                      }}
+                    >
+                      Circle details
+                    </JumpChip>
+                    <JumpChip
+                      onClick={() => {
+                        openMore('manage-more-coin');
+                        scrollToManageSection('tools');
+                      }}
+                    >
+                      {ADVANCED_TILE.title}
+                    </JumpChip>
                   </div>
+                </nav>
 
-                  <div className="md:hidden">
-                    <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-3 sm:p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className={sectionEyebrowClass}>Circle snapshot</p>
-                          <p className="mt-2 text-xl font-semibold tracking-tight text-slate-950">
-                            {circleStatusLabel}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {circle.currentMembers}/{circle.maxMembers} members
-                          </p>
-                        </div>
-                        {circle.isActive && (
-                          <button
-                            type="button"
-                            onClick={() => fetchContributionStatus()}
-                            disabled={loadingContributions}
-                            className={subtleIconButtonClass}
-                            aria-label="Refresh contribution status"
-                          >
-                            <RefreshCw className={`h-4 w-4 ${loadingContributions ? 'animate-spin' : ''}`} />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <div className="rounded-[18px] border border-stone-200 bg-white px-3 py-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Contribution
-                          </p>
-                          <div className="mt-2 text-sm font-semibold text-slate-950">
-                            <CurrencyDisplay
-                              usd={circle.contributionAmountUsd}
-                              coin="contribution"
-                              sui={circle.contributionAmount}
-                              currencyType={circle.currencyType}
-                              className="font-semibold"
-                            />
-                          </div>
-                        </div>
-                        <div className="rounded-[18px] border border-stone-200 bg-white px-3 py-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Deposit
-                          </p>
-                          <div className="mt-2 text-sm font-semibold text-slate-950">
-                            <CurrencyDisplay
-                              usd={circle.securityDepositUsd}
-                              coin="deposit"
-                              sui={circle.securityDeposit}
-                              currencyType={circle.currencyType}
-                              className="font-semibold"
-                            />
-                          </div>
-                        </div>
-                        <div className="rounded-[18px] border border-stone-200 bg-white px-3 py-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Next payout
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">{nextPayout?.headline}</p>
-                        </div>
-                        <div className="rounded-[18px] border border-stone-200 bg-white px-3 py-3">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                            Capacity
-                          </p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
-                            {circle.currentMembers}/{circle.maxMembers}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setIsMobileOverviewSheetOpen(true)}
-                        className={`${secondaryActionClass} mt-4 w-full`}
-                      >
-                        View full setup
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="hidden grid-cols-1 gap-4 md:grid md:grid-cols-2">
-                    <div className={panelCardClass}>
-                      <p className={sectionEyebrowClass}>Circle Name</p>
-                      <p className="mt-3 text-lg font-semibold tracking-tight text-slate-950">{circle.name}</p>
-                    </div>
-
-                    <div className={panelCardClass}>
-                      <p className={sectionEyebrowClass}>Status</p>
-                      <div className="mt-3 flex items-center gap-3">
-                        <span className={`h-2.5 w-2.5 rounded-full ${circleStatusLabel === 'Active' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-                        <p className="text-lg font-semibold tracking-tight text-slate-950">
-                          {circleStatusLabel}
-                        </p>
-                      </div>
-                    </div>
-
-                    {circle.isActive && (
-                      <div className={`${panelCardClass} md:col-span-2`}>
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="flex-1">
-                            <p className={sectionEyebrowClass}>Contribution Progress</p>
-                            <div className="mt-3 flex items-center justify-between gap-4">
-                              <p className="text-sm font-medium text-slate-700">
-                                Lap {contributionStatusError ? circle.currentCycle : contributionStatus.currentCycle}
-                                {typeof contributionStatus.currentPosition === 'number' && contributionStatus.totalActiveInRotation > 0 && (
-                                  <span className="ml-1 text-slate-500">
-                                    (Position {contributionStatus.currentPosition + 1} of {contributionStatus.totalActiveInRotation})
-                                  </span>
-                                )}
-                              </p>
-                              <p className="text-xs font-medium text-slate-500">
-                                {loadingContributions
-                                  ? 'Loading...'
-                                  : contributionStatusError
-                                    ? 'Couldn’t read contributions. Refresh to try again.'
-                                  : contributionStatus.contributedMembers.size > 0
-                                    ? `${contributionStatus.contributedMembers.size}/${contributionStatus.totalActiveInRotation - 1} contributed`
-                                    : 'No contributions yet'}
-                              </p>
-                            </div>
-                            <div className="mt-3 h-2.5 w-full rounded-full bg-stone-200">
-                              <div
-                                className={`${allContributionsMadeThisCycle ? 'bg-emerald-500' : 'bg-slate-900'} h-2.5 rounded-full transition-all duration-500`}
-                                style={{
-                                  width: `${loadingContributions
-                                    ? '0'
-                                    : contributionStatus.totalActiveInRotation <= 1
-                                      ? '0'
-                                      : `${(contributionStatus.contributedMembers.size / (contributionStatus.totalActiveInRotation - 1)) * 100}%`}`,
-                                }}
-                              ></div>
-                            </div>
-                          </div>
-
-                          <div className="min-w-[160px] rounded-[18px] border border-stone-200 bg-white px-4 py-3">
-                            <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">Next payout</p>
-                            <p className="mt-2 text-sm font-semibold text-slate-950">{nextPayout?.headline}</p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className={panelCardClass}>
-                      <p className={sectionEyebrowClass}>Contribution Amount</p>
-                      <div className="mt-3 text-lg font-semibold text-slate-950">
-                        <CurrencyDisplay
-                          usd={circle.contributionAmountUsd}
-                          coin="contribution"
-                          sui={circle.contributionAmount}
-                          currencyType={circle.currencyType}
-                          className="font-semibold"
-                        />
-                      </div>
-                    </div>
-
-                    <div className={panelCardClass}>
-                      <p className={sectionEyebrowClass}>Security Deposit</p>
-                      <div className="mt-3 text-lg font-semibold text-slate-950">
-                        <CurrencyDisplay
-                          usd={circle.securityDepositUsd}
-                          coin="deposit"
-                          sui={circle.securityDeposit}
-                          currencyType={circle.currencyType}
-                          className="font-semibold"
-                        />
-                      </div>
-                    </div>
-
-                    <div className={panelCardClass}>
-                      <p className={sectionEyebrowClass}>Next payout</p>
-                      <p className="mt-3 text-base font-semibold text-slate-950 sm:text-lg">{nextPayout?.headline}</p>
-                      {nextPayout?.detail ? (
-                        <p className="mt-2 text-xs text-slate-500">{nextPayout.detail}</p>
-                      ) : null}
-                    </div>
-
-                    <div className={`${panelCardClass} md:col-span-2`}>
-                      <div className="flex flex-col gap-4">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                          <div>
-                            <p className={sectionEyebrowClass}>Capacity</p>
-                            <div className="mt-3 flex flex-wrap items-center gap-3">
-                              <p className="text-lg font-semibold text-slate-950">
-                                {circle.currentMembers} / {circle.maxMembers} members
-                              </p>
-                              <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                                getCircleSizeCategory(isEditingMaxMembers ? Number(newMaxMembersValue) : circle.maxMembers) === 'small'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : getCircleSizeCategory(isEditingMaxMembers ? Number(newMaxMembersValue) : circle.maxMembers) === 'medium'
-                                    ? 'bg-sky-100 text-sky-800'
-                                    : 'bg-violet-100 text-violet-800'
-                              }`}>
-                                {getCircleSizeCategory(isEditingMaxMembers ? Number(newMaxMembersValue) : circle.maxMembers) === 'small'
-                                  ? 'Small Circle'
-                                  : getCircleSizeCategory(isEditingMaxMembers ? Number(newMaxMembersValue) : circle.maxMembers) === 'medium'
-                                    ? 'Medium Circle'
-                                    : 'Large Circle'}
-                              </span>
-                            </div>
-                          </div>
-                          {!circle.isActive && !isEditingMaxMembers && (
-                            <button
-                              onClick={() => setIsEditingMaxMembers(true)}
-                              className={`${secondaryActionClass} px-3 py-2 text-xs sm:text-sm`}
-                            >
-                              <Edit3 size={14} className="mr-2" />
-                              Edit Max Capacity
-                            </button>
-                          )}
-                        </div>
-
-                        {isEditingMaxMembers ? (
-                          <div className="space-y-5">
-                            <div className={`flex flex-wrap gap-2 transition-opacity duration-300 ${animateMembers ? 'animate-pulse' : ''}`}>
-                              {[...Array(Number(newMaxMembersValue))].map((_, i) => (
-                                <div
-                                  key={i}
-                                  className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                                    i < circle.currentMembers
-                                      ? 'border-2 border-slate-300 bg-white text-slate-700'
-                                      : 'border border-stone-200 bg-stone-100 text-stone-400'
-                                  } ${animateMembers ? 'animate-bounce' : ''}`}
-                                  style={{ animationDelay: `${i * 50}ms` }}
-                                >
-                                  <Users size={14} />
-                                </div>
-                              ))}
-                            </div>
-
-                            <div className="space-y-3">
-                              <div className="flex flex-wrap items-center justify-between gap-3">
-                                <span className="text-sm font-medium text-slate-700">
-                                  {newMaxMembersValue} members maximum
-                                </span>
-                                <span className="text-xs text-slate-500">
-                                  Min {Math.max(3, circle.currentMembers)} / Max 20
-                                </span>
-                              </div>
-                              <input
-                                type="range"
-                                min={Math.max(3, circle.currentMembers)}
-                                max={20}
-                                value={newMaxMembersValue}
-                                onChange={(e) => {
-                                  setNewMaxMembersValue(e.target.value);
-                                  setAnimateMembers(true);
-                                  setTimeout(() => setAnimateMembers(false), 600);
-                                }}
-                                className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-stone-200 accent-slate-900"
-                              />
-                            </div>
-
-                            <div className={`rounded-[18px] border p-3 text-sm ${
-                              getCircleSizeCategory(Number(newMaxMembersValue)) === 'small'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                : getCircleSizeCategory(Number(newMaxMembersValue)) === 'medium'
-                                  ? 'border-sky-200 bg-sky-50 text-sky-800'
-                                  : 'border-violet-200 bg-violet-50 text-violet-800'
-                            }`}>
-                              <p className="font-medium">
-                                {recommendedRanges[getCircleSizeCategory(Number(newMaxMembersValue))].label}
-                              </p>
-                              <p className="mt-1">
-                                {recommendedRanges[getCircleSizeCategory(Number(newMaxMembersValue))].description}
-                              </p>
-                            </div>
-
-                            <div className="flex flex-wrap justify-end gap-3">
-                              <button
-                                onClick={() => {
-                                  setIsEditingMaxMembers(false);
-                                  setNewMaxMembersValue(circle.maxMembers);
-                                }}
-                                disabled={isSavingMaxMembers}
-                                className={`${secondaryActionClass} px-4 py-2`}
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                onClick={handleSaveMaxMembers}
-                                disabled={isSavingMaxMembers || Number(newMaxMembersValue) === circle.maxMembers}
-                                className={`${primaryActionClass} px-4 py-2`}
-                              >
-                                {isSavingMaxMembers ? (
-                                  <span className="flex items-center">
-                                    <svg className="mr-2 h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                    Saving...
-                                  </span>
-                                ) : 'Save Changes'}
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          circle.isActive && (
-                            <p className="text-xs text-slate-500">Capacity cannot be changed while the circle is active.</p>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                
                 {/* Add the paused status banner */}
                 {circle.paused && (
                   <div
-                    className="rounded-[28px] border border-amber-200 bg-amber-50/80 px-5 py-5 sm:px-6 sm:py-6"
+                    className={sectionCardClass}
                     ref={(element) => setManageSectionRef('lap', element)}
                   >
-                    <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-                      <div className="flex-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-700">Between laps</p>
-                        <h3 className="mt-2 flex items-center text-xl font-semibold tracking-tight text-amber-950">
-                          <Pause className="mr-2 h-5 w-5" />
-                          Everyone has been paid once
-                        </h3>
-                        <p className="mt-3 text-sm leading-6 text-amber-900/80">
-                          Every member has collected once in lap {circle.currentCycle}, so the circle is paused. As the organizer, you can:
-                        </p>
-                        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-800/90">
-                          <li>Change the payout order for the next lap</li>
-                          <li>Approve waiting members so they get a seat in the next rotation</li>
-                          <li>Start the next lap</li>
-                          {isCircleWindDownEnabled() && coinTerms && (
-                            <li>Close the circle to end it and send every security deposit back</li>
-                          )}
-                        </ul>
-                        <p className="mt-4 flex items-start rounded-[18px] border border-amber-200 bg-white/70 p-3 text-sm font-medium text-amber-900">
-                          <Info className="mr-2 h-4 w-4 flex-shrink-0 mt-0.5" />
-                          <span>
-                            Security deposits stay in place between laps. Starting the next lap begins again from the top of
-                            the rotation order; members keep their existing deposit and are not asked to pay it again.
-                          </span>
-                        </p>
-                      </div>
-                      <div className="flex flex-col gap-3 w-full sm:w-auto">
+                    <SectionHead
+                      title="Everyone has been paid once"
+                      action={
+                        <button
+                          onClick={() => void fetchCircleDetails()}
+                          className={iconButtonClass}
+                          aria-label="Refresh"
+                        >
+                          <RefreshCw className="h-5 w-5" aria-hidden />
+                        </button>
+                      }
+                    />
+                    <p className="max-w-prose text-base leading-relaxed text-soot-2">
+                      Every member has collected once in lap {circle.currentCycle}, so the circle is paused. As the organizer, you can:
+                    </p>
+                    <ul className="mt-3 list-disc space-y-1.5 ps-5 text-base leading-relaxed text-soot">
+                      <li>Change the payout order for the next lap</li>
+                      <li>Approve waiting members so they get a seat in the next rotation</li>
+                      <li>Start the next lap</li>
+                      {isCircleWindDownEnabled() && coinTerms && (
+                        <li>Close the circle to end it and send every security deposit back</li>
+                      )}
+                    </ul>
+                    <div className="mt-5">
+                      <Notice tone="info">
+                        Security deposits stay in place between laps. Starting the next lap begins again from the top of
+                        the rotation order; members keep their existing deposit and are not asked to pay it again.
+                      </Notice>
+                    </div>
+                    <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                         <button
                           onClick={() => {
                             setConfirmationModal({
@@ -5834,7 +5431,7 @@ export default function ManageCircle() {
                               confirmButtonVariant: 'warning',
                             });
                           }}
-                          className={`${warningActionClass} w-full`}
+                          className={`${buttonClass({ tone: 'ink' })} w-full sm:w-auto`}
                         >
                           <CheckCircle className="mr-2 h-4 w-4" />
                           Start the next lap
@@ -5844,53 +5441,557 @@ export default function ManageCircle() {
                             type="button"
                             onClick={() => void handleCompleteCircle()}
                             disabled={isSubmittingRecoveryAction}
-                            className={`${secondaryActionClass} w-full`}
+                            className={`${buttonClass({ tone: 'quiet' })} w-full sm:w-auto`}
                           >
-                            <Pause className="mr-2 h-4 w-4" />
                             {isSubmittingRecoveryAction ? 'Closing...' : 'Close the circle'}
                           </button>
                         )}
-                        <button
-                          onClick={() => void fetchCircleDetails()}
-                          className={`${secondaryActionClass} w-full`}
-                        >
-                          <RefreshCw className="mr-2 h-4 w-4" />
-                          Refresh
-                        </button>
-                      </div>
                     </div>
                   </div>
                 )}
 
                 {!circle.isActive && !circle.paused && paidDepositMembers.length > 0 && (
-                  <div className="rounded-[28px] border border-sky-200 bg-sky-50/80 px-5 py-5 sm:px-6 sm:py-6">
-                    <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-                      <div className="flex-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-sky-700">Deposits</p>
-                        <h3 className="mt-2 flex items-center text-xl font-semibold tracking-tight text-sky-950">
-                          <AlertTriangle className="mr-2 h-5 w-5" />
-                          Deposit Management
-                        </h3>
-                        <p className="mt-3 text-sm leading-6 text-sky-900/80">
-                          This circle is inactive. Manage individual member actions from the Members table.
-                        </p>
-                      </div>
-                      <div className="flex flex-col gap-3 w-full sm:w-auto">
+                  <div className={sectionCardClass}>
+                    <Notice
+                      tone="info"
+                      title="Deposit Management"
+                      action={
                         <button
                           onClick={() => void fetchCircleDetails()}
-                          className={`${secondaryActionClass} w-full`}
+                          className={secondaryActionClass}
                         >
-                          <RefreshCw className="mr-2 h-4 w-4" />
+                          <RefreshCw className="h-4 w-4" aria-hidden />
                           Refresh
                         </button>
-                      </div>
-                    </div>
+                      }
+                    >
+                      <p>
+                          This circle is inactive. Manage individual member actions from the Members table.
+                      </p>
+                    </Notice>
                   </div>
                 )}
 
+                {/* Members Management */}
+                <div className={sectionCardClass} ref={(element) => setManageSectionRef('members', element)}>
+                  <SectionHead
+                    title="People"
+                    count={`${circle.currentMembers}/${circle.maxMembers}`}
+                    action={
+                      <div className="flex flex-wrap items-center gap-1">
+                        {circle.isActive && (
+                          <button
+                            type="button"
+                            onClick={() => fetchContributionStatus()}
+                            disabled={loadingContributions}
+                            className={iconButtonClass}
+                            aria-label="Refresh contribution status"
+                          >
+                            <RefreshCw className={`h-5 w-5 ${loadingContributions ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden />
+                          </button>
+                        )}
+                      {!isEditingRotation && recoveryStopped !== true && (
+                        <Tooltip.Provider>
+                          <Tooltip.Root>
+                            <Tooltip.Trigger asChild>
+                              <div>
+                                <button
+                                  onClick={() => setIsEditingRotation(true)}
+                                  className={secondaryActionClass}
+                                  disabled={circle?.isActive && !circle?.paused}
+                                >
+                                  <ListOrdered size={18} aria-hidden />
+                                  Edit Rotation Order
+                                </button>
+                              </div>
+                            </Tooltip.Trigger>
+                            {(circle?.isActive && !circle?.paused) && (
+                              <Tooltip.Portal>
+                                <Tooltip.Content
+                                  className="z-[90] max-w-xs rounded-xl bg-soot px-3 py-2 text-sm text-paper shadow-lg"
+                                  sideOffset={5}
+                                >
+                                  <p>Rotation order cannot be modified while the circle is active.</p>
+                                  <p className="mt-1 text-mist-2">
+                                    The order can only be changed before the circle starts, or between laps while it is paused.
+                                  </p>
+                                  <Tooltip.Arrow className="fill-soot" />
+                                </Tooltip.Content>
+                              </Tooltip.Portal>
+                            )}
+                            {(circle?.paused) && (
+                              <Tooltip.Portal>
+                                <Tooltip.Content
+                                  className="z-[90] max-w-xs rounded-xl bg-soot px-3 py-2 text-sm text-paper shadow-lg"
+                                  sideOffset={5}
+                                >
+                                  <p>You can now edit the payout order for the next lap.</p>
+                                  <p className="mt-1 text-mist-2">
+                                    After you finish editing, choose Start the next lap to begin it with the new order.
+                                  </p>
+                                  <Tooltip.Arrow className="fill-soot" />
+                                </Tooltip.Content>
+                              </Tooltip.Portal>
+                            )}
+                          </Tooltip.Root>
+                        </Tooltip.Provider>
+                      )}
+                      </div>
+                    }
+                  />
+                  {!isEditingRotation && recoveryStopped !== true && circle.isActive && !circle.paused && (
+                    <p className="-mt-1 mb-4 text-sm leading-relaxed text-soot-2">
+                      The payout order can be changed before the circle starts, or between laps.
+                    </p>
+                  )}
+                  {circle.isActive && contributionStatusError && (
+                    <div className="mb-4">
+                      <Notice tone="attention" role="status">
+                        Couldn’t read contributions. Refresh to try again.
+                      </Notice>
+                    </div>
+                  )}
+
+                  {/* Add warning message for rotation order when not in edit mode */}
+                  {!isEditingRotation && !isRotationOrderSet(members) && (
+                    <div className="mb-4">
+                      <Notice tone="attention" title="Warning: Rotation order is not properly set">
+                        <p>Set the rotation order for every member before you start the circle. Use &quot;Edit Rotation Order&quot; to fix this.</p>
+                      </Notice>
+                    </div>
+                  )}
+
+                  {isEditingRotation ? (
+                    <div>
+                      {!isRotationOrderSet(members) && (
+                        <div className="mb-4">
+                          <Notice tone="attention" title="Set the rotation order before you start the circle">
+                            <p>The rotation order determines who receives payouts in which order.</p>
+                          </Notice>
+                        </div>
+                      )}
+                      <RotationOrderList
+                        members={members}
+                        adminAddress={circle.admin}
+                        currentUserAddress={userAddress || ''}
+                        shortenAddress={shortenAddress}
+                        memberNames={memberNameMap}
+                        currentUserName={account?.name}
+                        onSaveOrder={saveRotationOrder}
+                        onCancelEdit={() => setIsEditingRotation(false)}
+                      />
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-paper-line">
+                      {membersInPayoutOrder.map((member) => {
+                        const contributionState = getMemberContributionState(member);
+                        const label = memberLabel(member.address);
+                        const isOrganizerRow = member.address === circle?.admin;
+                        const roundChip = memberRoundChip(member, contributionState);
+
+                        return (
+                          <li key={member.address} className="flex items-center gap-3 py-3.5">
+                            <PayoutPosition
+                              value={member.position !== undefined ? member.position + 1 : '?'}
+                              current={roundChip === 'recipient'}
+                              unset={!rotationIsSet}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className={`text-[17px] font-semibold leading-tight text-soot [overflow-wrap:anywhere] ${label.secondary ? '' : 'font-mono text-[15px]'}`}>
+                                  {label.primary}
+                                </span>
+                                {label.secondary && (
+                                  <span dir="ltr" className="hidden font-mono text-sm text-soot-3 sm:inline">{label.secondary}</span>
+                                )}
+                                {organizerTagShown(isOrganizerRow, label) && (
+                                  <span className="rounded-full bg-paper-sunk px-2.5 py-0.5 text-sm font-medium text-soot-2">
+                                    Organizer
+                                  </span>
+                                )}
+                                {member.status !== 'active' && (
+                                  <span className="rounded-full bg-camwood-50 px-2.5 py-0.5 text-sm font-medium text-camwood-800">
+                                    {member.status.charAt(0).toUpperCase() + member.status.slice(1)}
+                                  </span>
+                                )}
+                              </p>
+                              <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+                              {recoveryStopped === true ? (
+                                // Sending a deposit back clears the member's
+                                // deposit flag, so on a stopped circle the
+                                // flag says nothing: "returned" only with a
+                                // refund event for this member, else no badge.
+                                refundedMemberAddresses.has(member.address.toLowerCase()) && (
+                                  <MemberState tone="done">
+                                    Deposit returned
+                                  </MemberState>
+                                )
+                              ) : (
+                                <MemberState tone={member.depositPaid ? 'done' : 'wait'}>
+                                  {member.depositPaid ? 'Deposit paid' : 'Deposit pending'}
+                                </MemberState>
+                              )}
+                              {roundChip === 'recipient' ? (
+                                <MemberState
+                                  tone={contributionState.tone === 'amber' ? 'attention' : 'turn'}
+                                  title={
+                                    payoutExpiredFor(member.address)
+                                      ? 'Payout expired'
+                                      : `Receiving payout (lap ${contributionStatus.currentCycle})`
+                                  }
+                                >
+                                  {contributionState.label}
+                                </MemberState>
+                              ) : roundChip === 'paid' || roundChip === 'unpaid' ? (
+                                <MemberState
+                                  tone={roundChip === 'paid' ? 'done' : 'wait'}
+                                  title={
+                                    roundChip === 'paid'
+                                      ? `Contribution made in lap ${contributionStatus.currentCycle}`
+                                      : `Contribution pending in lap ${contributionStatus.currentCycle}`
+                                  }
+                                >
+                                  {roundChip === 'paid' ? 'Paid this round' : 'Not yet paid this round'}
+                                </MemberState>
+                              ) : roundChip === 'other' ? (
+                                <MemberState tone="idle" title={contributionState.detail}>{contributionState.label}</MemberState>
+                              ) : null}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedMobileMember(member)}
+                              className={iconButtonClass}
+                              aria-label={`Details and actions for ${label.primary}`}
+                              aria-haspopup="dialog"
+                            >
+                              <MoreHorizontal className="h-5 w-5" aria-hidden />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {!isEditingRotation && circleRunning && roundPaidAddresses && roundPointerKnown && (
+                    <p className="mt-4 text-base leading-relaxed text-soot-2">
+                      Contribution Progress (Lap {contributionStatus.currentCycle}):{' '}
+                      {
+                        contributionStatus.activeMembersInRotation.filter(
+                          (address) => address !== currentRecipientAddress && roundPaidAddresses.has(address.toLowerCase()),
+                        ).length
+                      }
+                      /{Math.max(0, contributionStatus.totalActiveInRotation - (currentRecipientAddress ? 1 : 0))}
+                    </p>
+                  )}
+                  {!isEditingRotation && circleRunning && !roundPaidAddresses && (
+                    <p className="mt-4 text-base leading-relaxed text-soot-2">
+                      Who has paid this round is listed under{' '}
+                      <button
+                        type="button"
+                        onClick={() => scrollToManageSection('rounds')}
+                        className="font-semibold text-soot underline decoration-slate-300 underline-offset-4 hover:decoration-soot"
+                      >
+                        {tr('manage.rounds.title')}
+                      </button>
+                      .
+                    </p>
+                  )}
+                </div>
+
+                {/* Pending Join Requests Section */}
+                {pendingRequestsError && (
+                  <div className={sectionCardClass} ref={(element) => setManageSectionRef('approvals', element)}>
+                    <SectionHead title="Waiting to join" />
+                    <Notice
+                      tone="attention"
+                      action={
+                        <button
+                          type="button"
+                          onClick={() => fetchPendingRequests()}
+                          className={secondaryActionClass}
+                        >
+                          Try again
+                        </button>
+                      }
+                    >
+                      <p role="alert">
+                        {pendingRequestsError}
+                      </p>
+                    </Notice>
+                  </div>
+                )}
+                {pendingRequests.length > 0 && (
+                  <div className={sectionCardClass} ref={(element) => setManageSectionRef('approvals', element)}>
+                    <SectionHead
+                      title="Waiting to join"
+                      count={pendingRequests.length}
+                      intro="These people asked to join. Approve the ones you know."
+                      action={
+                        pendingRequests.length > 1 ? (
+                          <button
+                            onClick={handleBulkApprove}
+                            disabled={isApproving || pendingRequests.length === 0}
+                            className={secondaryActionClass}
+                          >
+                            <Check className="h-4 w-4" aria-hidden />
+                            Approve All ({pendingRequests.length})
+                          </button>
+                        ) : undefined
+                      }
+                    />
+                    <ul className="divide-y divide-paper-line">
+                      {pendingRequests.map((request) => (
+                        <li
+                          key={`${request.circle_id}-${request.user_address}`}
+                          className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[17px] font-semibold leading-tight text-soot [overflow-wrap:anywhere]">
+                              {request.user_name || 'Unknown User'}
+                            </p>
+                            <p className="mt-1 text-sm text-soot-2">
+                              <span className="font-mono">{shortenAddress(request.user_address)}</span>
+                              {' · '}
+                              {formatJoinRequestTime(request.created_at) ?? JOIN_REQUEST_TIME_UNKNOWN}
+                            </p>
+                          </div>
+                          <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+                            <button
+                              onClick={() => handleJoinRequest(request, false)}
+                              className={secondaryActionClass}
+                              disabled={isApproving}
+                            >
+                              <X className="h-4 w-4" aria-hidden />
+                              Decline
+                            </button>
+                            <button
+                              onClick={() => handleJoinRequest(request, true)}
+                              className={primaryActionClass}
+                              disabled={isApproving}
+                              aria-busy={isApproving || undefined}
+                            >
+                              {isApproving ? (
+                                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
+                              ) : (
+                                <Check className="h-4 w-4" aria-hidden />
+                              )}
+                              Approve
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Invite Members */}
+                <div className={sectionCardClass} ref={(element) => setManageSectionRef('invite', element)}>
+                  <SectionHead
+                    title="Invite"
+                    intro={
+                      pendingRequestsError || pendingRequests.length > 0 || !pendingRequestsChecked
+                        ? 'Send this link to anyone you want to bring into the circle.'
+                        : 'Nobody is waiting to join. Send this link to anyone you want to bring into the circle.'
+                    }
+                  />
+                  <div className="flex flex-col gap-3 rounded-2xl bg-paper-sunk p-3 sm:flex-row sm:items-center">
+                    <label htmlFor="manage-invite-link" className="sr-only">Invite link</label>
+                    <input
+                      id="manage-invite-link"
+                      type="text"
+                      readOnly
+                      dir="ltr"
+                      value={inviteLink}
+                      onFocus={(event) => event.currentTarget.select()}
+                      className="min-h-[44px] min-w-0 flex-1 truncate rounded-xl border-0 bg-transparent px-2 text-[15px] text-soot focus:outline-none focus:ring-2 focus:ring-gold"
+                    />
+                    <button
+                      onClick={() => {
+                        const shareLink = `${window.location.origin}/circle/${circle.id}/join`;
+                        void copyTextToClipboard(shareLink).then((outcome) => {
+                          if (outcome === 'failed') {
+                            toast.error(manualCopyMessage('invite link', shareLink), { duration: 12000 });
+                            return;
+                          }
+                          toast.success('Invite link copied to clipboard');
+                        });
+                      }}
+                      className={`${primaryActionClass} w-full sm:w-auto`}
+                    >
+                      <Copy className="h-4 w-4" aria-hidden />
+                      Copy
+                    </button>
+                  </div>
+                </div>
+
+                {/* Already-running circles: record where the rotation stands
+                    before activation, and collect every member's confirmation.
+                    Hidden once the circle is live — the contract refuses these
+                    calls then, because they move the payout pointer. While a
+                    record is waiting on members it stays here, above the round
+                    and Start; otherwise it is under More. */}
+                {!circle.isActive && migrationRatification ? (
+                  <div className={sectionCardClass}>
+                    <SectionHead
+                      title="Circle history"
+                      intro="Moving a group that is already part-way through its rotation? Record where it stands so it carries on from there instead of starting over."
+                    />
+                    <CircleMigrationPanel
+                      members={members}
+                      adminAddress={circle.admin}
+                      memberNames={memberNameMap}
+                      shortenAddress={shortenAddress}
+                      ratification={migrationRatification}
+                      isBusy={isMigrationBusy || loading}
+                      onDeclare={handleDeclareMigrationState}
+                      onClear={handleClearMigrationState}
+                    />
+                  </div>
+                ) : null}
+
+                {/* Round Controls — admin-only "Open this round" + KYC gate */}
+                {!loading && circle && typeof id === 'string' && userAddress && circle.admin === userAddress ? (
+                  <div className={sectionCardClass} ref={(element) => setManageSectionRef('rounds', element)}>
+                    <SectionHead title={tr('manage.rounds.title')} intro={tr('manage.rounds.intro')} />
+                    {!circle.isActive && recoveryStopped === true ? (
+                      <div className="mb-4">
+                        <Notice tone="info">
+                          <p className="font-semibold">{START_STOPPED_LINE}</p>
+                        </Notice>
+                      </div>
+                    ) : !circle.isActive ? (
+                      <div className="mb-4">
+                        <Notice tone="attention" title={<>This circle hasn&apos;t started yet.</>}>
+                          <div className="mt-1">
+                            {getActivationRequirementMessage()}
+                          </div>
+                          <p className="mt-2 text-sm">
+                            Use <span className="font-semibold">Start circle</span> in
+                            the Start the circle section below once the conditions above
+                            are met.
+                          </p>
+                        </Notice>
+                      </div>
+                    ) : null}
+                    <CycleEscrowPanel
+                      circleId={id}
+                      network={getCurrentNetwork() as NetworkType}
+                      circleName={circle.name}
+                      isAdmin
+                      memberNames={memberNameMap}
+                      adminAddress={circle.admin}
+                      showAdminOpenButton
+                      circleIsActive={circle.isActive && depositsHeldForRounds}
+                      autoOpenWhenReady={autoOpenFirstRound}
+                      onAutoOpenFired={() => setAutoOpenFirstRound(false)}
+                      onRoundStageChange={setPanelRound}
+                      onRoundPaidChange={setPanelRoundPaid}
+                      onRoundLabelChange={setPanelRoundNo}
+                      openCoin={resolveCircleSettlementCoin(circle.autoSwapEnabled)}
+                      // A collect that ends the lap pauses the circle, and the
+                      // paused banner and Resume Cycle come from this page's
+                      // circle state: re-read it without unmounting the panel.
+                      onTransactionSettled={() => {
+                        void fetchCircleDetails({ quiet: true });
+                        void fetchContributionStatus();
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                {/* Circle Management Actions */}
+                {/* Starting is the only action here: once the circle runs, the
+                    card (and its greyed Start) is not shown at all. */}
+                {!circle.isActive ? (
+                <div className={sectionCardClass} ref={(element) => setManageSectionRef('actions', element)}>
+                  <SectionHead title={tr('manage.start.title')} intro={tr('manage.start.intro')} />
+                  {!circle.isActive && recoveryStopped === true ? (
+                    <p
+                      className="rounded-2xl bg-paper-sunk px-4 py-3.5 text-base text-soot"
+                      data-testid="start-stopped"
+                    >
+                      {START_STOPPED_LINE}
+                    </p>
+                  ) : (
+                    <>
+                    {!circle.isActive && delegateStartGate.kind === 'unread' ? (
+                      <div
+                        className="mb-4 rounded-2xl bg-amber-50 px-4 py-3.5 text-base leading-relaxed text-amber-900"
+                        data-testid="start-delegate-unread"
+                        role="alert"
+                      >
+                        <p className="font-semibold">{DELEGATE_SETTINGS_UNREAD.title}</p>
+                        <p className="mt-1">{DELEGATE_SETTINGS_UNREAD.body}</p>
+                        <button
+                          type="button"
+                          onClick={() => void fetchRecoveryStatus()}
+                          disabled={loadingRecoveryStatus}
+                          className={`${secondaryActionClass} mt-3`}
+                        >
+                          {DELEGATE_SETTINGS_UNREAD.retryLabel}
+                        </button>
+                      </div>
+                    ) : null}
+                    {!circle.isActive && delegateStartStep && delegateStartGate.kind === 'step' ? (
+                      <div
+                        className="mb-4 rounded-2xl bg-amber-50 px-4 py-3.5 text-base leading-relaxed text-amber-900"
+                        data-testid="start-delegate-step"
+                      >
+                        <p className="font-semibold">{delegateStartStep.title}</p>
+                        <p className="mt-1">{delegateStartStep.body}</p>
+                        <button
+                          type="button"
+                          onClick={() => followDelegateStartStep(delegateStartStep)}
+                          className={`${secondaryActionClass} mt-3`}
+                        >
+                          {delegateStartStep.action.label}
+                        </button>
+                      </div>
+                    ) : null}
+                    <div>
+                      <Tooltip.Provider>
+                        <Tooltip.Root>
+                          <Tooltip.Trigger asChild>
+                            <div className="sm:inline-block">
+                              <button
+                                onClick={handleActivateCircle}
+                                className={`${buttonClass({ tone: 'ink' })} w-full sm:w-auto sm:min-w-[14rem]`}
+                                disabled={!canActivate}
+                              >
+                                <Check className="h-5 w-5" aria-hidden />
+                                Start circle
+                              </button>
+                            </div>
+                          </Tooltip.Trigger>
+                          {circle && !canActivate && (
+                            <Tooltip.Portal>
+                              <Tooltip.Content
+                                className="z-[90] max-w-xs rounded-xl bg-soot px-3 py-2 text-sm text-paper shadow-lg"
+                                sideOffset={5}
+                              >
+                                {getActivationRequirementMessage()}
+                                <p className="mt-1 text-mist-2">Current: {circle.currentMembers}/{circle.maxMembers} members</p>
+                                <Tooltip.Arrow className="fill-soot" />
+                              </Tooltip.Content>
+                            </Tooltip.Portal>
+                          )}
+                        </Tooltip.Root>
+                      </Tooltip.Provider>
+
+                    </div>
+                    {startBlockedLine ? (
+                      <p className="mt-2 text-sm text-slate-600" data-testid="start-blocked-reason">
+                        {startBlockedLine}
+                      </p>
+                    ) : null}
+                    </>
+                  )}
+                </div>
+                ) : null}
+
                 <div className={sectionCardClass} ref={(element) => setManageSectionRef('recovery', element)}>
                   {manageSafetyView.kind !== 'full' ? (
-                    <div className={safetyCardsOpen ? 'mb-5 border-b border-stone-200 pb-5' : undefined}>
+                    <div className={safetyCardsOpen ? 'mb-6 border-b border-paper-line pb-6' : undefined}>
                       <SafetySummary
                         view={manageSafetyView}
                         expanded={safetyCardsOpen}
@@ -5915,18 +6016,17 @@ export default function ManageCircle() {
                   <div id="manage-safety-cards">
                   <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div>
-                      <p className={sectionEyebrowClass}>Recovery</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>
+                      <h2 className={sectionTitleClass}>
                         {completionRecord ? 'Circle closed' : 'Emergency Stop'}
-                      </h3>
+                      </h2>
                       {completionRecord ? (
-                        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+                        <p className="mt-2 max-w-3xl text-sm leading-6 text-soot-2">
                           The organizer closed this circle on {new Date(completionRecord.completedAtMs).toLocaleDateString()}{' '}
                           after lap {completionRecord.cycleNo}. Every security deposit goes back to the member who paid it,
                           and no new round can be opened.
                         </p>
                       ) : (
-                        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+                        <p className="mt-2 max-w-3xl text-sm leading-6 text-soot-2">
                           Use this only if something has gone badly wrong. You can ask the members to vote on stopping the
                           circle. If a majority vote yes, the circle can be stopped. {STOP_REFUND_LINE}
                         </p>
@@ -5946,17 +6046,17 @@ export default function ManageCircle() {
                         disabled={loadingRecoveryStatus || loadingRecoveryExecution}
                         className={secondaryActionClass}
                       >
-                        <RefreshCw className={`mr-2 h-4 w-4 ${(loadingRecoveryStatus || loadingRecoveryExecution) ? 'animate-spin' : ''}`} />
+                        <RefreshCw className={`h-4 w-4 ${(loadingRecoveryStatus || loadingRecoveryExecution) ? 'animate-spin' : ''}`} />
                         {loadingRecoveryStatus || loadingRecoveryExecution ? 'Refreshing...' : 'Refresh Recovery'}
                       </button>
                     </div>
                   </div>
 
                   {(recoveryStatus?.rawState === 2 || recoveryStatus?.rawState === 3) && (
-                    <div className={`mb-4 rounded-[18px] border p-4 text-sm ${
+                    <div className={`mb-4 rounded-2xl p-4 text-sm ${
                       recoveryStatus.rawState === 3
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                        ? 'bg-emerald-50 text-emerald-900'
+                        : 'bg-amber-50 text-amber-900'
                     }`}>
                       <p className="font-medium">
                         {completionRecord ? 'The circle is closed.' : 'The circle has stopped.'}
@@ -5969,15 +6069,15 @@ export default function ManageCircle() {
                     </div>
                   )}
 
-                  <div className="grid gap-4 xl:grid-cols-[1.7fr,1fr]">
+                  <div className="space-y-4">
                     <div className={panelCardClass}>
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <p className={sectionEyebrowClass}>Proposal</p>
-                          <h4 className="mt-2 text-lg font-semibold text-slate-950">
+                          <h3 className="mt-2 text-lg font-semibold text-soot">
                             {recoveryProposal ? 'Member vote in progress' : 'No stop vote is open'}
-                          </h4>
-                          <p className="mt-2 text-sm leading-6 text-slate-500">
+                          </h3>
+                          <p className="mt-2 text-sm leading-6 text-soot-2">
                             {recoveryProposal
                               ? 'Each member who was active when it was called can vote yes or no, once. The circle can be stopped only if a majority votes yes.'
                               : 'A stop vote lets every member who is active now vote yes or no, once, within seven days.'}
@@ -5990,7 +6090,7 @@ export default function ManageCircle() {
                             disabled={isSubmittingRecoveryAction || loadingRecoveryStatus}
                             className={dangerActionClass}
                           >
-                            <AlertTriangle className="mr-2 h-4 w-4" />
+                            <AlertTriangle className="h-4 w-4" />
                             Call a stop vote
                           </button>
                         )}
@@ -5998,28 +6098,28 @@ export default function ManageCircle() {
 
                       {recoveryProposal ? (
                         <div className="mt-5 space-y-4">
-                          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                          <div className={factGridClass}>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Yes votes</p>
-                              <p className="mt-2 text-2xl font-semibold text-slate-950">{recoveryProposal.yesVotes}</p>
-                              <p className="mt-1 text-xs text-slate-500">Need {recoveryProposal.majorityThreshold} to pass</p>
+                              <p className="mt-2 text-2xl font-semibold text-soot">{recoveryProposal.yesVotes}</p>
+                              <p className="mt-1 text-sm text-soot-2">Need {recoveryProposal.majorityThreshold} to pass</p>
                             </div>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>No votes</p>
-                              <p className="mt-2 text-2xl font-semibold text-slate-950">{recoveryProposal.noVotes}</p>
-                              <p className="mt-1 text-xs text-slate-500">{recoveryVoteCount} votes recorded</p>
+                              <p className="mt-2 text-2xl font-semibold text-soot">{recoveryProposal.noVotes}</p>
+                              <p className="mt-1 text-sm text-soot-2">{recoveryVoteCount} votes recorded</p>
                             </div>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Eligible voters</p>
-                              <p className="mt-2 text-2xl font-semibold text-slate-950">{recoveryEligibleVoterCount}</p>
-                              <p className="mt-1 text-xs text-slate-500">{recoveryProposalUi?.pendingVoteCount ?? 0} votes still pending</p>
+                              <p className="mt-2 text-2xl font-semibold text-soot">{recoveryEligibleVoterCount}</p>
+                              <p className="mt-1 text-sm text-soot-2">{recoveryProposalUi?.pendingVoteCount ?? 0} votes still pending</p>
                             </div>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Deadline</p>
-                              <p className="mt-2 text-sm font-semibold text-slate-950">
+                              <p className="mt-2 text-sm font-semibold text-soot">
                                 {formatDate(recoveryProposal.deadline)}
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-sm text-soot-2">
                                 {recoveryProposalUi?.deadlineSummary
                                   ? recoveryProposalUi.deadlineSummary
                                   : recoveryDeadlinePassed
@@ -6031,8 +6131,8 @@ export default function ManageCircle() {
 
                           <div>
                             <div className="mb-2 flex items-center justify-between gap-3">
-                              <p className="text-sm font-medium text-slate-700">Approval progress</p>
-                              <p className="text-xs text-slate-500">
+                              <p className="text-sm font-medium text-soot">Approval progress</p>
+                              <p className="text-sm text-soot-2">
                                 {recoveryProposal.yesVotes} / {recoveryProposal.majorityThreshold} yes votes
                               </p>
                             </div>
@@ -6053,29 +6153,29 @@ export default function ManageCircle() {
                           <div className="flex flex-wrap items-center gap-2">
                             <span className={subtleTagClass}>Proposed by {shortenAddress(recoveryProposal.proposer)}</span>
                             {recoveryProposalPassed && (
-                              <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
+                              <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-sm font-medium text-emerald-800">
                                 <CheckCircle className="mr-1.5 h-3.5 w-3.5" />
                                 Majority reached
                               </span>
                             )}
                             {recoveryProposalFailed && (
-                              <span className="inline-flex items-center rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-800">
+                              <span className="inline-flex items-center rounded-full bg-red-100 px-3 py-1 text-sm font-medium text-red-800">
                                 <AlertTriangle className="mr-1.5 h-3.5 w-3.5" />
                                 Proposal failed
                               </span>
                             )}
                             {currentUserVote && (
-                              <span className="inline-flex items-center rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-sky-800">
+                              <span className="inline-flex items-center rounded-full bg-sky-100 px-3 py-1 text-sm font-medium text-sky-800">
                                 You voted {currentUserVote.approved ? 'yes' : 'no'}
                               </span>
                             )}
                           </div>
 
                           {recoveryProposalUi?.resultBannerTone && (
-                            <div className={`rounded-[18px] border p-4 ${
+                            <div className={`rounded-2xl p-4 ${
                               recoveryProposalUi.resultBannerTone === 'success'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                                : 'border-red-200 bg-red-50 text-red-900'
+                                ? 'bg-emerald-50 text-emerald-900'
+                                : 'bg-red-50 text-red-900'
                             }`}>
                               <p className="text-sm font-medium">
                                 {recoveryProposalUi.resultBannerTitle}
@@ -6087,9 +6187,9 @@ export default function ManageCircle() {
                           )}
 
                           {canCurrentUserVote && (
-                            <div className="rounded-[18px] border border-stone-200 bg-white p-4">
-                              <p className="text-sm font-medium text-slate-900">Your vote</p>
-                              <p className="mt-1 text-sm text-slate-500">
+                            <div className="rounded-2xl bg-paper-sunk p-4">
+                              <p className="text-sm font-medium text-soot">Your vote</p>
+                              <p className="mt-1 text-sm text-soot-2">
                                 Each member votes for themselves. You can&apos;t change your vote afterwards.
                               </p>
                               <div className="mt-4 flex flex-wrap gap-3">
@@ -6114,19 +6214,19 @@ export default function ManageCircle() {
                           )}
 
                           {!canCurrentUserVote && (
-                            <div className={`rounded-[18px] border p-4 text-sm leading-6 ${
+                            <div className={`rounded-2xl p-4 text-sm leading-6 ${
                               recoveryProposalUi?.closedVoteTone === 'success'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                                ? 'bg-emerald-50 text-emerald-900'
                                 : recoveryProposalUi?.closedVoteTone === 'danger'
-                                  ? 'border-red-200 bg-red-50 text-red-900'
-                                  : 'border-stone-200 bg-white text-slate-600'
+                                  ? 'bg-red-50 text-red-900'
+                                  : 'bg-paper-sunk text-soot-2'
                             }`}>
                               {recoveryProposalUi?.closedVoteMessage}
                             </div>
                           )}
 
                           {canExecuteRecovery && (
-                            <div className="rounded-[18px] border border-red-200 bg-red-50 p-4">
+                            <div className="rounded-2xl bg-red-50 p-4">
                               <p className="text-sm font-medium text-red-900">Stop the circle</p>
                               <p className="mt-1 text-sm leading-6 text-red-800">
                                 The stop vote passed, so the circle can be stopped now. {STOP_REFUND_LINE}
@@ -6147,11 +6247,11 @@ export default function ManageCircle() {
                                 }
                                 className={`${dangerActionClass} mt-4`}
                               >
-                                <AlertTriangle className="mr-2 h-4 w-4" />
+                                <AlertTriangle className="h-4 w-4" />
                                 {isSubmittingRecoveryAction ? 'Stopping…' : 'Stop the circle'}
                               </button>
                               {!circle?.custody?.walletId && (
-                                <p className="mt-2 text-xs text-red-700/80">
+                                <p className="mt-2 text-sm text-red-700/80">
                                   Still finding the circle&rsquo;s wallet, which the stop needs. Refresh if
                                   this persists.
                                 </p>
@@ -6161,8 +6261,8 @@ export default function ManageCircle() {
 
                           {recoveryProposal.votes.length > 0 && (
                             <div className={tableCardClass}>
-                              <div className="border-b border-stone-200 px-4 py-3 sm:px-5">
-                                <p className="text-sm font-medium text-slate-900">Recorded votes</p>
+                              <div className="border-b border-paper-line px-4 py-3 sm:px-5">
+                                <p className="text-sm font-medium text-soot">Recorded votes</p>
                               </div>
                               <div className="divide-y divide-stone-200">
                                 {recoveryProposal.votes
@@ -6172,11 +6272,11 @@ export default function ManageCircle() {
                                   .map((vote) => (
                                     <div key={`${vote.voter}-${vote.votedAt}`} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                                       <div>
-                                        <p className="font-mono text-sm font-medium text-slate-950">{shortenAddress(vote.voter)}</p>
-                                        <p className="mt-1 text-xs text-slate-500">{formatDate(vote.votedAt)}</p>
+                                        <p className="font-mono text-sm font-medium text-soot">{shortenAddress(vote.voter)}</p>
+                                        <p className="mt-1 text-sm text-soot-2">{formatDate(vote.votedAt)}</p>
                                       </div>
-                                      <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                                        vote.approved ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-100 text-slate-700'
+                                      <span className={`inline-flex rounded-full px-3 py-1 text-sm font-medium ${
+                                        vote.approved ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-100 text-soot'
                                       }`}>
                                         {vote.approved ? 'Approved' : 'Rejected'}
                                       </span>
@@ -6194,14 +6294,14 @@ export default function ManageCircle() {
                     {recoveryStopped !== true && (
                     <div className={panelCardClass}>
                       <p className={sectionEyebrowClass}>{ORGANIZER_AWAY_EYEBROW_FOR_ORGANIZER}</p>
-                      <h4 className="mt-2 text-lg font-semibold text-slate-950">
+                      <h3 className="mt-2 text-lg font-semibold text-soot">
                         {!recoveryStatus
                           ? delegateCopy.summaryTitle
                           : recoveryStatus.autoReleaseEnabled
                             ? organizerAwayTitleForOrganizer(awayDelegate)
                             : 'No delegate for this circle'}
-                      </h4>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
+                      </h3>
+                      <p className="mt-2 text-sm leading-6 text-soot-2">
                         {!recoveryStatus
                           ? delegateCopy.summaryBody
                           : recoveryStatus.autoReleaseEnabled
@@ -6209,13 +6309,13 @@ export default function ManageCircle() {
                             : delegateCopy.summaryBody}
                       </p>
 
-                      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                      <div className={`mt-5 ${factGridClass}`}>
                         <div className={mutedPanelClass}>
                           <p className={sectionEyebrowClass}>Away period last started</p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
+                          <p className="mt-2 text-sm font-semibold text-soot">
                             {recoveryStatus?.autoReleaseEnabled ? formatDate(recoveryStatus.lastAdminHeartbeatAt) : 'Not set up'}
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-sm text-soot-2">
                             {recoveryStatus?.autoReleaseEnabled
                               ? autoReleaseReady
                                 ? 'Your away period has run out.'
@@ -6225,10 +6325,10 @@ export default function ManageCircle() {
                         </div>
                         <div className={mutedPanelClass}>
                           <p className={sectionEyebrowClass}>Circle can be stopped from</p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
+                          <p className="mt-2 text-sm font-semibold text-soot">
                             {recoveryStatus?.autoReleaseTriggerTime ? formatDate(recoveryStatus.autoReleaseTriggerTime) : 'Not set up'}
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-sm text-soot-2">
                             {recoveryStatus?.autoReleaseEnabled
                               ? autoReleaseReady
                                 ? 'That time has come. Opening a new round or lap starts a new away period.'
@@ -6238,10 +6338,10 @@ export default function ManageCircle() {
                         </div>
                         <div className={mutedPanelClass}>
                           <p className={sectionEyebrowClass}>Who can stop it</p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">
+                          <p className="mt-2 text-sm font-semibold text-soot">
                             {delegateCopy.authorityModeLabel}
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-sm text-soot-2">
                             {autoReleaseUi.delegateStatus === 'valid'
                               ? autoReleaseUi.memberFallbackReady
                                 ? `Your delegate's 24 hours ended ${autoReleaseUi.memberFallbackUnlockTime ? formatDate(autoReleaseUi.memberFallbackUnlockTime) : 'recently'}, so any other member can stop the circle now.`
@@ -6253,8 +6353,8 @@ export default function ManageCircle() {
                         </div>
                         <div className={mutedPanelClass}>
                           <p className={sectionEyebrowClass}>Your role</p>
-                          <p className="mt-2 text-sm font-semibold text-slate-950">Organizer</p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-2 text-sm font-semibold text-soot">Organizer</p>
+                          <p className="mt-1 text-sm text-soot-2">
                             {!recoveryStatus
                               ? 'Checking…'
                               : recoveryStatus.autoReleaseEnabled
@@ -6265,10 +6365,10 @@ export default function ManageCircle() {
                       </div>
 
                       <div className="mt-5 space-y-3">
-                        <div className={`rounded-[18px] border p-4 text-sm ${
+                        <div className={`rounded-2xl p-4 text-sm ${
                           autoReleaseReady
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                            : 'border-stone-200 bg-white text-slate-600'
+                            ? 'bg-emerald-50 text-emerald-900'
+                            : 'bg-paper-sunk text-soot-2'
                         }`}>
                           <p className="font-medium">
                             {!recoveryStatus
@@ -6298,16 +6398,16 @@ export default function ManageCircle() {
                           </p>
                         </div>
 
-                        <div className="rounded-[18px] border border-stone-200 bg-white p-4">
+                        <div className="rounded-2xl bg-paper-sunk p-4">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                               <p className={sectionEyebrowClass}>Your delegate</p>
-                              <p className="mt-2 text-sm font-semibold text-slate-950">
+                              <p className="mt-2 text-sm font-semibold text-soot">
                                 {autoReleaseUi.configuredDelegate
                                   ? memberText(autoReleaseUi.configuredDelegate)
                                   : delegateCopy.delegateValueFallback}
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-sm text-soot-2">
                                 {recoveryDelegateFormDisabledReason
                                   ? recoveryDelegateFormDisabledReason
                                   : autoReleaseUi.delegateStatus === 'valid'
@@ -6324,7 +6424,7 @@ export default function ManageCircle() {
                                 disabled={!canManageRecoveryDelegate || isUpdatingRecoveryDelegate}
                                 className={secondaryActionClass}
                               >
-                                <Edit3 className="mr-2 h-4 w-4" />
+                                <Edit3 className="h-4 w-4" />
                                 {autoReleaseUi.configuredDelegate ? 'Edit Delegate' : 'Set Delegate'}
                               </button>
                             )}
@@ -6335,7 +6435,7 @@ export default function ManageCircle() {
                               <div>
                                 <label
                                   htmlFor="manage-recovery-delegate"
-                                  className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500"
+                                  className="text-base font-semibold text-soot"
                                 >
                                   Delegate
                                 </label>
@@ -6344,7 +6444,7 @@ export default function ManageCircle() {
                                   value={recoveryDelegateDraft}
                                   onChange={(event) => setRecoveryDelegateDraft(event.target.value)}
                                   disabled={!canManageRecoveryDelegate || isUpdatingRecoveryDelegate}
-                                  className="mt-2 w-full rounded-[18px] border border-stone-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-stone-400 focus:ring-2 focus:ring-stone-200 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
+                                  className="mt-2 min-h-[52px] w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-soot outline-none transition focus:border-soot focus:ring-2 focus:ring-gold disabled:cursor-not-allowed disabled:bg-paper-sunk disabled:text-soot-3"
                                 >
                                   <option value="">
                                     {eligibleRecoveryDelegateMembers.length > 0
@@ -6362,8 +6462,8 @@ export default function ManageCircle() {
                                     </option>
                                   ))}
                                 </select>
-                                <p className={`mt-2 text-xs ${
-                                  recoveryDelegateValidationError && normalizedRecoveryDelegateDraft ? 'text-red-600' : 'text-slate-500'
+                                <p className={`mt-2 text-sm ${
+                                  recoveryDelegateValidationError && normalizedRecoveryDelegateDraft ? 'text-red-600' : 'text-soot-2'
                                 }`}>
                                   {recoveryDelegateValidationError && normalizedRecoveryDelegateDraft
                                     ? plainDelegateProblem(recoveryDelegateDraft)
@@ -6405,8 +6505,8 @@ export default function ManageCircle() {
                               </div>
                             </div>
                           ) : (
-                            <div className="mt-4 rounded-[18px] border border-stone-200 bg-stone-50/80 p-4 text-sm text-slate-600">
-                              <p className="font-medium text-slate-900">
+                            <div className="mt-4 border-t border-paper-line pt-4 text-sm text-soot-2">
+                              <p className="font-medium text-soot">
                                 {delegateCopy.summaryTitle}
                               </p>
                               <p className="mt-2 leading-6">
@@ -6429,12 +6529,12 @@ export default function ManageCircle() {
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <p className={sectionEyebrowClass}>Execution</p>
-                          <h4 className="mt-2 text-lg font-semibold text-slate-950">Refund progress</h4>
-                          <p className="mt-2 text-sm leading-6 text-slate-500">
+                          <h3 className="mt-2 text-lg font-semibold text-soot">Refund progress</h3>
+                          <p className="mt-2 text-sm leading-6 text-soot-2">
                             Each refund shows here as it goes through, with a summary when they&apos;re done.
                           </p>
                         </div>
-                        <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                        <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${
                           recoveryExecutionCompleted
                             ? 'bg-emerald-100 text-emerald-800'
                             : 'bg-amber-100 text-amber-800'
@@ -6449,38 +6549,38 @@ export default function ManageCircle() {
 
                       {recoveryExecution ? (
                         <>
-                          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                          <div className={`mt-5 ${factGridClass}`}>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Started</p>
-                              <p className="mt-2 text-sm font-semibold text-slate-950">
+                              <p className="mt-2 text-sm font-semibold text-soot">
                                 {formatDate(recoveryExecution.startedAt)}
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-sm text-soot-2">
                                 by {shortenAddress(recoveryExecution.executor)}
                               </p>
                             </div>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Path</p>
-                              <p className="mt-2 text-sm font-semibold text-slate-950">
+                              <p className="mt-2 text-sm font-semibold text-soot">
                                 {stopPathLabel(recoveryExecution)}
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-sm text-soot-2">
                                 {recoveryExecutionCompleted ? 'Finished' : 'Still in progress'}
                               </p>
                             </div>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Members refunded</p>
-                              <p className="mt-2 text-2xl font-semibold text-slate-950">
+                              <p className="mt-2 text-2xl font-semibold text-soot">
                                 {recoveryExecution.refundedMembers} / {recoveryExecution.totalMembers}
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">Members with non-zero refunds processed</p>
+                              <p className="mt-1 text-sm text-soot-2">Members with non-zero refunds processed</p>
                             </div>
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Completed</p>
-                              <p className="mt-2 text-sm font-semibold text-slate-950">
+                              <p className="mt-2 text-sm font-semibold text-soot">
                                 {recoveryExecution.completedAt ? formatDate(recoveryExecution.completedAt) : 'Pending'}
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-sm text-soot-2">
                                 {recoveryStatus?.stateLabel || 'Recovery state unavailable'}
                               </p>
                             </div>
@@ -6488,8 +6588,8 @@ export default function ManageCircle() {
 
                           <div className="mt-5">
                             <div className="mb-2 flex items-center justify-between gap-3">
-                              <p className="text-sm font-medium text-slate-700">Execution progress</p>
-                              <p className="text-xs text-slate-500">
+                              <p className="text-sm font-medium text-soot">Execution progress</p>
+                              <p className="text-sm text-soot-2">
                                 {recoveryExecution.refundedMembers} / {Math.max(recoveryExecution.totalMembers, 1)} members
                               </p>
                             </div>
@@ -6503,12 +6603,12 @@ export default function ManageCircle() {
                             </div>
                           </div>
 
-                          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                          <div className={`mt-5 ${factGridClass}`}>
                             {/* Only the circle's own coin, unless the other one was refunded too. */}
                             {(refundCoinIsSui !== false || recoveryExecution.totalSuiRefundRaw > 0n) && (
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Total SUI refund</p>
-                              <p className="mt-2 text-sm font-semibold text-slate-950">
+                              <p className="mt-2 text-sm font-semibold text-soot">
                                 {formatRecoveryAssetAmount(recoveryExecution.totalSuiRefundRaw, 9, 'SUI')}
                               </p>
                             </div>
@@ -6516,7 +6616,7 @@ export default function ManageCircle() {
                             {(refundCoinIsSui !== true || recoveryExecution.totalStablecoinRefundRaw > 0n) && (
                             <div className={mutedPanelClass}>
                               <p className={sectionEyebrowClass}>Total stablecoin refund</p>
-                              <p className="mt-2 text-sm font-semibold text-slate-950">
+                              <p className="mt-2 text-sm font-semibold text-soot">
                                 {formatRecoveryAssetAmount(
                                   recoveryExecution.totalStablecoinRefundRaw,
                                   recoveryStablecoinMeta.decimals,
@@ -6545,7 +6645,7 @@ export default function ManageCircle() {
                           />
                         </>
                       ) : (
-                        <div className="mt-5 rounded-[18px] border border-stone-200 bg-white p-4 text-sm leading-6 text-slate-600">
+                        <div className="mt-5 rounded-2xl bg-paper-sunk p-4 text-sm leading-6 text-soot-2">
                           The circle has stopped. Its refund details haven&apos;t loaded yet; refresh to try again.
                         </div>
                       )}
@@ -6554,1035 +6654,75 @@ export default function ManageCircle() {
                   </div>
                   ) : null}
                 </div>
-                
-                {/* Members Management */}
-                <div className={sectionCardClass} ref={(element) => setManageSectionRef('members', element)}>
-                  <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                    <div>
-                      <p className={sectionEyebrowClass}>Roster</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>Members</h3>
-                      {!circle.isActive && paidDepositMembers.length > 0 && (
-                        <p className="mt-2 text-sm leading-6 text-slate-500">
-                          Use member-level actions for individual cases.
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {circle && circle.isActive && contributionStatus.currentCycle > 0 && (
-                        <div className="rounded-full border border-stone-200 bg-stone-50 px-4 py-2">
-                          <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-500">
-                            Contribution Progress (Lap {contributionStatus.currentCycle})
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <div className="h-2.5 w-32 rounded-full bg-stone-200">
-                              <div
-                                className="h-2.5 rounded-full bg-slate-900"
-                                style={{ width: `${contributionStatus.totalActiveInRotation > 0 
-                                  ? (
-                                      (() => {
-                                        const recipient = contributionStatus.currentPosition !== null && contributionStatus.currentPosition !== undefined ? contributionStatus.activeMembersInRotation[contributionStatus.currentPosition] : null;
-                                        const expected = recipient ? Math.max(0, contributionStatus.totalActiveInRotation -1) : contributionStatus.totalActiveInRotation;
-                                        let validContributed = 0;
-                                        contributionStatus.contributedMembers.forEach(cm => {
-                                          if (cm !== recipient) validContributed++;
-                                        });
-                                        return expected > 0 ? (validContributed / expected) * 100 : 0;
-                                      })()
-                                    ) 
-                                  : 0}%` }}
-                              ></div>
-                            </div>
-                            <span className="text-xs font-medium text-slate-700">
-                              {(() => {
-                                const recipient = contributionStatus.currentPosition !== null && contributionStatus.currentPosition !== undefined ? contributionStatus.activeMembersInRotation[contributionStatus.currentPosition] : null;
-                                let validContributed = 0;
-                                contributionStatus.contributedMembers.forEach(cm => {
-                                  if (cm !== recipient) validContributed++;
-                                });
-                                const expected = recipient ? Math.max(0, contributionStatus.totalActiveInRotation - 1) : contributionStatus.totalActiveInRotation;
-                                return `${validContributed}/${expected}`;
-                              })()}
-                            </span>
-                            {allContributionsMadeThisCycle && (
-                              <div className="flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                                <CheckCircle size={12} className="mr-1" />
-                                Complete
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                      {!isEditingRotation && recoveryStopped !== true && (
-                        <Tooltip.Provider>
-                          <Tooltip.Root>
-                            <Tooltip.Trigger asChild>
-                              <div>
-                                <button
-                                  onClick={() => setIsEditingRotation(true)}
-                                  className={`inline-flex items-center justify-center rounded-full px-4 py-2 text-xs font-medium transition ${
-                                      circle?.isActive && !circle?.paused 
-                                      ? 'cursor-not-allowed border border-stone-200 bg-stone-100 text-stone-400'
-                                      : 'border border-stone-300 bg-white text-slate-700 hover:border-stone-400 hover:bg-stone-50'
-                                  }`}
-                                  disabled={circle?.isActive && !circle?.paused}
-                                >
-                                  <ListOrdered size={16} className="mr-1.5" />
-                                  Edit Rotation Order
-                                </button>
-                              </div>
-                            </Tooltip.Trigger>
-                            {(circle?.isActive && !circle?.paused) && (
-                              <Tooltip.Portal>
-                                <Tooltip.Content
-                                  className="bg-gray-800 text-white px-3 py-2 rounded text-xs max-w-xs"
-                                  sideOffset={5}
-                                >
-                                  <p>Rotation order cannot be modified while the circle is active.</p>
-                                  <p className="mt-1 text-gray-300">
-                                    The order can only be changed before the circle starts, or between laps while it is paused.
-                                  </p>
-                                  <Tooltip.Arrow className="fill-gray-800" />
-                                </Tooltip.Content>
-                              </Tooltip.Portal>
-                            )}
-                            {(circle?.paused) && (
-                              <Tooltip.Portal>
-                                <Tooltip.Content
-                                  className="bg-gray-800 text-white px-3 py-2 rounded text-xs max-w-xs"
-                                  sideOffset={5}
-                                >
-                                  <p>You can now edit the payout order for the next lap.</p>
-                                  <p className="mt-1 text-gray-300">
-                                    After you finish editing, choose Start the next lap to begin it with the new order.
-                                  </p>
-                                  <Tooltip.Arrow className="fill-gray-800" />
-                                </Tooltip.Content>
-                              </Tooltip.Portal>
-                            )}
-                          </Tooltip.Root>
-                        </Tooltip.Provider>
-                      )}
-                    </div>
-                  </div>
-                  
-                  {/* Add warning message for rotation order when not in edit mode */}
-                  {!isEditingRotation && !isRotationOrderSet(members) && (
-                    <div className="mb-4 rounded-[18px] border border-amber-200 bg-amber-50/80 p-3 text-amber-900">
-                      <p className="font-medium flex items-center text-sm">
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                        </svg>
-                        Warning: Rotation order is not properly set
-                      </p>
-                      <p className="text-xs mt-1">Set the rotation order for every member before you start the circle. Use &quot;Edit Rotation Order&quot; to fix this.</p>
-                    </div>
-                  )}
-                  
-                  {isEditingRotation ? (
-                    <div>
-                      {!isRotationOrderSet(members) && (
-                        <div className="mb-4 rounded-[18px] border border-amber-200 bg-amber-50/80 p-3 text-amber-900">
-                          <p className="font-medium flex items-center text-sm">
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
-                              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                            </svg>
-                            Set the rotation order before you start the circle
-                          </p>
-                          <p className="text-xs mt-1">The rotation order determines who receives payouts in which order.</p>
-                        </div>
-                      )}
-                      <RotationOrderList 
-                        members={members}
-                        adminAddress={circle.admin}
-                        currentUserAddress={userAddress || ''}
-                        shortenAddress={shortenAddress}
-                        memberNames={memberNameMap}
-                        currentUserName={account?.name}
-                        onSaveOrder={saveRotationOrder}
-                        onCancelEdit={() => setIsEditingRotation(false)}
-                      />
-                    </div>
-                  ) : (
-                    <>
-                    <div className="space-y-3 md:hidden">
-                      {members.map((member) => {
-                        const contributionState = getMemberContributionState(member);
-                        const memberManagementAction = getMemberManagementAction(member);
-                        const label = memberLabel(member.address);
-                        const isOrganizerRow = member.address === circle?.admin;
 
-                        return (
-                          <div
-                            key={member.address}
-                            className="rounded-[22px] border border-stone-200 bg-white p-3 sm:p-4 shadow-[0_12px_30px_-24px_rgba(15,23,42,0.24)]"
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <p className={`${label.secondary ? 'break-words' : 'font-mono'} text-sm font-medium text-slate-950`}>
-                                    {label.primary}
-                                  </p>
-                                  {organizerTagShown(isOrganizerRow, label) && (
-                                    <span className="inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700">
-                                      Organizer
-                                    </span>
-                                  )}
-                                </div>
-                                {label.secondary && (
-                                  <p className="mt-0.5 font-mono text-xs text-slate-500">{label.secondary}</p>
-                                )}
-                                <p className="mt-1 text-xs text-slate-500">
-                                  Joined {member.joinDate ? formatDate(member.joinDate) : 'Unknown'}
-                                </p>
-                              </div>
-
-                              <div className="flex h-9 min-w-[2.25rem] items-center justify-center rounded-full bg-slate-950 px-3 text-sm font-semibold text-white">
-                                {member.position !== undefined ? member.position + 1 : '?'}
-                              </div>
-                            </div>
-
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                                member.status === 'active'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : member.status === 'suspended'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-red-100 text-red-800'
-                              }`}>
-                                {member.status.charAt(0).toUpperCase() + member.status.slice(1)}
-                              </span>
-                              {recoveryStopped === true ? (
-                                // Sending a deposit back clears the member's
-                                // deposit flag, so on a stopped circle the
-                                // flag says nothing: "returned" only with a
-                                // refund event for this member, else no badge.
-                                refundedMemberAddresses.has(member.address.toLowerCase()) && (
-                                  <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
-                                    Deposit returned
-                                  </span>
-                                )
-                              ) : (
-                                <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                                  member.depositPaid
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}>
-                                  {member.depositPaid ? 'Deposit paid' : 'Deposit pending'}
-                                </span>
-                              )}
-                              <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-medium ${getContributionToneClasses(contributionState.tone)}`}>
-                                {contributionState.label}
-                              </span>
-                            </div>
-
-                            <div className="mt-4 grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedMobileMember(member)}
-                                className={secondaryActionClass}
-                              >
-                                Details
-                              </button>
-                              {memberManagementAction ? (
-                                <button
-                                  type="button"
-                                  onClick={memberManagementAction.onClick}
-                                  disabled={memberManagementAction.isDisabled}
-                                  className={`inline-flex items-center justify-center rounded-full border px-4 py-2.5 text-sm font-medium transition ${
-                                    memberManagementAction.isDisabled
-                                      ? 'cursor-not-allowed border-stone-200 bg-stone-100 text-stone-400'
-                                      : 'border-stone-300 bg-white text-slate-700 hover:border-stone-400 hover:bg-stone-50'
-                                  }`}
-                                >
-                                  {memberManagementAction.buttonText}
-                                </button>
-                              ) : (
-                                <div className="inline-flex items-center justify-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm font-medium text-slate-400">
-                                  No action
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="hidden overflow-x-auto -mx-4 md:block sm:mx-0">
-                      <div className="inline-block min-w-full align-middle">
-                        <div className={tableCardClass}>
-                          <table className="min-w-full divide-y divide-stone-200">
-                            <thead className="bg-stone-50/80">
-                              <tr>
-                                <th scope="col" className="py-3.5 pl-4 pr-3 text-left text-xs font-semibold text-slate-900 sm:pl-6 sm:text-sm">
-                                  Address
-                                </th>
-                                <th scope="col" className="hidden px-3 py-3.5 text-left text-xs font-semibold text-slate-900 sm:table-cell sm:text-sm">
-                                  Status
-                                </th>
-                                <th scope="col" className="px-3 py-3.5 text-left text-xs font-semibold text-slate-900 sm:text-sm">
-                                  Deposit
-                                </th>
-                                {circle && circle.isActive && contributionStatus.currentCycle > 0 && (
-                                  <th scope="col" className="px-3 py-3.5 text-left text-xs font-semibold text-slate-900 sm:text-sm">
-                                    Contribution
-                                  </th>
-                                )}
-                                <th scope="col" className="hidden px-3 py-3.5 text-left text-xs font-semibold text-slate-900 sm:table-cell sm:text-sm">
-                                  Joined
-                                </th>
-                                <th scope="col" className="px-3 py-3.5 text-left text-xs font-semibold text-slate-900 sm:text-sm">
-                                  Position
-                                </th>
-                                <th scope="col" className="py-3.5 pl-3 pr-4 text-right text-xs font-semibold text-slate-900 sm:pr-6 sm:text-sm">
-                                  Actions
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-stone-200 bg-white">
-                              {members.map((member) => {
-                                const isRecipientThisCycle = contributionStatus.currentPosition !== null &&
-                                                             contributionStatus.currentPosition !== undefined &&
-                                                             contributionStatus.activeMembersInRotation[contributionStatus.currentPosition] === member.address &&
-                                                             contributionStatus.currentCycle > 0;
-                                const memberManagementAction = getMemberManagementAction(member);
-                                const label = memberLabel(member.address);
-                                const isOrganizerRow = member.address === circle?.admin;
-
-                                return (
-                                  <tr key={member.address} className="transition-colors hover:bg-stone-50/70">
-                                    <td className="whitespace-nowrap py-3 pl-4 pr-3 text-xs font-medium text-slate-900 sm:pl-6 sm:text-sm">
-                                      <span className="flex flex-col">
-                                        <span className="flex flex-col sm:flex-row sm:items-center">
-                                          <span className={label.secondary ? 'whitespace-normal break-words' : 'font-mono text-xs truncate max-w-[100px] sm:max-w-none'}>{label.primary}</span>
-                                          {organizerTagShown(isOrganizerRow, label) && (
-                                            <span className="ml-0 mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 sm:ml-2 sm:mt-0">Organizer</span>
-                                          )}
-                                        </span>
-                                        {label.secondary && (
-                                          <span className="mt-0.5 font-mono text-[11px] font-normal text-slate-500">{label.secondary}</span>
-                                        )}
-                                        {member.memberObjectId && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              if (!member.memberObjectId) {
-                                                return;
-                                              }
-                                              void copyPlainText(member.memberObjectId, 'Member contract address copied to clipboard!');
-                                            }}
-                                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 transition hover:text-slate-900"
-                                          >
-                                            <Copy className="h-3.5 w-3.5" />
-                                            <span className="font-mono">{`Contract ${shortenId(member.memberObjectId)}`}</span>
-                                          </button>
-                                        )}
-                                      </span>
-                                    </td>
-                                    <td className="hidden whitespace-nowrap px-3 py-3 text-xs sm:table-cell">
-                                      <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${
-                                        member.status === 'active' ? 'bg-emerald-100 text-emerald-800' :
-                                        member.status === 'suspended' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
-                                      }`}>
-                                        {member.status.charAt(0).toUpperCase() + member.status.slice(1)}
-                                      </span>
-                                    </td>
-                                    <td className="whitespace-nowrap px-3 py-3 text-xs">
-                                      <Tooltip.Provider>
-                                        <Tooltip.Root>
-                                          <Tooltip.Trigger asChild>
-                                            <span className={`inline-flex items-center rounded-full p-1 ${member.depositPaid ? 'bg-emerald-100' : 'bg-amber-100'}`}>
-                                              {member.depositPaid ?
-                                                <CheckCircle size={16} className="text-emerald-600" /> :
-                                                <AlertTriangle size={16} className="text-amber-600" />
-                                              }
-                                            </span>
-                                          </Tooltip.Trigger>
-                                          <Tooltip.Portal>
-                                            <Tooltip.Content
-                                              className="bg-gray-800 text-white px-2 py-1 rounded text-xs"
-                                              sideOffset={5}
-                                            >
-                                              {member.depositPaid ? 'Security Deposit Paid' : 'Security Deposit Pending'}
-                                              <Tooltip.Arrow className="fill-gray-800" />
-                                            </Tooltip.Content>
-                                          </Tooltip.Portal>
-                                        </Tooltip.Root>
-                                      </Tooltip.Provider>
-                                    </td>
-
-                                    {circle && circle.isActive && contributionStatus.currentCycle > 0 && (
-                                      <td className="whitespace-nowrap px-3 py-3 text-xs">
-                                        <Tooltip.Provider>
-                                          <Tooltip.Root>
-                                            <Tooltip.Trigger asChild>
-                                              <span className={`inline-flex items-center p-1 rounded-full ${
-                                                isRecipientThisCycle
-                                                  ? 'bg-sky-100'
-                                                  : contributionStatus.contributedMembers.has(member.address)
-                                                    ? 'bg-emerald-100'
-                                                    : contributionStatus.activeMembersInRotation.includes(member.address)
-                                                      ? 'bg-amber-100'
-                                                      : 'bg-stone-100'
-                                              }`}>
-                                                {isRecipientThisCycle ? (
-                                                  <Crown size={16} className="text-sky-600" />
-                                                ) : contributionStatus.contributedMembers.has(member.address) ? (
-                                                  <CheckCircle size={16} className="text-emerald-600" />
-                                                ) : contributionStatus.activeMembersInRotation.includes(member.address) ? (
-                                                  <AlertTriangle size={16} className="text-amber-600" />
-                                                ) : (
-                                                  <X size={16} className="text-stone-400" />
-                                                )}
-                                              </span>
-                                            </Tooltip.Trigger>
-                                            <Tooltip.Portal>
-                                              <Tooltip.Content
-                                                className="bg-gray-800 text-white px-2 py-1 rounded text-xs z-10"
-                                                sideOffset={5}
-                                              >
-                                                {isRecipientThisCycle
-                                                  ? payoutExpiredFor(member.address)
-                                                    ? 'Payout expired'
-                                                    : `Receiving payout (lap ${contributionStatus.currentCycle})`
-                                                  : contributionStatus.contributedMembers.has(member.address)
-                                                    ? `Contribution made in lap ${contributionStatus.currentCycle}`
-                                                    : contributionStatus.activeMembersInRotation.includes(member.address)
-                                                      ? `Contribution pending in lap ${contributionStatus.currentCycle}`
-                                                      : 'Member not in active rotation or deposit not paid'
-                                                }
-                                                <Tooltip.Arrow className="fill-gray-800" />
-                                              </Tooltip.Content>
-                                            </Tooltip.Portal>
-                                          </Tooltip.Root>
-                                        </Tooltip.Provider>
-                                      </td>
-                                    )}
-
-                                    <td className="hidden whitespace-nowrap px-3 py-3 text-xs text-slate-500 sm:table-cell">
-                                      {member.joinDate ? formatDate(member.joinDate) : 'Unknown'}
-                                    </td>
-                                    <td className="whitespace-nowrap px-3 py-3 text-xs">
-                                      <div className="flex items-center">
-                                        {!isRotationOrderSet(members) ? (
-                                          <div className="flex items-center">
-                                            <div className="mr-2 flex h-6 w-6 items-center justify-center rounded-full bg-stone-100 text-stone-400 sm:h-8 sm:w-8">
-                                              <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 sm:h-4 sm:w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                              </svg>
-                                            </div>
-                                            <span className="text-amber-600 text-xs">Not set</span>
-                                          </div>
-                                        ) : (
-                                          <div className="flex items-center">
-                                            <div className="mr-2 flex h-6 w-6 items-center justify-center rounded-full bg-stone-900 text-white sm:h-8 sm:w-8">
-                                              {member.position !== undefined ? member.position + 1 : '?'}
-                                            </div>
-                                          </div>
-                                        )}
-                                      </div>
-                                    </td>
-                                    <td className="relative whitespace-nowrap py-3 pl-3 pr-4 text-right text-xs font-medium sm:pr-6">
-                                      {memberManagementAction ? (
-                                        <div className="flex flex-col items-end gap-1">
-                                          <button
-                                            onClick={memberManagementAction.onClick}
-                                            disabled={memberManagementAction.isDisabled}
-                                            title={memberManagementAction.helperText}
-                                            className={`inline-flex items-center justify-center rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                              memberManagementAction.isDisabled
-                                                ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
-                                                : 'border-stone-300 bg-white text-slate-700 hover:border-stone-400 hover:bg-stone-50'
-                                            }`}
-                                          >
-                                            {memberManagementAction.buttonText}
-                                          </button>
-                                          <span
-                                            className={`hidden sm:block text-[11px] ${
-                                              memberManagementAction.isDisabled ? 'text-slate-400' : 'text-slate-500'
-                                            }`}
-                                          >
-                                            {memberManagementAction.helperText}
-                                          </span>
-                                        </div>
-                                      ) : (
-                                        <span className="text-xs text-slate-400">No action</span>
-                                      )}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    </div>
-                    </>
-                  )}
-                </div>
-                
-                {/* Invite Members */}
-                <div className={sectionCardClass} ref={(element) => setManageSectionRef('invite', element)}>
-                  <p className={sectionEyebrowClass}>Invitations</p>
-                  <h3 className={`${sectionTitleClass} mt-2`}>Invite New Members</h3>
-                  <p className="mt-2 text-sm text-slate-500">
-                    Send this link to anyone you want to bring into the circle.
-                  </p>
-                  
-                  <div className="mt-5 flex flex-col items-center rounded-[24px] border border-stone-200 bg-stone-50/80 p-3 sm:flex-row sm:space-x-2 sm:space-y-0">
-                    <input
-                      type="text"
-                      readOnly
-                      value={`${window.location.origin}/circle/${circle.id}/join`}
-                      className="flex-1 truncate border-0 bg-transparent p-2 text-xs text-slate-800 focus:ring-0 sm:text-sm"
-                    />
-                    <button
-                      onClick={() => {
-                        const shareLink = `${window.location.origin}/circle/${circle.id}/join`;
-                        void copyTextToClipboard(shareLink).then((outcome) => {
-                          if (outcome === 'failed') {
-                            toast.error(manualCopyMessage('invite link', shareLink), { duration: 12000 });
-                            return;
-                          }
-                          toast.success('Invite link copied to clipboard');
-                        });
-                      }}
-                      className={`${primaryActionClass} w-full px-4 py-2 sm:w-auto`}
-                    >
-                      <Copy className="w-4 h-4 mr-2" />
-                      Copy
-                    </button>
-                  </div>
-                </div>
-                
-                {/* Pending Join Requests Section */}
-                {pendingRequestsError && (
-                  <div className={sectionCardClass} ref={(element) => setManageSectionRef('approvals', element)}>
-                    <p className={sectionEyebrowClass}>Approvals</p>
-                    <h3 className={`${sectionTitleClass} mt-2`}>Pending Join Requests</h3>
-                    <p className="mt-2 text-sm text-red-600" role="alert">
-                      {pendingRequestsError}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => fetchPendingRequests()}
-                      className={`${secondaryActionClass} mt-4`}
-                    >
-                      Try again
-                    </button>
-                  </div>
-                )}
-                {pendingRequests.length > 0 && (
-                  <div className={sectionCardClass} ref={(element) => setManageSectionRef('approvals', element)}>
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                          <p className={sectionEyebrowClass}>Approvals</p>
-                          <h3 className={`${sectionTitleClass} mt-2 flex items-center gap-2`}>
-                            Pending Join Requests
-                            <span className="inline-flex rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-medium text-white">
-                              {pendingRequests.length}
-                            </span>
-                          </h3>
-                          <p className="mt-2 text-sm text-slate-500">These users are waiting for admin approval.</p>
-                      </div>
-                        <button
-                          onClick={handleBulkApprove}
-                          disabled={isApproving || pendingRequests.length === 0}
-                          className={`${successActionClass} px-4 py-2 ${
-                            isApproving || pendingRequests.length === 0
-                              ? 'bg-gray-400'
-                              : ''
-                          }`}
-                        >
-                          <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1" />
-                          Approve All ({pendingRequests.length})
-                        </button>
-                    </div>
-                      <div className="mt-5 space-y-3 md:hidden">
-                        {pendingRequests.map((request) => (
-                          <div
-                            key={`${request.circle_id}-${request.user_address}`}
-                            className="rounded-[22px] border border-stone-200 bg-white p-4 shadow-[0_12px_30px_-24px_rgba(15,23,42,0.24)]"
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <p className="text-sm font-semibold text-slate-950">
-                                  {request.user_name || 'Unknown User'}
-                                </p>
-                                <p className="mt-1 font-mono text-xs text-slate-500">
-                                  {shortenAddress(request.user_address)}
-                                </p>
-                              </div>
-                              <span className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-slate-600">
-                                {formatJoinRequestTime(request.created_at) ?? JOIN_REQUEST_TIME_UNKNOWN}
-                              </span>
-                            </div>
-
-                            <div className="mt-4 grid grid-cols-2 gap-2">
-                              <button
-                                onClick={() => handleJoinRequest(request, true)}
-                                className={`${successActionClass} ${isApproving ? 'cursor-not-allowed opacity-50' : ''}`}
-                                disabled={isApproving}
-                              >
-                                {isApproving ? (
-                                  <svg className="animate-spin h-3 w-3 mr-1.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                  </svg>
-                                ) : (
-                                  <Check className="mr-1.5 h-3 w-3" />
-                                )}
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => handleJoinRequest(request, false)}
-                                className={dangerActionClass}
-                                disabled={isApproving}
-                              >
-                                <X className="mr-1.5 h-3 w-3" />
-                                Reject
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="mt-5 hidden overflow-x-auto -mx-3 md:block sm:mx-0">
-                        <div className="inline-block min-w-full align-middle">
-                          <div className={tableCardClass}>
-                            <table className="min-w-full divide-y divide-stone-200">
-                              <thead className="bg-stone-50/80">
-                                <tr>
-                                  <th scope="col" className="py-3 pl-4 pr-3 text-left text-xs font-semibold text-slate-900 sm:pl-6 sm:text-sm">
-                                    User
-                                  </th>
-                                  <th scope="col" className="hidden px-3 py-3 text-left text-xs font-semibold text-slate-900 sm:table-cell sm:text-sm">
-                                    Requested On
-                                  </th>
-                                  <th scope="col" className="relative py-3 pl-3 pr-4 sm:pr-6">
-                                    <span className="sr-only">Actions</span>
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-stone-200 bg-white">
-                                {pendingRequests.map((request) => (
-                                  <tr key={`${request.circle_id}-${request.user_address}`} className="transition-colors hover:bg-stone-50/70">
-                                    <td className="px-4 sm:px-6 py-3 sm:py-4 whitespace-nowrap">
-                                      <div className="flex flex-col sm:flex-row sm:items-center gap-1">
-                                        <div className="text-xs font-medium text-slate-900 sm:text-sm">{request.user_name || 'Unknown User'}</div>
-                                        <span className="font-mono text-xs text-slate-500">{shortenAddress(request.user_address)}</span>
-                                      </div>
-                                    </td>
-                                    <td className="hidden whitespace-nowrap px-3 py-3 text-xs text-slate-500 sm:table-cell">
-                                      {formatJoinRequestTime(request.created_at) ?? JOIN_REQUEST_TIME_UNKNOWN}
-                                    </td>
-                                    <td className="relative whitespace-nowrap py-3 pl-3 pr-4 text-right text-xs font-medium sm:pr-6">
-                                      <div className="flex justify-end space-x-2">
-                                        <button
-                                          onClick={() => handleJoinRequest(request, true)}
-                                          className={`${successActionClass} px-3 py-2 text-xs ${isApproving ? 'cursor-not-allowed opacity-50' : ''}`}
-                                          disabled={isApproving}
-                                        >
-                                          {isApproving ? (
-                                            <svg className="animate-spin h-3 w-3 sm:h-4 sm:w-4 mr-1.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                            </svg>
-                                          ) : (
-                                            <Check className="w-3 h-3 sm:w-4 sm:h-4 mr-1.5" />
-                                          )}
-                                          <span className="hidden sm:inline">Approve</span>
-                                        </button>
-                                        <button
-                                          onClick={() => handleJoinRequest(request, false)}
-                                          className={`${dangerActionClass} px-3 py-2 text-xs`}
-                                          disabled={isApproving}
-                                        >
-                                          <X className="w-3 h-3 sm:w-4 sm:h-4 mr-1.5" />
-                                          <span className="hidden sm:inline">Reject</span>
-                                        </button>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      </div>
-                  </div>
-                )}
-                
-                {/* Round Controls — admin-only "Open this round" + KYC gate */}
-                {!loading && circle && typeof id === 'string' && userAddress && circle.admin === userAddress ? (
-                  <div className={sectionCardClass} ref={(element) => setManageSectionRef('rounds', element)}>
-                    <div className="mb-5">
-                      <p className={sectionEyebrowClass}>{tr('manage.rounds.eyebrow')}</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>{tr('manage.rounds.title')}</h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">{tr('manage.rounds.intro')}</p>
-                    </div>
-                    {!circle.isActive && recoveryStopped === true ? (
-                      <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-                        <p className="font-semibold">{START_STOPPED_LINE}</p>
-                      </div>
-                    ) : !circle.isActive ? (
-                      <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                        <p className="font-semibold">This circle hasn&apos;t started yet.</p>
-                        <div className="mt-1 text-amber-800/90">
-                          {getActivationRequirementMessage()}
-                        </div>
-                        <p className="mt-2 text-xs text-amber-800/70">
-                          Use <span className="font-semibold">Start circle</span> in
-                          the Start the circle section below once the conditions above
-                          are met.
-                        </p>
-                      </div>
-                    ) : null}
-                    <CycleEscrowPanel
-                      circleId={id}
-                      network={getCurrentNetwork() as NetworkType}
-                      circleName={circle.name}
-                      isAdmin
-                      memberNames={memberNameMap}
-                      adminAddress={circle.admin}
-                      showAdminOpenButton
-                      circleIsActive={circle.isActive && depositsHeldForRounds}
-                      autoOpenWhenReady={autoOpenFirstRound}
-                      onAutoOpenFired={() => setAutoOpenFirstRound(false)}
-                      onRoundStageChange={setPanelRound}
-                      onRoundLabelChange={setPanelRoundNo}
-                      openCoin={resolveCircleSettlementCoin(circle.autoSwapEnabled)}
-                      // A collect that ends the lap pauses the circle, and the
-                      // paused banner and Resume Cycle come from this page's
-                      // circle state: re-read it without unmounting the panel.
-                      onTransactionSettled={() => {
-                        void fetchCircleDetails({ quiet: true });
-                        void fetchContributionStatus();
-                      }}
-                    />
-                  </div>
-                ) : null}
-
-                {/* Already-running circles: record where the rotation stands
-                    before activation, and collect every member's confirmation.
-                    Hidden once the circle is live — the contract refuses these
-                    calls then, because they move the payout pointer. */}
-                {!circle.isActive ? (
-                  <div className={sectionCardClass}>
-                    <div className="mb-5">
-                      <p className={sectionEyebrowClass}>Before you start</p>
-                      <h3 className={`${sectionTitleClass} mt-2`}>Circle history</h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        Moving a group that is already part-way through its rotation?
-                        Record where it stands so it carries on from there instead of
-                        starting over.
-                      </p>
-                    </div>
-                    <CircleMigrationPanel
-                      members={members}
-                      adminAddress={circle.admin}
-                      memberNames={memberNameMap}
-                      shortenAddress={shortenAddress}
-                      ratification={migrationRatification}
-                      isBusy={isMigrationBusy || loading}
-                      onDeclare={handleDeclareMigrationState}
-                      onClear={handleClearMigrationState}
-                    />
-                  </div>
-                ) : null}
-
-                {/* Circle Management Actions */}
-                {/* Starting is the only action here: once the circle runs, the
-                    card (and its greyed Start) is not shown at all. */}
-                {!circle.isActive ? (
-                <div className={sectionCardClass} ref={(element) => setManageSectionRef('actions', element)}>
-                  <div className="mb-5">
-                    <p className={sectionEyebrowClass}>{tr('manage.start.eyebrow')}</p>
-                    <h3 className={`${sectionTitleClass} mt-2`}>{tr('manage.start.title')}</h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-500">{tr('manage.start.intro')}</p>
-                  </div>
-                  {!circle.isActive && recoveryStopped === true ? (
-                    <p
-                      className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700"
-                      data-testid="start-stopped"
-                    >
-                      {START_STOPPED_LINE}
-                    </p>
-                  ) : (
-                    <>
-                    {!circle.isActive && delegateStartGate.kind === 'unread' ? (
-                      <div
-                        className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-                        data-testid="start-delegate-unread"
-                        role="alert"
-                      >
-                        <p className="font-semibold">{DELEGATE_SETTINGS_UNREAD.title}</p>
-                        <p className="mt-1 text-amber-800/90">{DELEGATE_SETTINGS_UNREAD.body}</p>
-                        <button
-                          type="button"
-                          onClick={() => void fetchRecoveryStatus()}
-                          disabled={loadingRecoveryStatus}
-                          className={`${secondaryActionClass} mt-3`}
-                        >
-                          {DELEGATE_SETTINGS_UNREAD.retryLabel}
-                        </button>
-                      </div>
-                    ) : null}
-                    {!circle.isActive && delegateStartStep && delegateStartGate.kind === 'step' ? (
-                      <div
-                        className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-                        data-testid="start-delegate-step"
-                      >
-                        <p className="font-semibold">{delegateStartStep.title}</p>
-                        <p className="mt-1 text-amber-800/90">{delegateStartStep.body}</p>
-                        <button
-                          type="button"
-                          onClick={() => followDelegateStartStep(delegateStartStep)}
-                          className={`${secondaryActionClass} mt-3`}
-                        >
-                          {delegateStartStep.action.label}
-                        </button>
-                      </div>
-                    ) : null}
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-                      <Tooltip.Provider>
-                        <Tooltip.Root>
-                          <Tooltip.Trigger asChild>
-                            <div>
-                              <button
-                                onClick={handleActivateCircle}
-                                className={`w-full ${
-                                  !canActivate
-                                    ? 'inline-flex cursor-not-allowed items-center justify-center rounded-full bg-stone-300 px-4 py-2.5 text-sm font-medium text-white/90'
-                                    : successActionClass
-                                }`}
-                                disabled={!canActivate}
-                              >
-                                <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
-                                Start circle
-                              </button>
-                            </div>
-                          </Tooltip.Trigger>
-                          {circle && !canActivate && (
-                            <Tooltip.Portal>
-                              <Tooltip.Content
-                                className="bg-gray-800 text-white px-3 py-2 rounded text-xs max-w-xs"
-                                sideOffset={5}
-                              >
-                                {getActivationRequirementMessage()}
-                                <p className="mt-1 text-gray-300">Current: {circle.currentMembers}/{circle.maxMembers} members</p>
-                                <Tooltip.Arrow className="fill-gray-800" />
-                              </Tooltip.Content>
-                            </Tooltip.Portal>
-                          )}
-                        </Tooltip.Root>
-                      </Tooltip.Provider>
-                    
-                    </div>
-                    {startBlockedLine ? (
-                      <p className="mt-2 text-sm text-slate-600" data-testid="start-blocked-reason">
-                        {startBlockedLine}
-                      </p>
-                    ) : null}
-                    </>
-                  )}
-                </div>
-                ) : null}
-
-                {/* Circle Token Routing Configuration */}
-                <div className={sectionCardClass} ref={(element) => setManageSectionRef('tools', element)}>
-                  {circle && <CircleRoutingSettings 
-                    circle={circle} 
-                    totalLocalDisplay={manageCustodyUsdcTotalLocalDisplay}
-                    securityDepositLocalDisplay={manageCustodyUsdcSecurityDepositLocalDisplay}
-                    contributionLocalDisplay={manageCustodyUsdcContributionLocalDisplay}
-                  />}
-                </div>
-
-                {/* Smart Goals Section: renders only for a circle with a goal */}
-                {circle && typeof id === 'string' && (
-                  <MilestonesManageCard
-                    className={sectionCardClass}
-                    circleId={id}
-                    network={getCurrentNetwork() as NetworkType}
-                    isAdmin={Boolean(userAddress && circle.admin === userAddress)}
-                  />
-                )}
-
-                {/* WhatsApp Integration Section */}
+                {/* More: details most organizers rarely need */}
                 <div className={sectionCardClass}>
-                  {circle && account && (
-                    <WhatsAppCircleIntegration
-                      circleId={id as string}
-                      adminAddress={userAddress || ''}
-                      account={account}
-                      isAdmin={Boolean(userAddress && circle.admin === userAddress)}
-                      onLinked={(status) => {
-                        if (status) {
-                          toast.success('Circle linked to WhatsApp!');
-                        }
-                      }}
-                    />
-                  )}
-                </div>
-
-              </div>
-            ) : loadError ? (
-              <div className="px-4 py-12 text-center sm:px-8">
-                <AlertTriangle className="mx-auto h-8 w-8 text-amber-600" />
-                <h3 className="mt-4 text-xl font-semibold tracking-tight text-slate-950">
-                  Couldn&apos;t load this circle just now
-                </h3>
-                <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">
-                  The network did not answer when we read this circle. That is not
-                  the same as the circle being gone, so try again in a moment.
-                </p>
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void fetchCircleDetails();
-                    }}
-                    className={primaryActionClass}
-                  >
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    Try again
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="py-4 text-center">
-                <p className="text-gray-500">Circle not found</p>
-              </div>
-            )}
-          </div>
-        </div>
-      </main>
-
-      <Dialog.Root open={isMobileOverviewSheetOpen} onOpenChange={setIsMobileOverviewSheetOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className={`${dialogOverlayClass} md:hidden`} />
-          <Dialog.Content className={mobileSheetContentClass}>
-            {circle && (
-              <>
-                <div className="flex justify-center pt-3">
-                  <div className="h-1.5 w-12 rounded-full bg-stone-300" />
-                </div>
-
-                <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-4">
-                  <div className="min-w-0">
-                    <Dialog.Title className="text-xl font-semibold tracking-tight text-slate-950">
-                      Circle setup
-                    </Dialog.Title>
-                    <Dialog.Description className="mt-2 text-sm text-slate-500">
-                      Review cadence, contribution settings, and capacity without keeping the full section open.
-                    </Dialog.Description>
-                  </div>
-
-                  <Dialog.Close className={subtleIconButtonClass} aria-label="Close circle setup">
-                    <X className="h-4 w-4" />
-                  </Dialog.Close>
-                </div>
-
-                <div className={mobileSheetBodyClass}>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4 sm:col-span-2">
-                      <p className={sectionEyebrowClass}>Circle Name</p>
-                      <p className="mt-2 text-lg font-semibold tracking-tight text-slate-950">{circle.name}</p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                          circleStatusLabel === 'Active'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : circleStatusLabel === 'Paused between laps'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-stone-100 text-slate-700'
-                        }`}>
-                          {circleStatusLabel}
-                        </span>
-                        <span className="inline-flex rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
-                          {circle.currentMembers}/{circle.maxMembers} members
-                        </span>
-                      </div>
-                    </div>
-
-                    {circle.isActive && (
-                      <div className="rounded-[20px] border border-stone-200 bg-white p-4 sm:col-span-2">
-                        <div className="flex items-center justify-between gap-3">
-                          <p className={sectionEyebrowClass}>Contribution Progress</p>
-                          <button
-                            type="button"
-                            onClick={() => fetchContributionStatus()}
-                            disabled={loadingContributions}
-                            className="text-xs font-medium text-slate-600 transition hover:text-slate-950 disabled:text-stone-400"
-                          >
-                            {loadingContributions ? 'Refreshing...' : 'Refresh'}
-                          </button>
-                        </div>
-                        <p className="mt-3 text-sm font-medium text-slate-700">
-                          Lap {contributionStatus.currentCycle || 0}
-                        </p>
-                        <div className="mt-3 h-2.5 w-full rounded-full bg-stone-200">
-                          <div
-                            className={`${allContributionsMadeThisCycle ? 'bg-emerald-500' : 'bg-slate-900'} h-2.5 rounded-full transition-all duration-500`}
-                            style={{
-                              width: `${loadingContributions
-                                ? '0'
-                                : contributionStatus.totalActiveInRotation <= 1
-                                  ? '0'
-                                  : `${(contributionStatus.contributedMembers.size / (contributionStatus.totalActiveInRotation - 1)) * 100}%`}`,
-                            }}
-                          ></div>
-                        </div>
-                        <p className="mt-2 text-xs text-slate-500">
-                          {loadingContributions
-                            ? 'Loading contribution status...'
-                            : contributionStatus.totalActiveInRotation > 1
-                              ? `${contributionStatus.contributedMembers.size}/${contributionStatus.totalActiveInRotation - 1} contributors recorded`
-                              : 'Waiting for more active members in the rotation.'}
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="rounded-[20px] border border-stone-200 bg-white p-4">
-                      <p className={sectionEyebrowClass}>Contribution</p>
-                      <div className="mt-2 text-sm font-semibold text-slate-950">
-                        <CurrencyDisplay
-                          usd={circle.contributionAmountUsd}
-                          coin="contribution"
-                          sui={circle.contributionAmount}
-                          currencyType={circle.currencyType}
-                          className="font-semibold"
+                  <SectionHead title="More" />
+                  <div>
+                    <div ref={(element) => setManageSectionRef('overview', element)} className="scroll-mt-24">
+                      <More id="manage-more-details" summary="Circle details">
+                        <Facts
+                          items={[
+                            {
+                              label: 'Share each round',
+                              value: (
+                                <CurrencyDisplay
+                                  usd={circle.contributionAmountUsd}
+                                  coin="contribution"
+                                  sui={circle.contributionAmount}
+                                  currencyType={circle.currencyType}
+                                  className="font-semibold"
+                                />
+                              ),
+                              note: 'Per member, per round',
+                            },
+                            {
+                              label: 'Security deposit',
+                              value: (
+                                <CurrencyDisplay
+                                  usd={circle.securityDepositUsd}
+                                  coin="deposit"
+                                  sui={circle.securityDeposit}
+                                  currencyType={circle.currencyType}
+                                  className="font-semibold"
+                                />
+                              ),
+                            },
+                            ...(circle.isActive
+                              ? [
+                                  {
+                                    label: 'Lap',
+                                    value: (
+                                      <>
+                                        Lap {contributionStatusError ? circle.currentCycle : contributionStatus.currentCycle}
+                                        {typeof contributionStatus.currentPosition === 'number' && contributionStatus.totalActiveInRotation > 0 && (
+                                          <span className="ms-1 font-normal text-soot-2">
+                                            (Position {contributionStatus.currentPosition + 1} of {contributionStatus.totalActiveInRotation})
+                                          </span>
+                                        )}
+                                      </>
+                                    ),
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: 'Next payout',
+                              value: nextPayout?.headline,
+                              note: nextPayout?.detail || undefined,
+                            },
+                          ]}
                         />
-                      </div>
-                    </div>
-
-                    <div className="rounded-[20px] border border-stone-200 bg-white p-4">
-                      <p className={sectionEyebrowClass}>Security Deposit</p>
-                      <div className="mt-2 text-sm font-semibold text-slate-950">
-                        <CurrencyDisplay
-                          usd={circle.securityDepositUsd}
-                          coin="deposit"
-                          sui={circle.securityDeposit}
-                          currencyType={circle.currencyType}
-                          className="font-semibold"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="rounded-[20px] border border-stone-200 bg-white p-4 sm:col-span-2">
-                      <p className={sectionEyebrowClass}>Next payout</p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">{nextPayout?.headline}</p>
-                    </div>
-
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4 sm:col-span-2">
-                      <div className="flex flex-col gap-3">
+                        <div className="mt-5 border-t border-paper-line pt-5">
+                    <div>
+                      <div className="flex flex-col gap-4">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div>
                             <p className={sectionEyebrowClass}>Capacity</p>
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-slate-950">
+                            <div className="mt-3 flex flex-wrap items-center gap-3">
+                              <p className="text-lg font-semibold text-soot">
                                 {circle.currentMembers} / {circle.maxMembers} members
                               </p>
-                              <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                              <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${
                                 getCircleSizeCategory(isEditingMaxMembers ? Number(newMaxMembersValue) : circle.maxMembers) === 'small'
                                   ? 'bg-emerald-100 text-emerald-800'
                                   : getCircleSizeCategory(isEditingMaxMembers ? Number(newMaxMembersValue) : circle.maxMembers) === 'medium'
@@ -7597,29 +6737,27 @@ export default function ManageCircle() {
                               </span>
                             </div>
                           </div>
-
                           {!circle.isActive && !isEditingMaxMembers && (
                             <button
-                              type="button"
                               onClick={() => setIsEditingMaxMembers(true)}
-                              className={`${secondaryActionClass} w-full sm:w-auto`}
+                              className={`${secondaryActionClass}`}
                             >
-                              <Edit3 className="mr-2 h-4 w-4" />
+                              <Edit3 size={16} aria-hidden />
                               Edit Max Capacity
                             </button>
                           )}
                         </div>
 
                         {isEditingMaxMembers ? (
-                          <div className="space-y-4">
+                          <div className="space-y-5">
                             <div className={`flex flex-wrap gap-2 transition-opacity duration-300 ${animateMembers ? 'animate-pulse' : ''}`}>
                               {[...Array(Number(newMaxMembersValue))].map((_, i) => (
                                 <div
                                   key={i}
                                   className={`flex h-8 w-8 items-center justify-center rounded-full ${
                                     i < circle.currentMembers
-                                      ? 'border-2 border-slate-300 bg-white text-slate-700'
-                                      : 'border border-stone-200 bg-stone-100 text-stone-400'
+                                      ? 'border-2 border-slate-300 bg-white text-soot'
+                                      : 'border border-paper-line bg-stone-100 text-stone-400'
                                   } ${animateMembers ? 'animate-bounce' : ''}`}
                                   style={{ animationDelay: `${i * 50}ms` }}
                                 >
@@ -7630,11 +6768,11 @@ export default function ManageCircle() {
 
                             <div className="space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-3">
-                                <span className="text-sm font-medium text-slate-700">
+                                <span className="text-sm font-medium text-soot">
                                   {newMaxMembersValue} members maximum
                                 </span>
-                                <span className="text-xs text-slate-500">
-                                  Min {Math.max(3, circle.currentMembers)} · Max 20
+                                <span className="text-sm text-soot-2">
+                                  Min {Math.max(3, circle.currentMembers)} / Max 20
                                 </span>
                               </div>
                               <input
@@ -7651,12 +6789,12 @@ export default function ManageCircle() {
                               />
                             </div>
 
-                            <div className={`rounded-[18px] border p-3 text-sm ${
+                            <div className={`rounded-2xl p-3 text-base ${
                               getCircleSizeCategory(Number(newMaxMembersValue)) === 'small'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                ? 'bg-emerald-50 text-emerald-800'
                                 : getCircleSizeCategory(Number(newMaxMembersValue)) === 'medium'
-                                  ? 'border-sky-200 bg-sky-50 text-sky-800'
-                                  : 'border-violet-200 bg-violet-50 text-violet-800'
+                                  ? 'bg-sky-50 text-sky-800'
+                                  : 'bg-violet-50 text-violet-800'
                             }`}>
                               <p className="font-medium">
                                 {recommendedRanges[getCircleSizeCategory(Number(newMaxMembersValue))].label}
@@ -7666,190 +6804,265 @@ export default function ManageCircle() {
                               </p>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div className="flex flex-wrap justify-end gap-3">
                               <button
-                                type="button"
                                 onClick={() => {
                                   setIsEditingMaxMembers(false);
                                   setNewMaxMembersValue(circle.maxMembers);
                                 }}
                                 disabled={isSavingMaxMembers}
-                                className={secondaryActionClass}
+                                className={`${secondaryActionClass}`}
                               >
                                 Cancel
                               </button>
                               <button
-                                type="button"
                                 onClick={handleSaveMaxMembers}
                                 disabled={isSavingMaxMembers || Number(newMaxMembersValue) === circle.maxMembers}
-                                className={primaryActionClass}
+                                className={`${primaryActionClass}`}
                               >
-                                {isSavingMaxMembers ? 'Saving...' : 'Save'}
+                                {isSavingMaxMembers ? (
+                                  <span className="flex items-center">
+                                    <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                    Saving...
+                                  </span>
+                                ) : 'Save Changes'}
                               </button>
                             </div>
                           </div>
                         ) : (
                           circle.isActive && (
-                            <p className="text-xs text-slate-500">
-                              Capacity cannot be changed while the circle is active.
-                            </p>
+                            <p className="text-sm text-soot-2">Capacity cannot be changed while the circle is active.</p>
                           )
                         )}
                       </div>
                     </div>
+                        </div>
+                      </More>
+                    </div>
+
+                    {/* Circle Token Routing Configuration */}
+                    <div ref={(element) => setManageSectionRef('tools', element)} className="scroll-mt-24">
+                      <More id="manage-more-coin" summary="Circle coin and wallet">
+                        {circle && <CircleRoutingSettings
+                          circle={circle}
+                          totalLocalDisplay={manageCustodyUsdcTotalLocalDisplay}
+                          securityDepositLocalDisplay={manageCustodyUsdcSecurityDepositLocalDisplay}
+                          contributionLocalDisplay={manageCustodyUsdcContributionLocalDisplay}
+                        />}
+                      </More>
+                    </div>
+
+                    <More summary="Circle number">
+                      <p className="max-w-prose text-base leading-relaxed text-soot-2">
+                        The circle&rsquo;s number on the network. Support may ask you for it.
+                      </p>
+                      <div className="mt-3 flex items-center gap-2 rounded-2xl bg-paper-sunk p-3">
+                        <p dir="ltr" className="min-w-0 flex-1 break-all font-mono text-sm text-soot" title={shortenId(id as string)}>
+                          {id as string}
+                        </p>
+                        <button
+                          onClick={() => copyToClipboard(id as string, 'id')}
+                          className={iconButtonClass}
+                          aria-label={copiedId ? 'Copied!' : 'Copy Circle ID'}
+                        >
+                          {copiedId ? <Check size={20} className="text-leaf-700" aria-hidden /> : <Copy size={20} aria-hidden />}
+                        </button>
+                      </div>
+                    </More>
+
+                    {/* WhatsApp Integration Section */}
+                    <More summary="WhatsApp updates">
+                      {circle && account && (
+                        <WhatsAppCircleIntegration
+                          circleId={id as string}
+                          adminAddress={userAddress || ''}
+                          account={account}
+                          isAdmin={Boolean(userAddress && circle.admin === userAddress)}
+                          onLinked={(status) => {
+                            if (status) {
+                              toast.success('Circle linked to WhatsApp!');
+                            }
+                          }}
+                        />
+                      )}
+                    </More>
+
+                    {!circle.isActive && !migrationRatification ? (
+                      <More summary="Bring an existing circle">
+                        <p className="mb-4 max-w-prose text-base leading-relaxed text-soot-2">
+                          Moving a group that is already part-way through its rotation?
+                          Record where it stands so it carries on from there instead of
+                          starting over.
+                        </p>
+                        <CircleMigrationPanel
+                          members={members}
+                          adminAddress={circle.admin}
+                          memberNames={memberNameMap}
+                          shortenAddress={shortenAddress}
+                          ratification={migrationRatification}
+                          isBusy={isMigrationBusy || loading}
+                          onDeclare={handleDeclareMigrationState}
+                          onClear={handleClearMigrationState}
+                        />
+                      </More>
+                    ) : null}
                   </div>
                 </div>
-              </>
+
+                {/* Smart Goals Section: renders only for a circle with a goal */}
+                {circle && typeof id === 'string' && (
+                  <MilestonesManageCard
+                    className={sectionCardClass}
+                    circleId={id}
+                    network={getCurrentNetwork() as NetworkType}
+                    isAdmin={Boolean(userAddress && circle.admin === userAddress)}
+                  />
+                )}
+              </div>
+            ) : loadError ? (
+              <EmptyState
+                title={<>Couldn&apos;t load this circle just now</>}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void fetchCircleDetails();
+                    }}
+                    className={buttonClass({ tone: 'ink' })}
+                  >
+                    <RefreshCw className="h-5 w-5" aria-hidden />
+                    Try again
+                  </button>
+                }
+              >
+                <p>
+                  The network did not answer when we read this circle. That is not
+                  the same as the circle being gone, so try again in a moment.
+                </p>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                title="Circle not found"
+                action={
+                  <ButtonLink href="/dashboard" tone="quiet">
+                    Back to Dashboard
+                  </ButtonLink>
+                }
+              />
             )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      </Screen>
 
-      <Dialog.Root
-        open={!!selectedMobileMember}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedMobileMember(null);
-          }
-        }}
+      <Sheet
+        open={!!sheetMember}
+        onClose={() => setSelectedMobileMember(null)}
+        title={sheetMemberLabel?.primary ?? ''}
+        description={sheetMemberLabel?.secondary ? <span dir="ltr" className="font-mono text-sm">{sheetMemberLabel.secondary}</span> : undefined}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className={`${dialogOverlayClass} md:hidden`} />
-          <Dialog.Content className={mobileSheetContentClass}>
-            {selectedMobileMember && (
+            {sheetMember && sheetMemberLabel && (
               <>
-                <div className="flex justify-center pt-3">
-                  <div className="h-1.5 w-12 rounded-full bg-stone-300" />
-                </div>
-
-                <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="mb-4 flex flex-wrap items-center gap-2">
                       {organizerTagShown(
-                        selectedMobileMember.address === circle?.admin,
-                        memberLabel(selectedMobileMember.address),
+                        sheetMember.address === circle?.admin,
+                        sheetMemberLabel,
                       ) && (
-                        <span className="inline-flex rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-700">
+                        <span className="inline-flex rounded-full bg-paper-sunk px-3 py-1 text-sm font-medium text-soot-2">
                           Organizer
                         </span>
                       )}
-                      <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                        selectedMobileMember.status === 'active'
+                      <span className={`inline-flex rounded-full px-3 py-1 text-sm font-medium ${
+                        sheetMember.status === 'active'
                           ? 'bg-emerald-100 text-emerald-800'
-                          : selectedMobileMember.status === 'suspended'
+                          : sheetMember.status === 'suspended'
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-red-100 text-red-800'
                       }`}>
-                        {selectedMobileMember.status.charAt(0).toUpperCase() + selectedMobileMember.status.slice(1)}
+                        {sheetMember.status.charAt(0).toUpperCase() + sheetMember.status.slice(1)}
                       </span>
                     </div>
-                    <Dialog.Title className={`mt-3 ${memberLabel(selectedMobileMember.address).secondary ? 'break-words' : 'font-mono'} text-base font-semibold tracking-tight text-slate-950`}>
-                      {memberLabel(selectedMobileMember.address).primary}
-                    </Dialog.Title>
-                    <Dialog.Description className="mt-2 text-sm text-slate-500">
-                      Member details, contribution state, and available admin action.
-                    </Dialog.Description>
-                  </div>
-
-                  <Dialog.Close className={subtleIconButtonClass} aria-label="Close member details">
-                    <X className="h-4 w-4" />
-                  </Dialog.Close>
-                </div>
-
-                <div className={mobileSheetBodyClass}>
-                  <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className={sectionEyebrowClass}>Member Address</p>
-                        <p className="mt-2 break-all font-mono text-sm text-slate-950">
-                          {selectedMobileMember.address}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => copyPlainText(selectedMobileMember.address, 'Member address copied to clipboard!')}
-                        className={subtleIconButtonClass}
-                        aria-label="Copy member address"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className={sectionEyebrowClass}>Member Contract Address</p>
-                        <p className="mt-2 break-all font-mono text-sm text-slate-950">
-                          {selectedMobileMember.memberObjectId ?? 'Unavailable'}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => selectedMobileMember.memberObjectId
-                          ? copyPlainText(selectedMobileMember.memberObjectId, 'Member contract address copied to clipboard!')
-                          : undefined}
-                        disabled={!selectedMobileMember.memberObjectId}
-                        className={subtleIconButtonClass}
-                        aria-label="Copy member contract address"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-2 gap-3">
-                    <div className="rounded-[20px] border border-stone-200 bg-white p-4">
-                      <p className={sectionEyebrowClass}>Deposit</p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {selectedMobileMember.depositPaid ? 'Paid' : 'Pending'}
-                      </p>
-                    </div>
-                    <div className="rounded-[20px] border border-stone-200 bg-white p-4">
-                      <p className={sectionEyebrowClass}>Position</p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {selectedMobileMember.position !== undefined ? selectedMobileMember.position + 1 : 'Not set'}
-                      </p>
-                    </div>
-                    <div className="col-span-2 rounded-[20px] border border-stone-200 bg-white p-4">
-                      <p className={sectionEyebrowClass}>Contribution</p>
-                      {(() => {
-                        const contributionState = getMemberContributionState(selectedMobileMember);
-                        return (
-                          <>
-                            <span className={`mt-2 inline-flex rounded-full border px-3 py-1 text-xs font-medium ${getContributionToneClasses(contributionState.tone)}`}>
-                              {contributionState.label}
-                            </span>
-                            <p className="mt-3 text-sm text-slate-600">
-                              {contributionState.detail}
-                            </p>
-                          </>
-                        );
-                      })()}
-                    </div>
-                    <div className="col-span-2 rounded-[20px] border border-stone-200 bg-white p-4">
-                      <p className={sectionEyebrowClass}>Joined</p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {selectedMobileMember.joinDate ? formatDate(selectedMobileMember.joinDate) : 'Unknown'}
-                      </p>
-                    </div>
-                  </div>
 
                   {(() => {
-                    const memberManagementAction = getMemberManagementAction(selectedMobileMember);
+                    const contributionState = getMemberContributionState(sheetMember);
+                    const roundChip = memberRoundChip(sheetMember, contributionState);
+                    return (
+                      <Facts
+                        items={[
+                          {
+                            label: 'Payout position',
+                            value: sheetMember.position !== undefined ? sheetMember.position + 1 : 'Not set',
+                          },
+                          {
+                            label: 'Security deposit',
+                            value:
+                              recoveryStopped === true
+                                ? refundedMemberAddresses.has(sheetMember.address.toLowerCase())
+                                  ? 'Deposit returned'
+                                  : '—'
+                                : sheetMember.depositPaid
+                                  ? 'Paid'
+                                  : 'Pending',
+                          },
+                          ...(circle?.paused && recoveryStopped !== true
+                            ? []
+                            : roundChip === 'paid' || roundChip === 'unpaid'
+                              ? [
+                                  {
+                                    label: 'Contribution',
+                                    value: roundChip === 'paid' ? 'Paid this round' : 'Not yet paid this round',
+                                  },
+                                ]
+                              : roundChip === null && circleRunning
+                                ? [
+                                    {
+                                      label: 'Contribution',
+                                      value: (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedMobileMember(null);
+                                            scrollToManageSection('rounds');
+                                          }}
+                                          className="min-h-[44px] font-semibold underline decoration-slate-300 underline-offset-4 hover:decoration-soot"
+                                        >
+                                          See {tr('manage.rounds.title')}
+                                        </button>
+                                      ),
+                                      note: 'Who has paid this round is listed there.',
+                                    },
+                                  ]
+                                : [
+                                    {
+                                      label: 'Contribution',
+                                      value: contributionState.label,
+                                      note: contributionState.detail,
+                                    },
+                                  ]),
+                          {
+                            label: 'Joined',
+                            value: sheetMember.joinDate ? formatDate(sheetMember.joinDate) : 'Unknown',
+                          },
+                        ]}
+                      />
+                    );
+                  })()}
+
+                  {(() => {
+                    const memberManagementAction = getMemberManagementAction(sheetMember);
 
                     if (!memberManagementAction) {
                       return (
-                        <div className="mt-4 rounded-[20px] border border-stone-200 bg-stone-50/80 p-4 text-sm text-slate-500">
+                        <p className="mt-5 rounded-2xl bg-paper-sunk px-4 py-3.5 text-base text-soot-2">
                           No member action is currently available for this record.
-                        </div>
+                        </p>
                       );
                     }
 
                     return (
-                      <div className="mt-4 rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                        <p className={sectionEyebrowClass}>Admin Action</p>
-                        <p className="mt-2 text-sm text-slate-600">
+                      <div className="mt-5 rounded-2xl bg-paper-sunk p-4">
+                        <p className="text-base font-semibold text-soot">Organizer action</p>
+                        <p className="mt-1 text-base text-soot-2">
                           {memberManagementAction.helperText}
                         </p>
                         <button
@@ -7859,23 +7072,56 @@ export default function ManageCircle() {
                             memberManagementAction.onClick();
                           }}
                           disabled={memberManagementAction.isDisabled}
-                          className={`mt-4 w-full ${
-                            memberManagementAction.isDisabled
-                              ? 'inline-flex cursor-not-allowed items-center justify-center rounded-full bg-stone-300 px-4 py-2.5 text-sm font-medium text-white/90'
-                              : primaryActionClass
-                          }`}
+                          className={`${buttonClass({ tone: 'ink' })} mt-4 w-full`}
                         >
                           {memberManagementAction.buttonText}
                         </button>
                       </div>
                     );
                   })()}
-                </div>
+
+                  <div className="mt-5">
+                    <More summary="Technical details">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className={sectionEyebrowClass}>Member Address</p>
+                          <p dir="ltr" className="mt-1 break-all font-mono text-sm text-soot">
+                            {sheetMember.address}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyPlainText(sheetMember.address, 'Member address copied to clipboard!')}
+                          className={iconButtonClass}
+                          aria-label="Copy member address"
+                        >
+                          <Copy className="h-5 w-5" aria-hidden />
+                        </button>
+                      </div>
+                      <div className="mt-4 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className={sectionEyebrowClass}>Member Contract Address</p>
+                          <p dir="ltr" className="mt-1 break-all font-mono text-sm text-soot">
+                            {sheetMember.memberObjectId ?? 'Unavailable'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => sheetMember.memberObjectId
+                            ? copyPlainText(sheetMember.memberObjectId, 'Member contract address copied to clipboard!')
+                            : undefined}
+                          disabled={!sheetMember.memberObjectId}
+                          className={iconButtonClass}
+                          aria-label="Copy member contract address"
+                        >
+                          <Copy className="h-5 w-5" aria-hidden />
+                        </button>
+                      </div>
+                    </More>
+                  </div>
               </>
             )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      </Sheet>
 
       {/* Add the confirmation modal at the end of the component */}
       <ConfirmationModal
@@ -7912,6 +7158,6 @@ export default function ManageCircle() {
         feature={upsell?.feature ?? 'maxMembers'}
         message={upsell?.message}
       />
-    </div>
+    </>
   );
 }

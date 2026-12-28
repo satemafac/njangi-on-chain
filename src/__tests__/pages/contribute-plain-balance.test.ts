@@ -70,7 +70,7 @@ describe('W15 item 3: the circle coin is said plainly, with no mode switch', () 
     expect(PAGE).not.toMatch(/>Mode \{circleModeLabel\}</);
     expect(PAGE).not.toContain('Selected Mode');
     expect(PAGE).not.toContain('modes allowed by the circle admin');
-    expect(PAGE.match(/Pays in \{circleModeLabel\}/g)).toHaveLength(2);
+    expect(PAGE.match(/Pays in \{circleModeLabel\}/g)).toHaveLength(1);
     expect(PAGE).toContain('Every deposit and share in this circle is in {circleModeLabel}.');
   });
 
@@ -91,8 +91,11 @@ describe('W15 item 4: no lap count shown as the round', () => {
   });
 
   it('keeps the phone snapshot a full grid without the cycle tile', () => {
-    expect(PAGE).toContain("onClick={() => scrollToContributeSection('payment')}\n                        className={`${mobileWorkspaceButtonClass} col-span-2`}");
-    expect(PAGE).toContain('md:grid md:grid-cols-2 xl:grid-cols-3');
+    // The redesign dropped the phone snapshot and the tile grid with it: one
+    // "What you pay" list serves every width, still with no cycle tile.
+    expect(PAGE).not.toContain('Payment Snapshot');
+    expect(PAGE).not.toContain('mobileWorkspaceButtonClass');
+    expect(PAGE).toContain('<Section title="What you pay">');
   });
 });
 

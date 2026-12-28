@@ -55,6 +55,10 @@ import {
 import { getCurrentNetwork } from '@/services/network-config';
 import { applePayDeployed, applePayOffered } from '@/lib/apple-pay-checkout';
 import { ApplePayCheckout } from '@/components/ApplePayCheckout';
+import { ChevronDown } from 'lucide-react';
+import { Sheet } from '@/components/njangi/Sheet';
+import { buttonClass } from '@/components/njangi/Button';
+import { Notice } from '@/components/njangi/layout';
 
 /**
  * Whether this opening offers the Apple Pay checkout (applePayOffered). With
@@ -80,6 +84,8 @@ const SUI_NETWORK_NAME = 'Sui (some apps show SUI)';
 
 const STRINGS = {
   title: 'Add funds',
+  /** What this sheet is for, ahead of the how. */
+  lead: 'Put money in your Njangi balance.',
   subtitle: 'Transfer USDC or SUI from your exchange to this wallet',
   networkWarning:
     'Send only USDC or SUI, over the Sui network. Sending a different asset or network can permanently lose your funds.',
@@ -114,6 +120,9 @@ const STRINGS = {
     'This guide couldn’t check the amount due, so it can’t tell you when you have enough. Check the amount on the circle page before you send.',
   /** A rise while the amount due is unknown, nothing is due, or the amount is not covered yet: what landed, nothing more. */
   receivedOnly: (amount: string) => `Received ${amount}.`,
+  /** Who the exchange is: its own company, with its own checks. */
+  exchangeIsSeparate:
+    'Your exchange is a separate company and runs its own identity checks. Njangi never holds your money.',
   done: 'Done',
   close: 'Close',
   /** The disclosure the QR sits in, closed by default: for sending from a phone or another device. */
@@ -542,133 +551,108 @@ export function ReceiveFundsModal({
   const receivedShown = watch.kind !== 'rise' && !coveredShown ? lines.received : null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={STRINGS.title}
-      onClick={onClose}
+    <Sheet
+      open
+      onClose={onClose}
+      title={STRINGS.title}
+      description={
+        <>
+          {STRINGS.lead} {subtitle}
+        </>
+      }
     >
-      <div
-        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-start justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">{STRINGS.title}</h2>
-            <p className="text-sm text-slate-500">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            aria-label={STRINGS.close}
-          >
-            ✕
-          </button>
-        </div>
-
+      <div className="space-y-4">
         {/* Arrival success state */}
         {arrivalShown !== null && (
-          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
-            <div className="text-2xl">🎉</div>
-            <p className="mt-1 text-sm font-semibold text-emerald-800">
+          <Notice tone="done" role="status">
+            <p className="font-semibold">
               {STRINGS.arrivedPrefix}
               {arrivalShown.label}
               {STRINGS.arrivedSuffix}
             </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-3 rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-            >
+            <button type="button" onClick={onClose} className={`${buttonClass({ tone: 'ink', size: 'sm' })} mt-3`}>
               {STRINGS.done}
             </button>
-          </div>
+          </Notice>
         )}
 
         {/* Enough to pay what is due, never that anything was paid */}
         {coveredShown && watch.kind === 'amount' && (
-          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
-            <p className="text-sm font-semibold text-emerald-800">{fundsCoveredMessage(watch.label, watch.purpose)}</p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-3 rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-            >
+          <Notice tone="done" role="status">
+            <p className="font-semibold">{fundsCoveredMessage(watch.label, watch.purpose)}</p>
+            <button type="button" onClick={onClose} className={`${buttonClass({ tone: 'ink', size: 'sm' })} mt-3`}>
               {STRINGS.done}
             </button>
-          </div>
+          </Notice>
         )}
 
         {/* What landed while the amount is unknown, nothing is due, or it is not covered yet: never "funded" */}
         {receivedShown !== null && (
-          <div className="mb-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
-            <p className="text-sm font-semibold text-slate-800">{STRINGS.receivedOnly(receivedShown.label)}</p>
-          </div>
+          <Notice tone="info" role="status">
+            <p className="font-semibold">{STRINGS.receivedOnly(receivedShown.label)}</p>
+          </Notice>
         )}
 
-        {/* QR + address */}
-        <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          {/* First in the box since the QR moved into the fold below: the box's padding is its only top spacing. */}
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            {STRINGS.yourAddress}
-          </p>
-          <p className="mt-1 break-all text-center font-mono text-sm text-slate-800">
+        {/* The amount still needed, when the caller knows it */}
+        {watch.kind === 'amount' && (
+          <p className="font-display text-[1.75rem] font-bold leading-tight">{STRINGS.sendAtLeast(watch.label)}</p>
+        )}
+        {watch.kind === 'unknown' && (
+          <Notice tone="attention">
+            <p>{STRINGS.amountUnknown}</p>
+          </Notice>
+        )}
+
+        {/* Address, copy, QR */}
+        <div className="rounded-2xl bg-paper-sunk p-4">
+          {/* First in the box: the box's padding is its only top spacing. */}
+          <p className="text-[15px] font-medium text-soot-2">{STRINGS.yourAddress}</p>
+          <p className="mt-1 break-all font-mono text-[19px] font-semibold leading-snug text-soot" dir="ltr">
             {groupAddress(walletAddress)}
           </p>
-          {watch.kind === 'amount' && (
-            <p className="mt-2 text-center text-sm font-semibold text-slate-900">{STRINGS.sendAtLeast(watch.label)}</p>
-          )}
-          {watch.kind === 'unknown' && (
-            <p className="mt-2 text-center text-xs text-amber-800">{STRINGS.amountUnknown}</p>
-          )}
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="mt-3 w-full rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-          >
+          <button type="button" onClick={handleCopy} className={`${buttonClass({ tone: 'ink', full: true })} mt-4`}>
             {copyState === 'copied' && copyLabel === 'copied' ? STRINGS.copied : STRINGS.copy}
           </button>
           {copyState !== 'idle' && (
             <p
-              className={`mt-2 break-all text-center font-mono text-[11px] text-slate-500 ${
+              dir="ltr"
+              className={`mt-3 break-all rounded-xl bg-white px-3 py-2.5 font-mono text-sm leading-relaxed text-soot-2 ${
                 copyState === 'failed' ? 'select-all' : ''
               }`}
             >
               {/* Groups of four set apart by margin, with no space characters, so a
                   hand selection after a failed copy is still the exact address. */}
               {addressGroupsOfFour(walletAddress).map((group, i) => (
-                <span key={i} className={i === 0 ? 'inline-block' : 'ml-1 inline-block'}>
+                <span key={i} className={i === 0 ? 'inline-block' : 'ml-1.5 inline-block'}>
                   {group}
                 </span>
               ))}
             </p>
           )}
           {/* The QR, for sending from another device: folded, closed by default. */}
-          <details className="mt-3 w-full text-center">
-            <summary className="cursor-pointer text-sm font-medium text-slate-700 underline-offset-4 hover:underline">
+          <details className="group mt-2">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 rounded-lg text-base font-medium text-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold [&::-webkit-details-marker]:hidden">
               {STRINGS.otherDevice}
+              <ChevronDown aria-hidden className="h-5 w-5 shrink-0 text-soot-3 transition-transform duration-200 group-open:rotate-180" />
             </summary>
-            <div className="mt-3 flex justify-center">
-              <div className="rounded-xl bg-white p-3 shadow-sm">
-                <QRCodeSVG value={walletAddress} size={160} level="M" />
+            <div className="mt-2 flex justify-center pb-1">
+              <div className="rounded-2xl bg-white p-3">
+                <QRCodeSVG value={walletAddress} size={168} level="M" />
               </div>
             </div>
           </details>
         </div>
 
-        {/* Non-dismissable network warning */}
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
-          <span aria-hidden className="text-base">⚠️</span>
-          <p className="text-xs font-medium text-amber-800">{networkWarning}</p>
-        </div>
+        {/* Non-dismissable network warning, in full */}
+        <Notice tone="attention">
+          <p className="font-medium">{networkWarning}</p>
+        </Notice>
 
         {/* Testnet: exchanges can't send test USDC, so no exchange picker or steps. */}
         {onTestnet ? (
-          <p className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-            {STRINGS.testnet}
-          </p>
+          <Notice tone="info">
+            <p>{STRINGS.testnet}</p>
+          </Notice>
         ) : (
           <>
             {/* Apple Pay checkout (Coinbase), only where it is offered */}
@@ -678,59 +662,63 @@ export function ReceiveFundsModal({
               </div>
             )}
 
-            {/* Exchange picker */}
-            <div className="mt-4">
-              <p className="mb-2 text-sm font-semibold text-slate-700">{STRINGS.chooseExchange}</p>
-              <div className="flex flex-wrap gap-2">
+            {/* Exchange picker and its steps */}
+            <div>
+              <h3 className="text-[17px] font-semibold">{STRINGS.chooseExchange}</h3>
+              <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label={STRINGS.chooseExchange}>
                 {EXCHANGES.map((e) => (
                   <button
                     key={e.id}
                     type="button"
                     onClick={() => guide.pick(e.id)}
-                    className={`rounded-full border px-3 py-1.5 text-sm ${
+                    aria-pressed={exchange === e.id}
+                    className={`min-h-[44px] rounded-full border px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-paper ${
                       exchange === e.id
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
+                        ? 'border-soot bg-soot text-paper'
+                        : 'border-slate-300 bg-white text-soot hover:border-slate-400'
                     }`}
                   >
                     {e.label}
                   </button>
                 ))}
               </div>
-            </div>
 
-            {/* Steps for the chosen exchange */}
-            <div className="mt-3 rounded-2xl border border-slate-200 p-4">
-              {!active.usdcOverSui && (
-                <div className="mb-3 rounded-lg bg-slate-100 p-2 text-xs text-slate-600">
-                  Not every exchange can send USDC over Sui. If yours can’t, withdraw SUI and swap a
-                  little to USDC in the app.
-                </div>
-              )}
-              <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-700">
-                {active.steps.map((s, i) => (
-                  <li key={i}>{s}</li>
-                ))}
-              </ol>
-              {active.note && (
-                <p className="mt-3 rounded-lg bg-blue-50 p-2 text-xs text-blue-800">{active.note}</p>
-              )}
-            </div>
+              {/* Steps for the chosen exchange */}
+              <div className="mt-4">
+                {!active.usdcOverSui && (
+                  <p className="mb-3 text-[15px] leading-relaxed text-soot-2">
+                    Not every exchange can send USDC over Sui. If yours can’t, withdraw SUI and swap a
+                    little to USDC in the app.
+                  </p>
+                )}
+                <ol className="list-decimal space-y-2 ps-5 text-base leading-relaxed text-soot marker:font-semibold marker:text-soot-2">
+                  {active.steps.map((s, i) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ol>
+                {active.note && (
+                  <p className="mt-3 rounded-2xl bg-ndop-50 px-4 py-3 text-[15px] leading-relaxed text-ndop-800">
+                    {active.note}
+                  </p>
+                )}
+              </div>
 
-            {/* Guidance: a small test transfer on Coinbase, the usual minimum elsewhere */}
-            <p className="mt-3 text-xs text-slate-500">{guidanceFor(active.id)}</p>
+              {/* Guidance: a small test transfer on Coinbase, the usual minimum elsewhere */}
+              <p className="mt-3 text-[15px] leading-relaxed text-soot-2">{guidanceFor(active.id)}</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-soot-2">{STRINGS.exchangeIsSeparate}</p>
+            </div>
           </>
         )}
 
         {/* Live watcher hint */}
         {pollBalance && arrivalShown === null && !coveredShown && (
-          <div className="mt-4 flex items-center justify-center gap-2 text-sm text-slate-500">
-            <span className="inline-block h-3 w-3 animate-pulse rounded-full bg-emerald-500" />
+          <p className="flex items-center justify-center gap-2.5 pt-1 text-base text-soot-2" role="status">
+            <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full bg-leaf-500 motion-safe:animate-pulse" />
             {STRINGS.watching}
-          </div>
+          </p>
         )}
       </div>
-    </div>
+    </Sheet>
   );
 }
 

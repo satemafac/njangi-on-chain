@@ -97,7 +97,7 @@ export default function HeroStage({
         {/* Seam-free hand-off into the next (black) section. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-black"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-night"
         />
       </div>
     </section>

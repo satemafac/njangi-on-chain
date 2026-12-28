@@ -69,11 +69,7 @@ export function BlogPost({
   return (
     <MarketingShell legacy={false}>
       <article>
-        <header className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_420px_at_70%_-14%,rgba(232,176,75,0.09),transparent_64%)]"
-          />
+        <header>
           <div className="relative mx-auto max-w-[780px] px-5 pb-10 pt-8 sm:px-8 md:pt-12">
             <Breadcrumbs
               items={[{ label: 'Home', href: '/' }, { label: 'Blog', href: '/blog' }, { label: crumb }]}
@@ -85,13 +81,13 @@ export function BlogPost({
               </span>
               {meta}
             </p>
-            <h1 className="type-section mt-4 text-balance text-mist">{keepBrand(title)}</h1>
-            <div className="type-intro mt-6 text-mist-2">{dek}</div>
-            <div className="mt-9 flex items-center gap-3 border-b border-white/[0.1] pb-9">
+            <h1 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] mt-4 text-balance text-mist">{keepBrand(title)}</h1>
+            <div className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-6 text-mist-2">{dek}</div>
+            <div className="mt-9 flex items-center gap-3 border-b border-night-line pb-9">
               <Monogram size="sm" />
               <div>
-                <p className="text-[15px] font-semibold tracking-[-0.01em] text-mist">Njangi On-Chain</p>
-                <p className="text-[13px] text-mist-3">{byline}</p>
+                <p className="text-[15px] font-semibold text-mist">Njangi On-Chain</p>
+                <p className="text-[14px] text-mist-3">{byline}</p>
               </div>
             </div>
           </div>
@@ -101,11 +97,11 @@ export function BlogPost({
 
         {sources && (
           <section aria-labelledby="sources" className="mx-auto max-w-[780px] px-5 sm:px-8">
-            <div className="border-t border-white/[0.1] pt-8">
-              <h2 id="sources" className="text-[17px] font-semibold tracking-[-0.01em] text-mist">
+            <div className="border-t border-night-line pt-8">
+              <h2 id="sources" className="text-[17px] font-semibold text-mist">
                 Sources
               </h2>
-              <div className="type-caption mt-4 text-mist-3 [&_a]:text-gold [&_a]:underline-offset-4 hover:[&_a]:underline [&_li]:mt-3">
+              <div className="text-[15px] leading-6 mt-4 text-mist-3 [&_a]:text-gold [&_a]:underline-offset-4 hover:[&_a]:underline [&_li]:mt-3">
                 {sources}
               </div>
             </div>
@@ -116,16 +112,16 @@ export function BlogPost({
 
         {/* About the author */}
         <section className="mx-auto max-w-[780px] px-5 pt-12 sm:px-8">
-          <div className="flex items-start gap-4 border-t border-white/[0.1] pt-10">
+          <div className="flex items-start gap-4 border-t border-night-line pt-10">
             <Monogram size="lg" />
             <div className="min-w-0">
-              <h2 className="text-[19px] font-semibold tracking-[0.012em] text-mist">Njangi On-Chain</h2>
-              <p className="type-body mt-2 text-mist-2">
+              <h2 className="text-[19px] font-semibold text-mist">Njangi On-Chain</h2>
+              <p className="text-[17px] leading-7 mt-2 text-mist-2">
                 We build coordination software for rotating savings circles. We write about how
                 these circles work, what changes when the record is shared, and what deliberately
                 does not.
               </p>
-              <p className="type-caption mt-3 flex items-center gap-4 text-mist-3">
+              <p className="text-[15px] leading-6 mt-3 flex items-center gap-4 text-mist-3">
                 <span>Follow:</span>
                 <a
                   href="https://x.com/njangi_on_chain"

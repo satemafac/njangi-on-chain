@@ -17,16 +17,25 @@ function stripComments(source: string): string {
 const dashboard = stripComments(readFileSync(join(process.cwd(), 'src/pages/dashboard.tsx'), 'utf8'));
 
 describe('dashboard circle status: one label, one state', () => {
-  it('labels the jump list, card, phone row and phone sheet with listedCircleStatus and the fresh read', () => {
-    expect(dashboard).toContain('{`${circle.name} • ${listedCircleStatus(circle, liveLifecycle[circle.id]).label}`}');
-    // The card's badge and the phone row's badge (the jump option's `${...}` is not one of these).
-    expect(
-      dashboard.match(/(?<!\$)\{listedCircleStatus\(circle, liveLifecycle\[circle\.id\]\)\.label\}/g) ?? [],
-    ).toHaveLength(2);
-    expect(dashboard).toContain(
-      '{listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}',
+  // The redesigned list draws each circle once (one row for every screen
+  // size, where there were a desktop card and a phone row), and the "jump to
+  // circle" select is gone: its `name • status` label is now the row link's
+  // accessible name. So the row's label appears once, not twice, and the
+  // tone lookup twice (row and details sheet), not three times.
+  it('labels the row, its accessible name and the details sheet with listedCircleStatus and the fresh read', () => {
+    // The row reads listedCircleStatus once and uses it for its badge, its
+    // dot and its accessible name. A stop vote that was read as open or
+    // passed (dashboard-stop-vote.ts) is the only thing that replaces the
+    // label; an unread or unreadable vote leaves listedCircleStatus's.
+    expect(dashboard).toContain('const listed = listedCircleStatus(circle, liveLifecycle[circle.id]);');
+    expect(dashboard).toContain('const rowStatusLabel = stopVote ? stopVote.label : listed.label;');
+    expect(dashboard).toContain('label={`${circle.name} • ${rowStatusLabel}`}');
+    expect(dashboard).toContain('statusLabel={rowStatusLabel}');
+    expect(dashboard.match(/listedCircleStatus\(circle, liveLifecycle\[circle\.id\]\)/g) ?? []).toHaveLength(1);
+    expect(dashboard).toMatch(
+      /\{stopVoteFor\(selectedMobileCircle\.id\)\?\.label \?\?\s+listedCircleStatus\(selectedMobileCircle, liveLifecycle\[selectedMobileCircle\.id\]\)\.label\}/,
     );
-    expect(dashboard.match(/LISTED_CIRCLE_STATUS_CLASS\[/g) ?? []).toHaveLength(3);
+    expect(dashboard.match(/LISTED_CIRCLE_STATUS_CLASS\[/g) ?? []).toHaveLength(2);
   });
 
   it('declares nothing on the page that would shadow the imported helper', () => {

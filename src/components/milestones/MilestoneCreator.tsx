@@ -342,8 +342,8 @@ export function MilestoneCreator({
 
   if (definitionFrozen) {
     return (
-      <div className="rounded-[20px] border border-stone-200 bg-[#fbfaf7] p-4">
-        <p className="text-sm leading-6 text-stone-600">
+      <div className="rounded-2xl border border-stone-200 bg-paper-sunk p-4">
+        <p className="text-base leading-relaxed text-stone-600">
           {state?.locked
             ? 'The milestone plan is locked: progress has been recorded, so targets can no longer change. That keeps the goal honest for everyone.'
             : 'The rotation has started, so the milestone plan can no longer change. Milestones are defined before the first payout settles.'}
@@ -354,7 +354,7 @@ export function MilestoneCreator({
 
   return (
     <div>
-      <p className="text-sm leading-6 text-stone-600">
+      <p className="text-base leading-relaxed text-stone-600">
         Define the milestones your circle will celebrate on the way to its
         goal. Savings milestones build on each other (each target is the
         TOTAL saved together), and date milestones mark how long the circle
@@ -366,14 +366,14 @@ export function MilestoneCreator({
           {rows.map((row, index) => (
             <li
               key={index}
-              className="rounded-[18px] border border-stone-200 bg-white p-4"
+              className="rounded-2xl border border-stone-200 bg-white p-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-stone-500">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-500">
                   {row.kind === 'monetary' ? (
-                    <Coins className="h-3.5 w-3.5" />
+                    <Coins className="h-4 w-4" />
                   ) : (
-                    <CalendarDays className="h-3.5 w-3.5" />
+                    <CalendarDays className="h-4 w-4" />
                   )}
                   Milestone {existingOnChainCount + index + 1} ·{' '}
                   {row.kind === 'monetary' ? 'Savings target' : 'Date target'}
@@ -381,10 +381,10 @@ export function MilestoneCreator({
                 <button
                   type="button"
                   onClick={() => removeRow(index)}
-                  className="rounded-full border border-stone-200 bg-white p-1.5 text-stone-400 transition-colors hover:text-red-600"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-soot-3 transition-colors hover:text-red-600"
                   aria-label={`Remove milestone ${index + 1}`}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -394,9 +394,9 @@ export function MilestoneCreator({
                     value={row.description}
                     onChange={(e) => updateRow(index, { description: e.target.value })}
                     placeholder='What are we celebrating? e.g. "First three rounds saved"'
-                    className="w-full rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-slate-900 placeholder:text-stone-400 focus:border-stone-400 focus:outline-none"
+                    className="w-full rounded-full border border-stone-300 bg-white min-h-[44px] px-4 py-2 text-base text-slate-900 placeholder:text-soot-3 focus:border-stone-400 focus:outline-none"
                   />
-                  <p className="mt-1 text-[11px] text-stone-400">
+                  <p className="mt-1 text-sm text-soot-3">
                     {descriptionByteLength(row.description)}/{MAX_DESCRIPTION_BYTES}
                   </p>
                 </div>
@@ -408,19 +408,19 @@ export function MilestoneCreator({
                       value={row.amountText}
                       onChange={(e) => updateRow(index, { amountText: e.target.value })}
                       placeholder="Total saved together"
-                      className="w-full rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-slate-900 placeholder:text-stone-400 focus:border-stone-400 focus:outline-none"
+                      className="w-full rounded-full border border-stone-300 bg-white min-h-[44px] px-4 py-2 text-base text-slate-900 placeholder:text-soot-3 focus:border-stone-400 focus:outline-none"
                     />
-                    <span className="text-sm font-medium text-stone-500">{coinSymbol}</span>
+                    <span className="text-base font-medium text-stone-500">{coinSymbol}</span>
                   </div>
                 ) : (
                   <input
                     type="datetime-local"
                     value={row.dateText}
                     onChange={(e) => updateRow(index, { dateText: e.target.value })}
-                    className="w-full rounded-full border border-stone-300 bg-white px-4 py-2 text-sm text-slate-900 focus:border-stone-400 focus:outline-none"
+                    className="w-full rounded-full border border-stone-300 bg-white min-h-[44px] px-4 py-2 text-base text-slate-900 focus:border-stone-400 focus:outline-none"
                   />
                 )}
-                <label className="flex items-center gap-2 text-xs text-stone-600">
+                <label className="flex items-center gap-2 text-[15px] text-stone-600">
                   <input
                     type="checkbox"
                     checked={row.requiresVerification}
@@ -442,31 +442,31 @@ export function MilestoneCreator({
           type="button"
           onClick={() => addRow('monetary')}
           disabled={atCapacity || busy !== null}
-          className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white min-h-[44px] px-4 py-2 text-[15px] font-semibold text-slate-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           Savings milestone
         </button>
         <button
           type="button"
           onClick={() => addRow('time')}
           disabled={atCapacity || busy !== null}
-          className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white min-h-[44px] px-4 py-2 text-[15px] font-semibold text-slate-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           Date milestone
         </button>
       </div>
       {atCapacity ? (
-        <p className="mt-2 text-xs text-amber-700">
+        <p className="mt-2 text-[15px] text-amber-700">
           A circle can hold at most {MAX_MILESTONES} milestones.
         </p>
       ) : null}
 
       {validationErrors.length > 0 ? (
-        <ul className="mt-4 space-y-1 rounded-[14px] border border-amber-200 bg-amber-50/70 p-3">
+        <ul className="mt-4 space-y-1 rounded-2xl border border-amber-200 bg-amber-50/70 p-3">
           {validationErrors.map((error, i) => (
-            <li key={i} className="text-xs leading-5 text-amber-900">
+            <li key={i} className="text-[15px] leading-relaxed text-amber-900">
               {error}
             </li>
           ))}
@@ -479,7 +479,7 @@ export function MilestoneCreator({
             type="button"
             onClick={() => void publish()}
             disabled={busy !== null || validationErrors.length > 0 || entitled === null}
-            className="inline-flex items-center gap-2 rounded-full bg-[#1d2533] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#101723] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-soot px-5 py-2.5 text-base font-semibold text-white transition-colors duration-200 hover:bg-slate-700 disabled:opacity-50"
           >
             {busy !== null ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {busy === 'creating'
@@ -490,7 +490,7 @@ export function MilestoneCreator({
                   ? 'Publish milestones'
                   : 'Create tracker & publish milestones'}
           </button>
-          <p className="text-xs text-stone-500">
+          <p className="text-[15px] text-stone-500">
             {summary
               ? 'One transaction adds every milestone in order.'
               : 'Two quick transactions: create the tracker, then add your milestones.'}

@@ -46,11 +46,17 @@ export interface CircleStatusInput {
    * for a stopped circle.
    */
   closedByOrganizer?: boolean | null;
+  /**
+   * The circle's `paused_after_cycle`: every member has collected once and
+   * the organizer has not started the next lap. A running circle in that
+   * state is between laps, which is what its other pages call it.
+   */
+  pausedAfterCycle?: boolean | null;
 }
 
 /** The one header badge for a circle, from one read of its state. */
 export function circleStatusBadge(input: CircleStatusInput): CircleStatusBadge {
-  const { isActive, started, recoveryRawState, closedByOrganizer } = input;
+  const { isActive, started, recoveryRawState, closedByOrganizer, pausedAfterCycle } = input;
 
   if (recoveryRawState === 2 || recoveryRawState === 3) {
     if (closedByOrganizer === true) return { label: 'Closed', tone: 'neutral' };
@@ -63,6 +69,7 @@ export function circleStatusBadge(input: CircleStatusInput): CircleStatusBadge {
   }
 
   if (isActive === null) return { label: 'Status unknown', tone: 'unknown' };
+  if (isActive && pausedAfterCycle === true) return { label: 'Between laps', tone: 'waiting' };
   if (isActive) return { label: 'Active circle', tone: 'active' };
   if (started === 'never-started') return { label: 'Not started yet', tone: 'waiting' };
   // Not active, and either started (current_cycle past 0) or not placeable:

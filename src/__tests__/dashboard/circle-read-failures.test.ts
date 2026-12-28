@@ -55,7 +55,12 @@ describe('dashboard circle reads during an RPC outage', () => {
       /const circlesUnknown = !loading && circles\.length === 0 && networkError\.type !== null;/,
     );
     expect(SOURCE).toMatch(/\) : circlesUnknown \? \([\s\S]{0,200}Your circles couldn&apos;t be loaded/);
-    expect(SOURCE.match(/\{!circlesUnknown && \(/g)?.length).toBeGreaterThanOrEqual(3);
+    // The redesign removed the phone and desktop statistics tiles and the
+    // header chips (three guarded blocks); the one line of counts left above
+    // the list carries the guard, and the stage says the list did not load
+    // instead of "Nothing is due today".
+    expect(SOURCE.match(/\{!circlesUnknown && \(/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(SOURCE).toMatch(/\) : error \|\| circlesUnknown \? \([\s\S]{0,300}We couldn&apos;t check what is due/);
   });
 });
 

@@ -28,7 +28,7 @@ describe("contribute page: the recipient's phone Payment tile shows no share", (
 
   it('renders the line only when there is one', () => {
     expect(PAGE).toMatch(
-      /\{mobilePaymentAmountLabel && \(\s*<p className="mt-1 text-xs text-slate-500">\{mobilePaymentAmountLabel\}<\/p>\s*\)\}/,
+      /\{mobilePaymentAmountLabel && \(\s*<span className="block">\{mobilePaymentAmountLabel\}<\/span>\s*\)\}/,
     );
     expect(PAGE.match(/\{mobilePaymentAmountLabel\}/g)).toHaveLength(1);
   });

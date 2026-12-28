@@ -5,6 +5,8 @@
 
 import React from 'react';
 import { Seo } from '../components/Seo';
+import { AuthScreen, BrandRing } from '../components/ui/CallbackStatusShell';
+import { ButtonLink } from '../components/njangi';
 
 export default function Restricted() {
   return (
@@ -12,17 +14,24 @@ export default function Restricted() {
       {/* noindex/nofollow already applied by _app via isNoindexRoute(); stated
           here too so the intent is visible at the page that needs it. */}
       <Seo title="Not available in your region" noindex nofollow />
-      <main className="flex min-h-screen items-center justify-center bg-[#fbfaf7] px-6">
-        <div className="max-w-md rounded-[28px] border border-[#dfd6ca] bg-white p-8 text-center shadow-[0_28px_80px_-40px_rgba(15,23,42,0.35)]">
-          <h1 className="text-xl font-semibold tracking-[-0.03em] text-[#171923]">
-            Njangi On-Chain isn&apos;t available in your region
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-[#5d6674]">
-            Legal restrictions prevent us from offering the app where you are
-            connecting from. Informational pages remain available.
-          </p>
+      <AuthScreen>
+        <BrandRing filled={0} className="w-28 opacity-60" />
+        <h1 className="mt-6 font-display text-[2rem] font-bold leading-[1.1] tracking-tight">
+          Njangi On-Chain isn&apos;t available in your region
+        </h1>
+        <p className="mt-3 text-[17px] leading-relaxed text-mist-2">
+          Legal restrictions prevent us from offering the app where you are
+          connecting from. Informational pages remain available.
+        </p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <ButtonLink href="/learn" tone="quiet" onNight>
+            How a njangi works
+          </ButtonLink>
+          <ButtonLink href="/faq" tone="quiet" onNight>
+            Questions and answers
+          </ButtonLink>
         </div>
-      </main>
+      </AuthScreen>
     </>
   );
 }

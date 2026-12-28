@@ -2,20 +2,30 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '../contexts/AuthContext';
-import Image from 'next/image';
 import { SuiClient } from '@mysten/sui/client';
 import { Tab } from '@headlessui/react';
-import * as Tooltip from '@radix-ui/react-tooltip';
 import * as Dialog from '@radix-ui/react-dialog';
 import { priceService } from '../services/price-service';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard as copyTextToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { debugLog } from '@/lib/debug-log';
-import { Eye, EyeOff, Settings, Trash2, CreditCard, Coins, RefreshCw, Users, X, Copy, Link, AlertCircle, Send, Shield, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
+import { Eye, EyeOff, Settings, Trash2, CreditCard, Coins, RefreshCw, X, Copy, Link, AlertCircle, Send, Clock, CheckCircle, ExternalLink, ArrowRightLeft, ChevronDown, ScrollText, Plus } from 'lucide-react';
+import { Button, ButtonLink, EmptyState, Facts, More, Notice, Screen, Section, Sheet, Skeleton, StageHeader, buttonClass } from '@/components/njangi';
+import {
+  CircleAvatar,
+  CircleRow,
+  CircleRowSkeleton,
+  LinkRow,
+  OpenChairsRing,
+  SortMenu,
+  circleRingSeats,
+  filterPillClass,
+  type CircleRowAction,
+} from '@/components/dashboard/CircleRow';
 import RampPicker from '@/components/RampPicker';
 import ReceiveFundsModal from '@/components/ReceiveFundsModal';
 import CashOutGuide from '@/components/CashOutGuide';
-import NjangiRoundAlerts from '@/components/NjangiRoundAlerts';
+import NjangiRoundAlerts, { type RoundStep } from '@/components/NjangiRoundAlerts';
 import { OtherSignInHint, SignInProviderBadge } from '@/components/SignInProvider';
 import NextLink from 'next/link';
 import {
@@ -163,6 +173,15 @@ import {
 } from '@/lib/member-deposit-prompt';
 import { circleReadings } from '@/lib/circle-reading-limiter';
 import {
+  circlesToReadForStopVote,
+  readCircleStopVote,
+  stopVotePending,
+  stopVotePromptsFor,
+  stopVoteRowStatus,
+  stopVoteUnreadableIds,
+  type StopVoteReading,
+} from '@/lib/dashboard-stop-vote';
+import {
   addEventLeads,
   addsNewCircles,
   addReceiptLead,
@@ -180,7 +199,6 @@ import {
   CIRCLE_LIST_STILL_LOADING,
   circleCountText,
   circleListLoadStatus,
-  circleSummaryText,
   circleTotalChipText,
 } from '@/lib/circle-list-loading';
 import { preloadV2Reads } from '@/lib/v2-read-source';
@@ -610,13 +628,21 @@ const retryApiCall = async (
   throw lastError || new Error(`${operationName} failed after ${maxRetries} attempts`);
 };
 
-// Badge colours for listedCircleStatus's tones (here, not in src/lib, which
+// Dot colours for listedCircleStatus's tones: the status is always said in
+// words beside the dot (here, not in src/lib, which
 // Tailwind does not scan).
+// A stop vote, open or passed: the kit's attention colour, not an alarm.
+const STOP_VOTE_DOT_CLASS = 'bg-gold';
+
 const LISTED_CIRCLE_STATUS_CLASS: Record<ListedCircleStatusTone, string> = {
-  active: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  inactive: 'border-amber-200 bg-amber-50 text-amber-700',
-  unknown: 'border-stone-200 bg-stone-100 text-slate-600',
+  active: 'bg-leaf-500',
+  inactive: 'bg-transparent ring-2 ring-inset ring-slate-400',
+  unknown: 'bg-slate-300',
 };
+
+// The list gets its views (All / You run / Member) and its order menu only
+// once it is long enough to need them.
+const CIRCLE_FILTERS_FROM = 6;
 
 // Circle type definition
 interface Circle {
@@ -1164,31 +1190,6 @@ declare global {
 }
 
 // Update the TokenIcon component to use existing SVG files for SUI and USDC
-// Skeleton loading component for circle cards
-const CircleCardSkeleton = () => (
-  <div className="animate-pulse rounded-[28px] border border-stone-200 bg-white p-6 shadow-[0_18px_50px_-38px_rgba(15,23,42,0.35)]">
-    <div className="flex items-start justify-between gap-4">
-      <div className="space-y-3">
-        <div className="h-4 w-20 rounded-full bg-stone-200"></div>
-        <div className="h-7 w-48 rounded-full bg-stone-200"></div>
-        <div className="h-4 w-32 rounded-full bg-stone-200"></div>
-      </div>
-      <div className="h-9 w-24 rounded-full bg-stone-200"></div>
-    </div>
-    <div className="mt-8 grid grid-cols-2 gap-4">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div key={index} className="rounded-2xl border border-stone-100 bg-stone-50 p-4">
-          <div className="h-3 w-20 rounded-full bg-stone-200"></div>
-          <div className="mt-3 h-5 w-28 rounded-full bg-stone-200"></div>
-        </div>
-      ))}
-    </div>
-    <div className="mt-6 flex gap-3">
-      <div className="h-10 w-24 rounded-full bg-stone-200"></div>
-      <div className="h-10 w-28 rounded-full bg-stone-200"></div>
-    </div>
-  </div>
-);
 
 const TokenIcon = ({ symbol }: { symbol: string }) => {
   // Define the path to each token icon
@@ -1295,7 +1296,6 @@ interface RecentContact {
   frequency: number;
 }
 
-type CircleViewKey = 'all' | 'admin' | 'member';
 
 // Add caching interfaces and constants at the top after other interfaces
 interface CachedData<T> {
@@ -1942,25 +1942,10 @@ export default function Dashboard() {
   const [packageId, setPackageId] = useState<string>(() => getCurrentPackageId());
 
   // Progressive loading and pagination state
-  const [displayedCirclesCount, setDisplayedCirclesCount] = useState(3); // For UI display - start small
+  const [displayedCirclesCount, setDisplayedCirclesCount] = useState(6); // For UI display - start small
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [circleSortOrder, setCircleSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [circleViewIndex, setCircleViewIndex] = useState(0);
-  const [circleJumpSelections, setCircleJumpSelections] = useState<Record<CircleViewKey, string>>({
-    all: '',
-    admin: '',
-    member: '',
-  });
-  const [collapsedMobileCircleSections, setCollapsedMobileCircleSections] = useState<Record<CircleViewKey, boolean>>({
-    all: true,
-    admin: true,
-    member: true,
-  });
-  const [pendingCircleJump, setPendingCircleJump] = useState<{
-    viewKey: CircleViewKey;
-    circleId: string;
-  } | null>(null);
-  const [highlightedCircleRefKey, setHighlightedCircleRefKey] = useState<string | null>(null);
   const [selectedMobileCircleSnapshot, setSelectedMobileCircle] = useState<Circle | null>(null);
   // The sheet shows the circle as the list has it now, not as it was when
   // tapped, so its status changes with the card's.
@@ -1988,10 +1973,6 @@ export default function Dashboard() {
       Array.isArray(saved) ? withFreshLifecycles(saved, freshlyRead) : saved,
     );
   }, [circles, liveLifecycle, userAddress]);
-  const [isMobileWalletDetailsOpen, setIsMobileWalletDetailsOpen] = useState(false);
-  const [isMobileWalletHoldingsOpen, setIsMobileWalletHoldingsOpen] = useState(false);
-  const circleCardRefs = useRef(new Map<string, HTMLElement>());
-  const circlePortfolioSectionRef = useRef<HTMLElement | null>(null);
   const CIRCLES_PER_PAGE = 6; // For UI display
   const INITIAL_LOAD_SIZE = 9999; // Fetch ALL circles across all packages (no artificial limit)
   const LOAD_MORE_SIZE = 3; // Load 3 more circles each time
@@ -2068,6 +2049,21 @@ export default function Dashboard() {
   const [transferStep, setTransferStep] = useState<'form' | 'review' | 'confirm' | 'success'>('form');
   const [transferResult, setTransferResult] = useState<{ digest?: string; error?: string } | null>(null);
   const [gasError, setGasError] = useState<string | null>(null);
+  // Presentation only: an error shows once its field was left, a quick
+  // amount was picked, or Review was pressed. Validation itself is unchanged.
+  const [transferTouched, setTransferTouched] = useState({ recipient: false, amount: false });
+  const [transferSubmitTried, setTransferSubmitTried] = useState(false);
+  useEffect(() => {
+    if (!isTransferDialogOpen) {
+      setTransferTouched({ recipient: false, amount: false });
+      setTransferSubmitTried(false);
+    }
+  }, [isTransferDialogOpen]);
+  // Each step of the Send sheet starts at its top (the sheet's body scrolls).
+  const transferBodyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    transferBodyRef.current?.parentElement?.scrollTo?.(0, 0);
+  }, [transferStep]);
 
   // Add transaction history state
   const [isTransactionHistoryOpen, setIsTransactionHistoryOpen] = useState(false);
@@ -4722,7 +4718,7 @@ export default function Dashboard() {
 
   // Reset displayed count when circles change (after refresh)
   useEffect(() => {
-    setDisplayedCirclesCount(3); // Reset to initial value
+    setDisplayedCirclesCount(6); // Reset to initial value
   }, [circles.length]);
 
   // Enhanced useEffect to handle initial load and cache validation
@@ -5724,18 +5720,18 @@ export default function Dashboard() {
 
     // Validate recipient address
     if (!formData.recipientAddress.trim()) {
-      errors.recipientAddress = 'Recipient address is required';
+      errors.recipientAddress = 'Enter the address you are sending to';
     } else if (!isValidSuiAddress(formData.recipientAddress)) {
-      errors.recipientAddress = 'Invalid SUI address format';
+      errors.recipientAddress = 'That is not a Sui address. Check it and try again.';
     } else if (formData.recipientAddress.toLowerCase() === userAddress?.toLowerCase()) {
-      errors.recipientAddress = 'Cannot send to your own address';
+      errors.recipientAddress = 'You cannot send to your own address';
     }
 
     // Validate amount, in the coin's base units (exact, no floating point).
     // Only SUI and USDC can be sent from here.
     const selectedCoin = sendableCoin(formData.selectedToken);
     if (!formData.amount.trim()) {
-      errors.amount = 'Amount is required';
+      errors.amount = 'Enter an amount';
     } else if (!walletBalanceKnown) {
       errors.balance =
         "We couldn't load your balance, so this amount can't be checked. Refresh your balance and try again.";
@@ -5746,14 +5742,14 @@ export default function Dashboard() {
       if (amountBase === null) {
         errors.amount = `Enter an amount with at most ${selectedCoin.decimals} decimal places`;
       } else if (amountBase <= BigInt(0)) {
-        errors.amount = 'Amount must be a positive number';
+        errors.amount = 'Enter an amount above 0';
       } else {
         // Check balance
         const availableBase = BigInt(selectedCoin.balance);
         if (amountBase > availableBase) {
-          errors.balance = `Insufficient balance. Available: ${formatBaseUnits(availableBase, selectedCoin.decimals, 6)} ${selectedCoin.symbol}`;
+          errors.balance = `That is more than you have. Available: ${formatBaseUnits(availableBase, selectedCoin.decimals, 6)} ${selectedCoin.symbol}`;
         } else if (selectedCoin.symbol === 'SUI' && amountBase > availableBase - SEND_GAS_RESERVE_MIST) {
-          errors.balance = 'Please leave at least 0.01 SUI for gas fees';
+          errors.balance = 'Leave at least 0.01 SUI for the network fee';
         }
 
         // High value warning (over $1000 USD equivalent)
@@ -5775,7 +5771,7 @@ export default function Dashboard() {
 
     // Network warning (only show for testnet)
     if (getCurrentNetwork() === 'testnet') {
-      warnings.testnet = 'You are on Sui Testnet. These are test tokens with no real value.';
+      warnings.testnet = 'You are on Sui Testnet. These are test coins with no real value.';
     }
 
     return {
@@ -5905,7 +5901,7 @@ export default function Dashboard() {
         
         // Check if we have enough balance after gas reserve
         if (totalBalance <= 0) {
-          setGasError(`Insufficient SUI balance for gas fees. Need at least ${gasReserve} SUI for transaction fees.`);
+          setGasError(`You need at least ${gasReserve} SUI to cover the network fee.`);
           return;
         }
       }
@@ -5937,11 +5933,11 @@ export default function Dashboard() {
         
         // Show custom error for insufficient balance
         if (maxAmount <= 0) {
-          setGasError(`Insufficient SUI balance for gas fees. Need at least ${gasReserve} SUI for transaction fees.`);
+          setGasError(`You need at least ${gasReserve} SUI to cover the network fee.`);
           return;
         } else if (maxAmount < 0.001) {
           // Set a warning instead of error for very low balance
-          setGasError(`Very low balance after gas reserve. ${gasReserve} SUI reserved for transaction fees.`);
+          setGasError(`Very little is left after the network fee. ${gasReserve} SUI is set aside for it.`);
         }
       }
       
@@ -5952,7 +5948,7 @@ export default function Dashboard() {
       // Show success message for successful max calculation
       if (transferForm.selectedToken === 'SUI' && maxAmount > 0.001) {
         const gasReserve = getCurrentNetwork() === 'mainnet' ? 0.015 : 0.01;
-        toast.success(`Max amount set (${gasReserve} SUI reserved for gas)`, {
+        toast.success(`Max amount set (${gasReserve} SUI set aside for the network fee)`, {
           duration: 2000
         });
       }
@@ -5988,47 +5984,11 @@ export default function Dashboard() {
     : `In ${fundedTokens.length} coin${fundedTokens.length === 1 ? '' : 's'}${
         walletBalanceStatus === 'stale' ? ' · may be out of date' : ''
       }`;
-  const walletAssetCount = walletBalanceKnown
-    ? `${allCoins.length} coin${allCoins.length === 1 ? '' : 's'}`
-    : '—';
   const walletAddressDisplay = showFullAddress ? userAddress : shortenAddress(userAddress);
-  const walletPreviewSymbols = (fundedTokens.length > 0 ? fundedTokens : allCoins)
-    .slice(0, 3)
-    .map((coin) => coin.symbol)
-    .join(', ');
-  const walletHoldingsSummary = !walletBalanceKnown
-    ? walletStatusText
-    : allCoins.length > 0
-      ? `${walletPreviewSymbols || `${allCoins.length} coin${allCoins.length === 1 ? '' : 's'}`}`
-      : 'Your coins show here once you add money.';
-
   const openTransactionHistory = useCallback(() => {
     setIsTransactionHistoryOpen(true);
     void fetchTransactionHistory();
   }, [fetchTransactionHistory]);
-
-  const getCircleListForView = useCallback((viewKey: CircleViewKey) => {
-    if (viewKey === 'admin') {
-      return adminCircles;
-    }
-    if (viewKey === 'member') {
-      return memberCircles;
-    }
-    return circles;
-  }, [adminCircles, memberCircles, circles]);
-
-  const scrollToCirclePortfolio = useCallback((viewKey: CircleViewKey = 'all') => {
-    const nextTabIndex = viewKey === 'admin' ? 1 : viewKey === 'member' ? 2 : 0;
-    setCircleViewIndex(nextTabIndex);
-    setCollapsedMobileCircleSections((current) => ({ ...current, [viewKey]: false }));
-
-    window.requestAnimationFrame(() => {
-      circlePortfolioSectionRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
-    });
-  }, []);
 
   // The circles where it is this member's turn to collect, as the round
   // strip (NjangiRoundAlerts) last read them. Their cards say "Collect"
@@ -6037,6 +5997,13 @@ export default function Dashboard() {
   const handleYourTurnChange = useCallback((circleIds: string[]) => {
     setYourTurnKey(circleIdSetKey(circleIds));
   }, []);
+  // Every round step the strip found, by circle, so a circle's row carries
+  // the same step as the stage. A circle whose scan failed has no entry.
+  const [roundSteps, setRoundSteps] = useState<RoundStep[]>([]);
+  const handleRoundStepsChange = useCallback((steps: RoundStep[]) => {
+    setRoundSteps(steps);
+  }, []);
+  const roundStepByCircle = new Map(roundSteps.map((step) => [step.circleId, step.kind]));
   const primaryActionFor = useCallback(
     (circle: Circle) =>
       circlePrimaryAction(circle, {
@@ -6122,6 +6089,29 @@ export default function Dashboard() {
     { isFailed: (reading) => reading.status === 'unreadable', resetKey: `${userAddress ?? ''}|${network}` },
   );
 
+  // A vote to stop a circle, open or passed (dashboard-stop-vote.ts), read
+  // from the circle's CircleConfig as the circle page reads it, for every
+  // listed circle that is not already over. Without it such a circle read
+  // "Active" under "You are up to date in every circle". The reads share the
+  // circle-reading limiter and run again with each read of the list. One that
+  // could not be read is 'unreadable': it gets no vote wording, and counts
+  // with the circles the stage could not check, never as "no vote".
+  const stopVoteCircleIds = userAddress ? circlesToReadForStopVote(circles) : [];
+  const stopVoteReadings = useIdKeyedReadings<StopVoteReading>(
+    stopVoteCircleIds,
+    (circleId) =>
+      readCircleStopVote(circleId, network, userAddress, circleReadings.run),
+    {
+      isFailed: (reading) => reading.status === 'unreadable',
+      resetKey: `${userAddress ?? ''}|${network}`,
+      refreshKey: circlesReadCount,
+    },
+  );
+  // A reading is shown only for a circle still read for one: a circle that
+  // ended since keeps the list's own "Ended".
+  const stopVoteFor = (circleId: string) =>
+    stopVoteCircleIds.includes(circleId) ? stopVoteRowStatus(circleId, stopVoteReadings[circleId]) : null;
+
   // "Next payout" from chain state (next-payout.ts), never the circle's
   // next_payout_time, which the round model leaves weeks in the past. The
   // rounds are read after the cards paint, all at once (useCurrentRounds),
@@ -6194,154 +6184,71 @@ export default function Dashboard() {
 
     return 'Circle is inactive right now. Open details to manage or review it.';
   }, [joinRequestReadings, memberDepositReadings, coinTermsById, nextPayoutFor, liveLifecycle]);
+  // A vote to stop the circle outranks its round's schedule.
+  const circleSummaryFor = (circle: Circle) => stopVoteFor(circle.id)?.summary ?? getCircleMobileSummary(circle);
 
-  const handleCircleJump = useCallback((circleId: string, viewKey: CircleViewKey) => {
-    if (!circleId) {
-      return;
-    }
-
-    const targetCircleList = getCircleListForView(viewKey);
-    const sortedCircles = getSortedCircles(targetCircleList);
-    const targetIndex = sortedCircles.findIndex((circle) => circle.id === circleId);
-
-    if (targetIndex === -1) {
-      return;
-    }
-
-    const requiredVisibleCount = targetIndex + 1;
-    if (displayedCirclesCount < requiredVisibleCount) {
-      setDisplayedCirclesCount(requiredVisibleCount);
-    }
-
-    setCollapsedMobileCircleSections((current) => ({ ...current, [viewKey]: false }));
-    setPendingCircleJump({ viewKey, circleId });
-    setCircleJumpSelections((current) => ({ ...current, [viewKey]: '' }));
-  }, [displayedCirclesCount, getCircleListForView, getSortedCircles]);
-
-  useEffect(() => {
-    if (!pendingCircleJump) {
-      return;
-    }
-
-    const refKey = `${pendingCircleJump.viewKey}:${pendingCircleJump.circleId}`;
-    const targetCard = circleCardRefs.current.get(refKey);
-
-    if (!targetCard) {
-      return;
-    }
-
-    const highlightedKey = refKey;
-    window.requestAnimationFrame(() => {
-      targetCard.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
-      setHighlightedCircleRefKey(highlightedKey);
-      setPendingCircleJump(null);
-
-      window.setTimeout(() => {
-        setHighlightedCircleRefKey((current) =>
-          current === highlightedKey ? null : current
-        );
-      }, 1800);
-    });
-  }, [pendingCircleJump, displayedCirclesCount, circleViewIndex]);
-
-  const primarySurfaceClass =
-    'rounded-[32px] border border-stone-200 bg-white shadow-[0_24px_70px_-42px_rgba(15,23,42,0.32)]';
-  const primaryActionClass =
-    'inline-flex items-center justify-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-  const secondaryActionClass =
-    'inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
   const subtleIconButtonClass =
     'inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-500 transition hover:border-stone-300 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
   const dialogOverlayClass =
     'fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px]';
-  const dialogContentClass =
-    'fixed left-1/2 top-1/2 z-50 w-[min(calc(100vw-1.5rem),42rem)] max-h-[min(90vh,calc(100dvh-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[28px] border border-stone-200 bg-white shadow-[0_32px_90px_-45px_rgba(15,23,42,0.45)] focus:outline-none';
   const onrampDialogContentClass =
     'fixed left-1/2 top-1/2 z-50 flex w-[min(calc(100vw-1rem),40rem)] max-h-[min(92dvh,calc(100dvh-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[28px] border border-[#ddd5c9] bg-[#fbfaf7] shadow-[0_32px_90px_-45px_rgba(15,23,42,0.45)] focus:outline-none sm:w-[min(calc(100vw-1.5rem),40rem)] sm:max-h-[min(90vh,calc(100dvh-1.5rem))] sm:rounded-[32px]';
-  const mobileSheetContentClass =
-    'fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-hidden rounded-t-[32px] border border-stone-200 bg-white shadow-[0_-24px_70px_-42px_rgba(15,23,42,0.4)] focus:outline-none md:hidden';
-  const mobileSheetBodyClass =
-    'max-h-[calc(85dvh-112px)] overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]';
   const transferDialogContentClass =
     'fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex flex-col overflow-hidden rounded-[28px] border border-stone-200 bg-white shadow-[0_32px_90px_-45px_rgba(15,23,42,0.45)] focus:outline-none md:left-1/2 md:top-1/2 md:bottom-auto md:w-[min(calc(100vw-1.5rem),42rem)] md:max-h-[min(90vh,calc(100dvh-1.5rem))] md:-translate-x-1/2 md:-translate-y-1/2';
   const dialogHeaderClass =
     'flex items-start justify-between gap-4 border-b border-stone-200 px-5 py-5 sm:px-6';
   const dialogBodyClass =
     'min-h-0 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6';
-  const dialogInputClass =
-    'w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-stone-400 focus:ring-2 focus:ring-stone-200';
-  const dialogSelectTokenClass =
-    'rounded-[20px] border px-4 py-3 text-left transition focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2';
-  const circleGhostActionClass =
-    'inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2';
-  const circlePrimaryActionClass =
-    'inline-flex items-center justify-center rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2';
-  const circleDangerActionClass =
-    'inline-flex items-center justify-center rounded-full border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
-  const renderHoldingsList = (variant: 'desktop' | 'sheet' = 'desktop') => {
+  const renderHoldingsList = () => {
     if (walletBalanceStatus === 'unavailable') {
       return (
-        <div className={variant === 'desktop' ? 'mt-4' : ''}>
-          <p className="text-sm text-amber-900">
-            We couldn&apos;t load your balances. That&apos;s a network problem, not an empty wallet.
-          </p>
-          <button
-            type="button"
-            onClick={handleRefreshBalance}
-            disabled={isRefreshingBalance}
-            className="mt-3 inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-stone-300 disabled:opacity-60"
-          >
-            Refresh balance
-          </button>
-        </div>
+        <Notice
+          tone="attention"
+          action={
+            <Button size="sm" onClick={handleRefreshBalance} disabled={isRefreshingBalance}>
+              Refresh balance
+            </Button>
+          }
+        >
+          We couldn&apos;t load your balances. That&apos;s a network problem, not an empty wallet.
+        </Notice>
       );
     }
 
     if (walletBalanceStatus === 'loading') {
       return (
-        <p className={variant === 'desktop' ? 'mt-4 text-sm text-slate-500' : 'text-sm text-slate-500'}>
-          Loading balances…
-        </p>
+        <div role="status" aria-label="Loading balances…" className="divide-y divide-paper-line">
+          <Skeleton className="my-3 h-10 w-full" />
+          <Skeleton className="my-3 h-10 w-full" />
+        </div>
       );
     }
 
     if (allCoins.length === 0) {
-      return (
-        <p className={variant === 'desktop' ? 'mt-4 text-sm text-slate-500' : 'text-sm text-slate-500'}>
-          Token balances will appear here after your wallet is funded.
-        </p>
-      );
+      return <p className="text-base text-soot-2">Your coins show here once you add money.</p>;
     }
 
     return (
-      <div className={variant === 'desktop' ? 'mt-4 space-y-3' : 'space-y-3'}>
+      <ul className="divide-y divide-paper-line">
         {allCoins.map((coin, index) => {
           // Null for an unsupported coin: shown by name, never scaled.
           const tokenBalance = walletCoinAmount(coin);
           const convertedValue = coin.supported ? convertedBalances[coin.symbol] || 0 : 0;
 
           return (
-            <div
-              key={`${coin.coinType}-${index}`}
-              className={`flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white ${
-                variant === 'desktop' ? 'px-4 py-3' : 'px-4 py-3.5'
-              }`}
-            >
+            <li key={`${coin.coinType}-${index}`} className="flex min-h-[60px] items-center justify-between gap-3 py-2.5">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-sunk">
                   <TokenIcon symbol={coin.symbol} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900">{coin.symbol}</p>
+                  <p className="text-base font-semibold text-soot">{coin.symbol}</p>
                   {!coin.supported && (
-                    <p className="text-xs text-slate-500">Unsupported coin, not used by circles</p>
+                    <p className="text-sm text-soot-2">Unsupported coin, not used by circles</p>
                   )}
                   {coin.supported && suiPrice && convertedValue > 0 && (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-sm text-soot-2">
                       {balanceVisible
                         ? formatCurrency(convertedValue, selectedCurrency)
                         : formatBalanceDisplay(convertedValue)}
@@ -6351,39 +6258,40 @@ export default function Dashboard() {
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <div className="text-sm font-medium text-slate-900">
-                    {tokenBalance === null
-                      ? '—'
-                      : balanceVisible
-                        ? tokenBalance.toFixed(coin.symbol === 'USDC' ? 2 : 4)
-                        : formatBalanceDisplay(tokenBalance)}
-                  </div>
-                </div>
+                <p className="text-end text-base font-semibold tabular-nums text-soot">
+                  {tokenBalance === null
+                    ? '—'
+                    : balanceVisible
+                      ? tokenBalance.toFixed(coin.symbol === 'USDC' ? 2 : 4)
+                      : formatBalanceDisplay(tokenBalance)}
+                </p>
                 {coin.supported && BUY_CRYPTO_OFFERED && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (variant === 'sheet') {
-                        setIsMobileWalletHoldingsOpen(false);
-                      }
-                      openBuyFlow(coin.symbol);
-                    }}
-                    className="inline-flex items-center rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50"
-                    title={`Buy ${coin.symbol}`}
-                  >
+                  <Button size="sm" onClick={() => openBuyFlow(coin.symbol)} title={`Buy ${coin.symbol}`}>
                     Buy
-                  </button>
+                  </Button>
                 )}
               </div>
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
     );
   };
 
-  const renderCircleCard = (circle: Circle) => {
+  // One circle, one row: the ring, the name, one status line, and at most
+  // one button, shown only when the circle needs this person. The same row
+  // serves a phone and a desktop; the details sheet holds the rest.
+  const renderCircleRow = (circle: Circle) => {
+    const contributionView = circleAmountView(
+      coinTermsById[circle.id],
+      'contribution',
+      readStoredCircleAmounts(circle.recordedAmounts),
+      formatCurrency,
+    );
+    // Shown at the row's end on a wide screen, once it is read. While it
+    // loads, or when it could not be read, the details sheet says so and
+    // offers to read it again.
+    const shareLabel = contributionView.kind === 'text' ? `${contributionView.text} share` : '';
     const joinPrompt = joinRequestPromptFor(circle.id, circle.isAdmin, joinRequestReadings[circle.id]);
     const depositPrompt = memberDepositPromptFor(
       circle.id,
@@ -6391,265 +6299,74 @@ export default function Dashboard() {
       memberDepositReadings[circle.id],
       coinTermsById[circle.id],
     );
+    // The step this circle needs, most urgent first. A circle with no step
+    // has no button: an active circle is not a prompt to pay, and the member
+    // whose turn it is owes nothing into their own round (NjangiRoundAlerts
+    // decides who owes what; the row only repeats its findings).
+    const primary = primaryActionFor(circle);
+    const roundStep = roundStepByCircle.get(circle.id);
+    const action: CircleRowAction | null =
+      primary.kind === 'collect'
+        ? { label: primary.label, href: primary.href }
+        : roundStep === 'share-due'
+          ? { label: 'Pay my share', href: `/circle/${circle.id}/contribute` }
+          : depositPrompt
+            ? { label: 'Pay security deposit', href: depositPrompt.href }
+            : roundStep === 'admin-open-round'
+              ? { label: 'Open the round', href: `/circle/${circle.id}/manage` }
+              : joinPrompt
+                ? { label: 'Review requests', href: joinPrompt.href }
+                : null;
+    // A stop vote ranks under money due (collect, share, security deposit)
+    // and above the organizer's own steps, as on the stage.
+    const stopVote = stopVoteFor(circle.id);
+    const moneyDue = primary.kind === 'collect' || roundStep === 'share-due' || Boolean(depositPrompt);
+    const rowAction = stopVote && !moneyDue ? stopVote.action : action;
+    const listed = listedCircleStatus(circle, liveLifecycle[circle.id]);
+    const rowStatusLabel = stopVote ? stopVote.label : listed.label;
+
+    // The ring is drawn from what the list already read: seats, chairs, and
+    // the open round's count of paid shares. No new reads.
+    const roundReading = currentRounds[circle.id];
+    const openRound =
+      roundReading && roundReading !== 'loading' && roundReading.status === 'round' && !roundReading.round.claimed && !roundReading.round.refunded
+        ? roundReading.round
+        : null;
+    const statusKnown = liveLifecycle[circle.id] !== 'unknown';
+    const lapDone = statusKnown && circle.isActive && circle.isPausedAfterCycle === true;
+    const ringLabel = `${circle.currentMembers} of ${circle.maxMembers} seats taken${
+      openRound && openRound.requiredContributors > 0
+        ? `, ${Math.min(openRound.contributorsSoFar, openRound.requiredContributors)} of ${openRound.requiredContributors} shares paid this round`
+        : lapDone
+          ? ', everyone has been paid once'
+          : ''
+    }`;
 
     return (
-    <article
-      key={circle.id}
-      className="rounded-[28px] border border-stone-200 bg-white p-6 shadow-[0_18px_50px_-38px_rgba(15,23,42,0.32)]"
-    >
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                  circle.isAdmin
-                    ? 'bg-slate-950 text-white'
-                    : 'bg-stone-100 text-slate-700'
-                }`}
-              >
-                {circle.isAdmin ? 'Organizer' : 'Member'}
-              </span>
-              <span
-                className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${
-                  LISTED_CIRCLE_STATUS_CLASS[listedCircleStatus(circle, liveLifecycle[circle.id]).tone]
-                }`}
-              >
-                {listedCircleStatus(circle, liveLifecycle[circle.id]).label}
-              </span>
-            </div>
-            <h3 className="mt-4 truncate text-xl font-semibold tracking-tight text-slate-950">
-              {circle.name}
-            </h3>
-            <p className="mt-2 text-sm text-slate-500">
-              {circle.currentMembers} of {circle.maxMembers} members
-            </p>
-            {depositPrompt ? (
-              <NextLink
-                href={depositPrompt.href}
-                className="mt-2 inline-flex items-center text-sm font-medium text-amber-700 underline-offset-2 hover:underline"
-              >
-                {depositPrompt.label}
-              </NextLink>
-            ) : null}
-            {joinPrompt ? (
-              <NextLink
-                href={joinPrompt.href}
-                className="mt-2 inline-flex items-center text-sm font-medium text-emerald-700 underline-offset-2 hover:underline"
-              >
-                {joinRequestPromptText(joinPrompt.count)}
-              </NextLink>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => copyToClipboard(circle.id, 'circleId')}
-              className={`inline-flex items-center rounded-full border px-3 py-2 text-xs font-medium transition ${
-                copiedCircleId === circle.id
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-stone-300 bg-white text-slate-600 hover:border-stone-400 hover:bg-stone-50'
-              }`}
-            >
-              <Copy className="mr-1.5 h-3.5 w-3.5" />
-              {copiedCircleId === circle.id ? 'Copied' : 'Copy ID'}
-            </button>
-            {circle.isAdmin && (
-              <button
-                type="button"
-                onClick={() => copyShareLink(circle.id)}
-                className="inline-flex items-center rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-stone-400 hover:bg-stone-50"
-              >
-                <Link className="mr-1.5 h-3.5 w-3.5" />
-                Invite link
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-5">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                Contribution
-              </p>
-              <p className="mt-2 text-sm font-medium text-slate-900">
-                {renderCircleAmount(circle, 'contribution', { masked: true, offerRetry: true })}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                Cycle
-              </p>
-              <p className="mt-2 text-sm font-medium text-slate-900">
-                {formatCycleInfo(circle.cycleLength, circle.cycleDay)}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                Security deposit
-              </p>
-              <p className="mt-2 text-sm font-medium text-slate-900">
-                {renderCircleAmount(circle, 'deposit', { masked: true, offerRetry: true })}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                Next payout
-              </p>
-              <p className="mt-2 text-sm font-medium text-slate-900">
-                {nextPayoutFor(circle).headline}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-2 border-t border-stone-200 pt-5 sm:flex sm:flex-wrap">
-          <button
-            type="button"
-            onClick={() => router.push(`/circle/${circle.id}`)}
-            className={`${circleGhostActionClass} w-full sm:w-auto`}
-          >
-            <Eye className="mr-2 h-4 w-4" />
-            Open
-          </button>
-          {circle.isAdmin && (
-            <button
-              type="button"
-              onClick={() => router.push(`/circle/${circle.id}/manage`)}
-              className={`${circleGhostActionClass} w-full sm:w-auto`}
-            >
-              <Settings className="mr-2 h-4 w-4" />
-              Manage
-            </button>
-          )}
-          {primaryActionFor(circle).kind === 'collect' ? (
-            <button
-              type="button"
-              onClick={() => router.push(primaryActionFor(circle).href)}
-              className={`${circlePrimaryActionClass} w-full sm:w-auto`}
-            >
-              <Coins className="mr-2 h-4 w-4" />
-              Collect
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => router.push(`/circle/${circle.id}/contribute`)}
-              className={`${circlePrimaryActionClass} w-full sm:w-auto`}
-            >
-              <CreditCard className="mr-2 h-4 w-4" />
-              Contribute
-            </button>
-          )}
-          {circle.isAdmin && deleteableCircles.has(circle.id) && (
-            <button
-              type="button"
-              onClick={() => {
-                debugLog("Delete button clicked for circle:", circle.id);
-                try {
-                  deleteCircle(circle.id);
-                } catch (e) {
-                  console.error("Error in delete button click handler:", e);
-                  toast.error("Error processing delete request");
-                }
-              }}
-              disabled={isDeleting === circle.id}
-              className={`${circleDangerActionClass} w-full sm:w-auto`}
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              {isDeleting === circle.id ? 'Deleting' : 'Delete'}
-            </button>
-          )}
-        </div>
-      </div>
-    </article>
-    );
-  };
-
-  const renderMobileCircleRow = (circle: Circle, viewKey: CircleViewKey) => {
-    const refKey = `${viewKey}:${circle.id}`;
-    // The row is a button, so it says when the amount is loading or could
-    // not be read; the circle's detail sheet offers to read it again.
-    const contributionView = circleAmountView(
-      coinTermsById[circle.id],
-      'contribution',
-      readStoredCircleAmounts(circle.recordedAmounts),
-      formatCurrency,
-    );
-    const contributionLabel =
-      contributionView.kind === 'text'
-        ? `${contributionView.text} contribution`
-        : contributionView.kind === 'loading'
-          ? 'Contribution loading…'
-          : "Contribution couldn't be read";
-    const primaryActionLabel = getCirclePrimaryActionLabel(circle);
-
-    return (
-      <article
+      <CircleRow
         key={circle.id}
-        ref={(node) => {
-          if (node) {
-            circleCardRefs.current.set(refKey, node);
-          } else {
-            circleCardRefs.current.delete(refKey);
-          }
-        }}
-        className={`rounded-[24px] border bg-white p-4 shadow-[0_16px_45px_-36px_rgba(15,23,42,0.3)] transition-all duration-300 ${
-          highlightedCircleRefKey === refKey
-            ? 'border-slate-400 ring-2 ring-slate-200'
-            : 'border-stone-200'
-        }`}
-      >
-        <div className="flex items-start gap-3">
-          <button
-            type="button"
-            onClick={() => setSelectedMobileCircle(circle)}
-            className="min-w-0 flex-1 text-left"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                  circle.isAdmin
-                    ? 'bg-slate-950 text-white'
-                    : 'bg-stone-100 text-slate-700'
-                }`}
-              >
-                {circle.isAdmin ? 'Organizer' : 'Member'}
-              </span>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                  LISTED_CIRCLE_STATUS_CLASS[listedCircleStatus(circle, liveLifecycle[circle.id]).tone]
-                }`}
-              >
-                {listedCircleStatus(circle, liveLifecycle[circle.id]).label}
-              </span>
-            </div>
-
-            <h4 className="mt-3 truncate text-base font-semibold text-slate-950">
-              {circle.name}
-            </h4>
-
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
-              <span>{contributionLabel}</span>
-              <span>{circle.currentMembers}/{circle.maxMembers} members</span>
-            </div>
-
-            <p className="mt-2 text-sm text-slate-500">
-              {getCircleMobileSummary(circle)}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleCirclePrimaryAction(circle)}
-            className="shrink-0 rounded-full bg-slate-950 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
-          >
-            {primaryActionLabel}
-          </button>
-        </div>
-      </article>
+        href={`/circle/${circle.id}`}
+        name={circle.name}
+        label={`${circle.name} • ${rowStatusLabel}`}
+        organizer={circle.isAdmin}
+        avatar={
+          <CircleAvatar
+            label={ringLabel}
+            seats={circleRingSeats({
+              members: circle.currentMembers,
+              capacity: circle.maxMembers,
+              lapDone,
+              paid: openRound ? openRound.contributorsSoFar : null,
+            })}
+          />
+        }
+        statusLabel={rowStatusLabel}
+        statusDotClass={stopVote ? STOP_VOTE_DOT_CLASS : LISTED_CIRCLE_STATUS_CLASS[listed.tone]}
+        summary={circleSummaryFor(circle)}
+        aside={contributionView.kind === 'text' ? shareLabel : undefined}
+        action={rowAction}
+        onMore={() => setSelectedMobileCircle(circle)}
+      />
     );
   };
 
@@ -6677,189 +6394,32 @@ export default function Dashboard() {
         : `${remainingCount} more ${remainingCount === 1 ? 'circle' : 'circles'}`;
 
     return (
-      <div className="flex flex-col items-center gap-3 pt-2">
-        <button
-          type="button"
-          onClick={loadMoreCircles}
-          disabled={isLoadingMore}
-          className={secondaryActionClass}
-        >
-          {isLoadingMore ? (
-            <>
-              <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-              {t('dashboard.loadingMore')}
-            </>
-          ) : (
-            t('dashboard.loadMore')
-          )}
-        </button>
-        {!isLoadingMore && <p className="text-sm text-slate-500">{helperText}</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-3">
+        <Button size="sm" onClick={loadMoreCircles} busy={isLoadingMore}>
+          {isLoadingMore ? t('dashboard.loadingMore') : t('dashboard.loadMore')}
+        </Button>
+        {!isLoadingMore && <p className="text-[15px] text-soot-2">{helperText}</p>}
       </div>
     );
   };
 
   const renderCirclePanel = (
     circleList: Circle[],
-    viewKey: CircleViewKey,
     options: { includeServerState?: boolean; emptyMessage: string } = {
       emptyMessage: 'No circles in this view yet.',
     },
   ) => {
     if (circleList.length === 0) {
-      return (
-        <div className="rounded-[28px] border border-dashed border-stone-300 bg-stone-50/70 px-6 py-10 text-center">
-          <p className="text-sm font-medium text-slate-900">{options.emptyMessage}</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Switch views, create a new circle, or join an existing one.
-          </p>
-        </div>
-      );
+      return <p className="py-6 text-base text-soot-2">{options.emptyMessage}</p>;
     }
 
-    const sortedCircles = getSortedCircles(circleList);
     const visibleCircles = getPaginatedCircles(circleList, displayedCirclesCount);
-    const mobilePrimaryCircles: Circle[] = [];
-
-    for (const circle of visibleCircles) {
-      if (circle.isActive && mobilePrimaryCircles.length < 4) {
-        mobilePrimaryCircles.push(circle);
-      }
-    }
-
-    for (const circle of visibleCircles) {
-      if (
-        mobilePrimaryCircles.length >= 4 ||
-        mobilePrimaryCircles.some((entry) => entry.id === circle.id)
-      ) {
-        continue;
-      }
-
-      mobilePrimaryCircles.push(circle);
-    }
-
-    const mobilePrimaryCircleIds = new Set(mobilePrimaryCircles.map((circle) => circle.id));
-    const mobileSecondaryCircles = visibleCircles.filter(
-      (circle) => !mobilePrimaryCircleIds.has(circle.id),
-    );
-    const isMobileSecondaryCollapsed = collapsedMobileCircleSections[viewKey];
 
     return (
-      <div className="space-y-8">
-        <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-4 md:hidden">
-          <div className="grid gap-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                Mobile Navigation
-              </p>
-              <p className="mt-1 text-sm text-slate-600">
-                Change the order, or pick a circle by name.
-              </p>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-[auto,minmax(0,1fr)] sm:items-end">
-              <div>
-                <label className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                  Card order
-                </label>
-                <div className="mt-2 inline-flex rounded-full border border-stone-200 bg-white p-1">
-                  <button
-                    type="button"
-                    onClick={() => setCircleSortOrder('newest')}
-                    className={`rounded-full px-3 py-2 text-sm font-medium transition ${
-                      circleSortOrder === 'newest'
-                        ? 'bg-slate-950 text-white'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    Newest first
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCircleSortOrder('oldest')}
-                    className={`rounded-full px-3 py-2 text-sm font-medium transition ${
-                      circleSortOrder === 'oldest'
-                        ? 'bg-slate-950 text-white'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    Oldest first
-                  </button>
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <label className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                  Jump to circle
-                </label>
-                <div className="relative mt-2">
-                  <select
-                    value={circleJumpSelections[viewKey]}
-                    onChange={(event) => {
-                      const selectedCircleId = event.target.value;
-                      setCircleJumpSelections((current) => ({
-                        ...current,
-                        [viewKey]: selectedCircleId,
-                      }));
-                      handleCircleJump(selectedCircleId, viewKey);
-                    }}
-                    className="w-full appearance-none rounded-2xl border border-stone-300 bg-white px-4 py-3 pr-10 text-sm font-medium text-slate-700 outline-none transition focus:border-stone-400 focus:ring-2 focus:ring-stone-200"
-                  >
-                    <option value="">Choose a circle</option>
-                    {sortedCircles.map((circle) => (
-                      <option key={circle.id} value={circle.id}>
-                        {`${circle.name} • ${listedCircleStatus(circle, liveLifecycle[circle.id]).label}`}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-4 md:hidden">
-          {mobilePrimaryCircles.map((circle) => renderMobileCircleRow(circle, viewKey))}
-
-          {mobileSecondaryCircles.length > 0 && (
-            <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-4">
-              <button
-                type="button"
-                onClick={() =>
-                  setCollapsedMobileCircleSections((current) => ({
-                    ...current,
-                    [viewKey]: !current[viewKey],
-                  }))
-                }
-                className="flex w-full items-center justify-between gap-3 text-left"
-              >
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                    Inactive / Older Circles
-                  </p>
-                  <p className="mt-1 text-sm text-slate-600">
-                    {mobileSecondaryCircles.length} more circle{mobileSecondaryCircles.length === 1 ? '' : 's'}
-                  </p>
-                </div>
-                {isMobileSecondaryCollapsed ? (
-                  <ChevronDown className="h-4 w-4 text-slate-500" />
-                ) : (
-                  <ChevronUp className="h-4 w-4 text-slate-500" />
-                )}
-              </button>
-
-              {!isMobileSecondaryCollapsed && (
-                <div className="mt-4 space-y-3 border-t border-stone-200 pt-4">
-                  {mobileSecondaryCircles.map((circle) => renderMobileCircleRow(circle, viewKey))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="hidden gap-5 md:grid md:grid-cols-2 xl:grid-cols-3">
-          {visibleCircles.map((circle) => renderCircleCard(circle))}
-        </div>
+      <div>
+        <ul className="divide-y divide-paper-line">
+          {visibleCircles.map((circle) => renderCircleRow(circle))}
+        </ul>
         {renderLoadMoreButton(circleList, options)}
       </div>
     );
@@ -6870,1095 +6430,165 @@ export default function Dashboard() {
   }
   const onrampAssetLabel =
     coinbaseAssetIntent === 'SUI' ? 'SUI' : 'USDC on Sui';
-  return (
-    <div className="min-h-screen bg-[#f6f3ee] text-slate-950 [background-image:radial-gradient(circle_at_top_left,_rgba(255,255,255,0.92),_transparent_30%),radial-gradient(circle_at_top_right,_rgba(226,232,240,0.7),_transparent_26%)]">
-      {/* Toast Notification */}
-      {showToast && (
-        <div className="fixed right-6 top-6 z-50 flex items-center gap-2 rounded-full border border-slate-800 bg-slate-950 px-4 py-2 text-sm font-medium text-white shadow-lg shadow-slate-900/20">
-          <svg className="h-4 w-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-          </svg>
-          <span>Address copied</span>
-        </div>
-      )}
 
-      {/* Testnet Banner */}
-      {showTestnetBanner && (
-        <div className="border-b border-amber-200/70 bg-amber-50/90 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-7xl items-start justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-start gap-3">
-              <div className="mt-0.5 flex-shrink-0">
-                <svg className="h-5 w-5 text-amber-500" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                </svg>
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-amber-900">
-                  You are on Sui Testnet.
-                </p>
-                <p className="mt-1 text-sm text-amber-800">
-                  Funds and transfers here are for testing only and do not settle on mainnet.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {/* The public faucet gates every request on a browser-side
-                  proof-of-work challenge (2026-09), so the one-click in-app
-                  drip that used to sit here could never deliver; the web
-                  faucet, with the address prefilled, is the working path. */}
-              <a
-                href={`https://faucet.sui.io/?address=${userAddress || ''}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center rounded-full border border-amber-400 bg-amber-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-600"
-              >
-                <ExternalLink className="mr-2 h-4 w-4" />
-                Open faucet
-              </a>
-              <button
-                onClick={dismissTestnetBanner}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-amber-700 transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-300"
-              >
-                <span className="sr-only">Dismiss</span>
-                <svg className="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-                </svg>
-              </button>
+  // Signed in, the list read in full, and no circle in it.
+  const firstVisit = !loading && !error && !circlesUnknown && circles.length === 0;
+  const iconButtonClass =
+    'inline-flex h-11 w-11 items-center justify-center rounded-full text-soot-2 transition-colors hover:bg-paper-sunk hover:text-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-50';
+  const sendChipClass =
+    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-[15px] font-semibold text-soot hover:border-slate-400 hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold';
+  const showRecipientError =
+    Boolean(transferValidation.errors.recipientAddress) && (transferTouched.recipient || transferSubmitTried);
+  const showAmountError =
+    Boolean(transferValidation.errors.amount || transferValidation.errors.balance) &&
+    (transferTouched.amount || transferSubmitTried);
+  const stageLeadClass = 'text-[1.375rem] font-semibold leading-snug text-mist';
+  const stageBodyClass = 'mt-1.5 max-w-prose text-[17px] leading-relaxed text-mist-2';
+
+  // What the page already knows about what comes next, for the stage's
+  // "Nothing is due today": the first circle with a round still open.
+  const nextRoundCircle = getSortedCircles(circles).find((circle) => {
+    const reading = currentRounds[circle.id];
+    return (
+      liveLifecycle[circle.id] !== 'unknown' &&
+      circle.isActive &&
+      !circle.isPausedAfterCycle &&
+      reading !== undefined &&
+      reading !== 'loading' &&
+      reading.status === 'round' &&
+      !reading.round.claimed &&
+      !reading.round.refunded
+    );
+  });
+  const nothingDueNote = nextRoundCircle
+    ? `In ${nextRoundCircle.name}: ${nextPayoutFor(nextRoundCircle).headline}.`
+    : undefined;
+
+  // The stage: who you are, and the one thing to do next across every
+  // circle. NjangiRoundAlerts owns that answer whenever there are circles to
+  // scan; the page speaks only for the states it has no circles in.
+  const stage = (
+    <>
+      <StageHeader
+        title={t(
+          // "Welcome back" to someone who has never been here
+          // reads as a mistake; greet a first-timer as one.
+          !loading && circles.length === 0 ? 'dashboard.welcomeFirst' : 'dashboard.welcome',
+          { name: account.name ? `, ${account.name}` : '' },
+        )}
+      />
+      <div className="mt-6 max-w-2xl">
+        {userAddress ? (
+          <NjangiRoundAlerts
+            circles={circles.map((c) => ({
+              id: c.id,
+              name: c.name,
+              admin: c.admin,
+            }))}
+            userAddress={userAddress}
+            network={network as NetworkType}
+            joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
+            depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
+            stopVotePrompts={stopVotePromptsFor(
+              circles.filter((circle) => stopVoteCircleIds.includes(circle.id)),
+              stopVoteReadings,
+            )}
+            onYourTurnChange={handleYourTurnChange}
+            refreshToken={circlesReadCount}
+            onRoundStepsChange={handleRoundStepsChange}
+            nothingDueNote={nothingDueNote}
+            promptsPending={
+              memberDepositCircleIds.some((circleId) => !memberDepositReadings[circleId]) ||
+              stopVotePending(stopVoteCircleIds, stopVoteReadings)
+            }
+            unreadablePromptCircleIds={[
+              ...memberDepositCircleIds.filter(
+                (circleId) => memberDepositReadings[circleId]?.status === 'unreadable',
+              ),
+              ...stopVoteUnreadableIds(stopVoteCircleIds, stopVoteReadings),
+            ]}
+          />
+        ) : null}
+        {circles.length > 0 ? null : circleListStatus === 'finding' ? (
+          <div role="status" className="min-h-[9.5rem]">
+            <p className={stageLeadClass}>{CIRCLE_LIST_FINDING_TITLE}</p>
+            <Skeleton onNight className="mt-3 h-5 w-4/5 max-w-md" />
+            <Skeleton onNight className="mt-2 h-5 w-3/5 max-w-sm" />
+          </div>
+        ) : error || circlesUnknown ? (
+          // The list did not load: what is due is unknown, never "nothing".
+          <div className="min-h-[9.5rem]">
+            <p className={stageLeadClass}>We couldn&apos;t check what is due</p>
+            <p className={stageBodyClass}>
+              Your circles didn&apos;t load, so anything due there isn&apos;t shown.
+            </p>
+            <div className="mt-5">
+              <Button onNight onClick={handleManualRefresh} disabled={loading || isBackgroundRefreshing}>
+                Try again
+              </Button>
             </div>
           </div>
-        </div>
-      )}
-
-      <main className="mx-auto max-w-7xl px-4 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8">
-        <div className="space-y-8">
-          {userAddress ? (
-            <NjangiRoundAlerts
-              circles={circles.map((c) => ({
-                id: c.id,
-                name: c.name,
-                admin: c.admin,
-              }))}
-              userAddress={userAddress}
-              network={network as NetworkType}
-              joinRequestPrompts={joinRequestPromptsFor(circles, joinRequestReadings)}
-              depositPrompts={memberDepositPromptsFor(circles, memberDepositReadings, coinTermsById)}
-              onYourTurnChange={handleYourTurnChange}
-              refreshToken={circlesReadCount}
-            />
-          ) : null}
-          {sentJoinRequests.waiting.length > 0 ? (
-            <ul className="space-y-2" aria-label="Join requests you sent">
-              {sentJoinRequests.waiting.map((request) => (
-                <li
-                  key={request.circleId}
-                  className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700"
+        ) : (
+          // No circles yet: the two ways in are the next step, so they sit
+          // here in the stage, on the first screen of a phone.
+          <div>
+            <p className="max-w-prose text-[17px] leading-relaxed text-mist-2">{t('dashboard.emptyBody')}</p>
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <Button
+                tone="gold"
+                onClick={() => {
+                  invalidateCirclesCache();
+                  router.push('/create-circle');
+                }}
+              >
+                {t('dashboard.emptyCreate')}
+              </Button>
+              <Button onNight onClick={() => setIsJoinDialogOpen(true)}>
+                {t('dashboard.emptyJoin')}
+              </Button>
+            </div>
+          </div>
+        )}
+        {sentJoinRequests.waiting.length > 0 ? (
+          <ul className="mt-6 divide-y divide-white/10 border-t border-white/10" aria-label="Join requests you sent">
+            {sentJoinRequests.waiting.map((request) => (
+              <li key={request.circleId}>
+                <NextLink
+                  href={`/circle/${request.circleId}/join`}
+                  className="-mx-2 flex min-h-[56px] items-center gap-3 rounded-xl px-2 py-2.5 text-base leading-snug text-mist hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
-                  <NextLink href={`/circle/${request.circleId}/join`} className="hover:underline">
-                    {sentJoinRequestText(request)}
-                  </NextLink>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr),380px]">
-            <section className={primarySurfaceClass}>
-              <div className="p-6 sm:p-10">
-                <div className="flex flex-col gap-7 sm:gap-10">
-                  <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="max-w-2xl">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">
-                        {t('dashboard.eyebrow')}
-                      </p>
-                      <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:mt-4 sm:text-4xl">
-                        {t(
-                          // "Welcome back" to someone who has never been here
-                          // reads as a mistake; greet a first-timer as one.
-                          !loading && circles.length === 0 ? 'dashboard.welcomeFirst' : 'dashboard.welcome',
-                          { name: account.name ? `, ${account.name}` : '' },
-                        )}
-                      </h1>
-                      <p className="mt-3 max-w-xl text-sm leading-7 text-slate-600 sm:mt-4 sm:text-base">
-                        {t('dashboard.blurb')}
-                      </p>
-                    </div>
+                  <Clock aria-hidden className="h-5 w-5 shrink-0 text-mist-2" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{sentJoinRequestText(request)}</span>
+                </NextLink>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </>
+  );
 
-                    <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end">
-                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-medium text-slate-600">
-                        <span
-                          className={`mr-2 h-2.5 w-2.5 rounded-full ${
-                            network === 'mainnet' ? 'bg-emerald-500' : 'bg-amber-500'
-                          }`}
-                        />
-                        {networkLabel}
-                      </div>
-                      {/* Offered only while NEXT_PUBLIC_NETWORK_SWITCH_ENABLED is on. */}
-                      {isNetworkSwitchEnabled() && (
-                        <div className="inline-flex rounded-full border border-stone-200 bg-stone-100 p-1">
-                          <button
-                            type="button"
-                            onClick={() => switchNetwork('testnet')}
-                            className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-                              network === 'testnet'
-                                ? 'bg-white text-slate-950 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-900'
-                            }`}
-                          >
-                            Testnet
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => switchNetwork('mainnet')}
-                            className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-                              network === 'mainnet'
-                                ? 'bg-white text-slate-950 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-900'
-                            }`}
-                          >
-                            Mainnet
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* The degraded load paths set networkError; until now nothing showed it,
-                      so a failed load looked like "No circles yet" or like a complete list. */}
-                  {networkError.type && !error && (
-                    <div
-                      role="alert"
-                      className="flex flex-col gap-3 rounded-[24px] border border-amber-200 bg-amber-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <p className="text-sm leading-6 text-amber-900">{networkError.message}</p>
-                      {networkError.canRetry && (
-                        <button
-                          type="button"
-                          onClick={handleManualRefresh}
-                          disabled={loading || isBackgroundRefreshing}
-                          className={secondaryActionClass}
-                        >
-                          Try again
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {!circlesUnknown && (
-                    <div className="grid gap-3 md:hidden">
-                      <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                              Circle Types
-                            </p>
-                            <p className="mt-1 text-sm text-slate-600">
-                              See the circles you run or belong to.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => scrollToCirclePortfolio('all')}
-                            className="text-sm font-medium text-slate-600 transition hover:text-slate-950"
-                          >
-                            Open list
-                          </button>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-3 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => scrollToCirclePortfolio('all')}
-                            className="rounded-[20px] border border-stone-200 bg-white px-3 py-3 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                          >
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                              All
-                            </p>
-                            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                              {circleCountText(circles.length, circleListStatus)}
-                            </p>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => scrollToCirclePortfolio('admin')}
-                            className="rounded-[20px] border border-stone-200 bg-white px-3 py-3 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                          >
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                              You run
-                            </p>
-                            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                              {circleCountText(adminCircles.length, circleListStatus)}
-                            </p>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => scrollToCirclePortfolio('member')}
-                            className="rounded-[20px] border border-stone-200 bg-white px-3 py-3 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                          >
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                              Member
-                            </p>
-                            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                              {circleCountText(memberCircles.length, circleListStatus)}
-                            </p>
-                          </button>
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={() => scrollToCirclePortfolio('all')}
-                            className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-stone-300 hover:bg-stone-50"
-                          >
-                            {circleCountText(activeCirclesCount, circleListStatus)} active
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => scrollToCirclePortfolio('all')}
-                            className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-stone-300 hover:bg-stone-50"
-                          >
-                            {circleCountText(inactiveCirclesCount, circleListStatus)} inactive
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {!circlesUnknown && (
-                    <div className="hidden gap-4 md:grid md:grid-cols-3">
-                      <button
-                        type="button"
-                        onClick={() => scrollToCirclePortfolio('all')}
-                        className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-5 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                      >
-                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                          Total circles
-                        </p>
-                        <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                          {circleCountText(circles.length, circleListStatus)}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-500">
-                          {circleSummaryText(
-                            circleListStatus,
-                            memberCircles.length > 0
-                              ? `${memberCircles.length} member role${memberCircles.length === 1 ? '' : 's'}`
-                              : 'No member-only roles yet',
-                          )}
-                        </p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollToCirclePortfolio('admin')}
-                        className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-5 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                      >
-                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                          Admin roles
-                        </p>
-                        <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                          {circleCountText(adminCircles.length, circleListStatus)}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-500">
-                          {circleSummaryText(
-                            circleListStatus,
-                            adminCircles.length > 0
-                              ? 'You can manage members, links, and payout flow here.'
-                              : 'Create a circle to become its organizer.',
-                          )}
-                        </p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollToCirclePortfolio('all')}
-                        className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-5 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                      >
-                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                          Active circles
-                        </p>
-                        <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                          {circleCountText(activeCirclesCount, circleListStatus)}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-500">
-                          {circleSummaryText(
-                            circleListStatus,
-                            circles.length === 0
-                              ? 'Your circle activity will appear once you join or create one.'
-                              : `${inactiveCirclesCount} inactive circle${inactiveCirclesCount === 1 ? '' : 's'}${
-                                  statusUnknownCount > 0 ? `, ${statusUnknownCount} with status unknown` : ''
-                                }`,
-                          )}
-                        </p>
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      onClick={handleManualRefresh}
-                      disabled={loading || isBackgroundRefreshing}
-                      className={secondaryActionClass}
-                    >
-                      <RefreshCw className={`mr-2 h-4 w-4 ${(loading || isBackgroundRefreshing) ? 'animate-spin' : ''}`} />
-                      {t('dashboard.refreshCircles')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsJoinDialogOpen(true)}
-                      className={secondaryActionClass}
-                    >
-                      <Users className="mr-2 h-4 w-4" />
-                      {t('dashboard.joinCircle')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        invalidateCirclesCache();
-                        router.push('/create-circle');
-                      }}
-                      className={primaryActionClass}
-                    >
-                      <svg
-                        className="mr-2 h-4 w-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth="2"
-                          d="M12 4v16m8-8H4"
-                        />
-                      </svg>
-                      {t('dashboard.newCircle')}
-                    </button>
-                  </div>
-
-                  {isBackgroundRefreshing && (
-                    <div className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700">
-                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                      Updating your circle data
-                    </div>
-                  )}
-
-                  <div className="hidden rounded-[24px] border border-stone-200 bg-stone-50/80 p-5 md:block xl:hidden">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                          Your balance
-                        </p>
-                        <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-                          {walletValueDisplay}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-500">
-                          {walletTokensLine}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleRefreshBalance}
-                        disabled={isRefreshingBalance}
-                        className={secondaryActionClass}
-                      >
-                        <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshingBalance ? 'animate-spin' : ''}`} />
-                        Refresh balance
-                      </button>
-                    </div>
-
-                    <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={() => setIsTransferDialogOpen(true)}
-                        className={primaryActionClass}
-                      >
-                        <Send className="mr-2 h-4 w-4" />
-                        Send
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsReceiveOpen(true)}
-                        className={secondaryActionClass}
-                      >
-                        <CreditCard className="mr-2 h-4 w-4" />
-                        Add funds
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <aside className={`${primarySurfaceClass} overflow-hidden`}>
-              <div className="border-b border-stone-200 px-5 py-5 sm:px-6 sm:py-6">
-                <div className="flex items-center gap-4">
-                  <div className="relative h-14 w-14 overflow-hidden rounded-full bg-stone-200">
-                    {account.picture ? (
-                      <Image
-                        src={account.picture}
-                        alt="Profile"
-                        width={56}
-                        height={56}
-                        className="h-full w-full object-cover"
-                        priority={true}
-                        onError={() => {
-                          console.error('Error loading Google profile picture');
-                        }}
-                      />
-                    ) : (
-                      <Image
-                        src={`https://api.dicebear.com/7.x/micah/svg?seed=${account.sub}`}
-                        alt="Profile"
-                        width={56}
-                        height={56}
-                        className="h-full w-full object-cover"
-                        priority={true}
-                        unoptimized={true}
-                      />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-                      Your wallet
-                    </p>
-                    <h2 className="mt-1 truncate text-xl font-semibold tracking-tight text-slate-950">
-                      {account.name || 'Your account'}
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">{networkLabel} wallet</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Circle Record entry point — the /record page existed with no
-                  way to reach it. Free at every tier; see
-                  docs/prd/prd-circle-record.md. */}
-              <button
-                type="button"
-                onClick={() => router.push('/record')}
-                className="flex w-full items-center gap-3 border-b border-stone-200 px-5 py-3.5 text-left transition-colors hover:bg-stone-50 sm:px-6"
-              >
-                <ScrollText className="h-4 w-4 shrink-0 text-slate-500" />
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-900">
-                    {t('record.dashboard.title')}
-                  </span>
-                  <span className="block truncate text-xs text-slate-500">
-                    {t('record.dashboard.blurb')}
-                  </span>
-                </span>
-              </button>
-
-              <div className="px-5 py-5 sm:px-6 sm:py-6">
-                <div className="grid gap-4 md:hidden">
-                  <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                          Your balance
-                        </p>
-                        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                          {walletValueDisplay}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-500">
-                          {walletTokensLine}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={toggleBalanceVisibility}
-                          className={subtleIconButtonClass}
-                          aria-label={balanceVisible ? 'Hide balance' : 'Show balance'}
-                        >
-                          {balanceVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleRefreshBalance}
-                          disabled={isRefreshingBalance}
-                          className={subtleIconButtonClass}
-                          aria-label="Refresh balance"
-                        >
-                          <RefreshCw className={`h-4 w-4 ${isRefreshingBalance ? 'animate-spin' : ''}`} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard(userAddress)}
-                          className={subtleIconButtonClass}
-                          aria-label="Copy wallet address"
-                        >
-                          <Copy className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 rounded-[20px] border border-stone-200 bg-white px-4 py-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Wallet address
-                      </p>
-                      <p className="mt-2 font-mono text-sm text-slate-900">
-                        {shortenAddress(userAddress)}
-                      </p>
-                      <SignInProviderBadge className="mt-2" />
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <span className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600">
-                        {selectedCurrency}
-                      </span>
-                      <span className="inline-flex items-center rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600">
-                        {networkLabel}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileWalletDetailsOpen(true)}
-                      className="rounded-[20px] border border-stone-200 bg-white px-4 py-4 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                    >
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Wallet details
-                      </p>
-                      <p className="mt-2 text-sm font-medium text-slate-950">
-                        Address and tools
-                      </p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                        Your address, past activity and ways to add money.
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileWalletHoldingsOpen(true)}
-                      className="rounded-[20px] border border-stone-200 bg-white px-4 py-4 text-left transition hover:border-stone-300 hover:bg-stone-50"
-                    >
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                        Your coins
-                      </p>
-                      <p className="mt-2 text-sm font-medium text-slate-950">
-                        {walletAssetCount}
-                      </p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                        {walletHoldingsSummary}
-                      </p>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setIsTransferDialogOpen(true)}
-                      className={primaryActionClass}
-                    >
-                      <Send className="mr-2 h-4 w-4" />
-                      Send
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsReceiveOpen(true)}
-                      className={secondaryActionClass}
-                    >
-                      <CreditCard className="mr-2 h-4 w-4" />
-                      Add funds
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsCashOutOpen(true)}
-                    className="mt-2 inline-flex items-center text-xs font-medium text-slate-500 hover:text-slate-700"
-                  >
-                    <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />
-                    Cash out to your exchange
-                  </button>
-                </div>
-
-                <div className="hidden space-y-5 md:block">
-                  <div className="rounded-[24px] border border-stone-200 bg-stone-50/80 p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                          Wallet address
-                        </p>
-                        <p className="mt-3 break-all font-mono text-sm text-slate-900">
-                          {walletAddressDisplay}
-                        </p>
-                        <SignInProviderBadge className="mt-3" />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(userAddress)}
-                        className={subtleIconButtonClass}
-                        aria-label="Copy wallet address"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowFullAddress(!showFullAddress)}
-                      className="mt-3 text-sm font-medium text-slate-600 transition hover:text-slate-900"
-                    >
-                      {showFullAddress ? 'Show less' : 'Reveal full address'}
-                    </button>
-                  </div>
-
-                  <div className="rounded-[24px] border border-stone-200 bg-white p-5">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                          Estimated wallet value
-                        </p>
-                        <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-                          {walletValueDisplay}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-500">
-                          {walletTokensLine}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Tooltip.Provider>
-                          <Tooltip.Root>
-                            <Tooltip.Trigger asChild>
-                              <button
-                                type="button"
-                                onClick={toggleBalanceVisibility}
-                                className={subtleIconButtonClass}
-                                aria-label={balanceVisible ? 'Hide balance' : 'Show balance'}
-                              >
-                                {balanceVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                              </button>
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                              <Tooltip.Content className="rounded-lg bg-slate-900 px-2 py-1 text-xs text-white" sideOffset={5}>
-                                {balanceVisible ? 'Hide balance' : 'Show balance'}
-                                <Tooltip.Arrow className="fill-slate-900" />
-                              </Tooltip.Content>
-                            </Tooltip.Portal>
-                          </Tooltip.Root>
-                        </Tooltip.Provider>
-                        <Tooltip.Provider>
-                          <Tooltip.Root>
-                            <Tooltip.Trigger asChild>
-                              <button
-                                type="button"
-                                onClick={handleRefreshBalance}
-                                disabled={isRefreshingBalance}
-                                className={subtleIconButtonClass}
-                                aria-label="Refresh balance"
-                              >
-                                <RefreshCw className={`h-4 w-4 ${isRefreshingBalance ? 'animate-spin' : ''}`} />
-                              </button>
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                              <Tooltip.Content className="rounded-lg bg-slate-900 px-2 py-1 text-xs text-white" sideOffset={5}>
-                                {isRefreshingBalance ? 'Refreshing...' : 'Refresh balance'}
-                                <Tooltip.Arrow className="fill-slate-900" />
-                              </Tooltip.Content>
-                            </Tooltip.Portal>
-                          </Tooltip.Root>
-                        </Tooltip.Provider>
-                        <Tooltip.Provider>
-                          <Tooltip.Root>
-                            <Tooltip.Trigger asChild>
-                              <button
-                                type="button"
-                                onClick={openTransactionHistory}
-                                className={subtleIconButtonClass}
-                                aria-label="Open transaction history"
-                              >
-                                <Clock className="h-4 w-4" />
-                              </button>
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                              <Tooltip.Content className="rounded-lg bg-slate-900 px-2 py-1 text-xs text-white" sideOffset={5}>
-                                Transaction history
-                                <Tooltip.Arrow className="fill-slate-900" />
-                              </Tooltip.Content>
-                            </Tooltip.Portal>
-                          </Tooltip.Root>
-                        </Tooltip.Provider>
-                      </div>
-                    </div>
-
-                    <div className="mt-5">
-                      <label className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                        Display currency
-                      </label>
-                      <div className="relative mt-2">
-                        <select
-                          value={selectedCurrency}
-                          onChange={(e) => setSelectedCurrency(e.target.value)}
-                          className="w-full appearance-none rounded-2xl border border-stone-300 bg-stone-50 px-4 py-3 pr-10 text-sm font-medium text-slate-700 outline-none transition focus:border-stone-400"
-                        >
-                          <option value="USD">USD ($)</option>
-                          <option value="XAF">XAF (FCFA)</option>
-                          <option value="NGN">NGN (₦)</option>
-                          <option value="EUR">EUR (€)</option>
-                          <option value="GBP">GBP (£)</option>
-                          <option value="CAD">CAD (C$)</option>
-                          <option value="ZAR">ZAR (R)</option>
-                          <option value="KES">KES (KSh)</option>
-                          <option value="EGP">EGP (E£)</option>
-                          <option value="MAD">MAD</option>
-                          <option value="GHS">GHS (GH₵)</option>
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsTransferDialogOpen(true)}
-                      className={primaryActionClass}
-                    >
-                      <Send className="mr-2 h-4 w-4" />
-                      Send
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsReceiveOpen(true)}
-                      className={secondaryActionClass}
-                    >
-                      <CreditCard className="mr-2 h-4 w-4" />
-                      Add funds
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsCashOutOpen(true)}
-                      className={`sm:col-span-2 ${secondaryActionClass}`}
-                    >
-                      <ArrowRightLeft className="mr-2 h-4 w-4" />
-                      Cash out to your exchange
-                    </button>
-                    {network === 'testnet' && (
-                      <a
-                        href={`https://faucet.sui.io/?address=${userAddress || ''}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`sm:col-span-2 ${secondaryActionClass}`}
-                      >
-                        <ExternalLink className="mr-2 h-4 w-4" />
-                        Open faucet
-                      </a>
-                    )}
-                  </div>
-                </div>
-
-                {onrampResultStatus !== 'idle' && onrampResultMessage && (
-                  <div
-                    className={`mt-4 rounded-[24px] border px-4 py-3 text-sm ${
-                      onrampResultStatus === 'success'
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                        : onrampResultStatus === 'pending'
-                          ? 'border-amber-200 bg-amber-50 text-amber-800'
-                          : 'border-red-200 bg-red-50 text-red-800'
-                    }`}
-                  >
-                    <p>{onrampResultMessage}</p>
-                    {isOnrampResultRefreshing && (
-                      <p className="mt-1 text-xs opacity-80">Updating on-chain balances...</p>
-                    )}
-                  </div>
-                )}
-
-                <div className="mt-4 hidden rounded-[24px] border border-stone-200 bg-stone-50/80 p-5 md:block">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-500">
-                        Your coins
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {walletBalanceKnown ? `${walletAssetCount} tracked` : walletStatusText}
-                      </p>
-                    </div>
-                  </div>
-
-                  {renderHoldingsList('desktop')}
-                </div>
-              </div>
-            </aside>
-          </div>
-
-          {/* Njangi Circles Section. Sits right under the greeting and wallet:
-              a member comes here for their circles, so they are not below the
-              swap tool and the notices. */}
-          <section
-            ref={circlePortfolioSectionRef}
-            className={primarySurfaceClass}
-          >
-            <div className="p-8 sm:p-10">
-              <div className="flex flex-col gap-8">
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">
-                      Circle Portfolio
-                    </p>
-                    <h3 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
-                      My Njangi circles
-                    </h3>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                      Every circle you run or belong to, and what each one needs from you.
-                    </p>
-                  </div>
-
-                  {!circlesUnknown && (
-                    <div className="flex flex-wrap gap-3">
-                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {circleTotalChipText(circles.length, circleListStatus)}
-                      </div>
-                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {circleCountText(adminCircles.length, circleListStatus)} you run
-                      </div>
-                      <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-4 py-2 text-sm font-medium text-slate-600">
-                        {circleCountText(activeCirclesCount, circleListStatus)} active
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {circleListStatus === 'finding' ? (
-                  <div className="space-y-6" role="status">
-                    <div>
-                      <h4 className="text-base font-semibold text-slate-950">{CIRCLE_LIST_FINDING_TITLE}</h4>
-                      <p className="mt-1 text-sm text-slate-500">{CIRCLE_LIST_FINDING_BODY}</p>
-                    </div>
-                    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                      {Array.from({ length: 6 }, (_, i) => (
-                        <CircleCardSkeleton key={i} />
-                      ))}
-                    </div>
-                    <div className="max-w-xl">
-                      <div className="flex items-center justify-between text-sm text-slate-500">
-                        <span>{CIRCLE_LIST_FINDING_TITLE}</span>
-                        <span>
-                          {loadingProgress.total > 0
-                            ? Math.round((loadingProgress.current / loadingProgress.total) * 100)
-                            : 0}
-                          %
-                        </span>
-                      </div>
-                      <div className="mt-3 h-2 rounded-full bg-stone-200">
-                        <div
-                          className="h-2 rounded-full bg-slate-950 transition-all duration-300"
-                          style={{
-                            width: `${loadingProgress.total > 0 ? (loadingProgress.current / loadingProgress.total) * 100 : 0}%`,
-                          }}
-                        ></div>
-                      </div>
-                    </div>
-                  </div>
-                ) : error ? (
-                  <div className="rounded-[28px] border border-red-200 bg-red-50 px-6 py-10 text-center">
-                    <svg
-                      className="mx-auto h-12 w-12 text-red-400"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                      />
-                    </svg>
-                    <h3 className="mt-4 text-base font-semibold text-red-900">{error}</h3>
-                    <p className="mt-2 text-sm text-red-700">Please try again in a moment.</p>
-                    <div className="mt-6">
-                      <button
-                        type="button"
-                        onClick={() => fetchUserCircles()}
-                        className={circleDangerActionClass}
-                      >
-                        Try again
-                      </button>
-                    </div>
-                  </div>
-                ) : circles.length > 0 ? (
-                  <>
-                  {circleListStatus === 'still-loading' && (
-                    <div
-                      role="status"
-                      className="mb-5 inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700"
-                    >
-                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                      {CIRCLE_LIST_STILL_LOADING}
-                    </div>
-                  )}
-                  <Tab.Group
-                    selectedIndex={circleViewIndex}
-                    onChange={(index) => {
-                      setCircleViewIndex(index);
-                    }}
-                  >
-                    <Tab.List className="inline-flex w-full flex-col gap-2 rounded-[28px] border border-stone-200 bg-stone-50 p-2 sm:w-auto sm:flex-row">
-                      <Tab
-                        className={({ selected }) =>
-                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                            selected
-                              ? 'bg-white text-slate-950 shadow-sm'
-                              : 'text-slate-500 hover:text-slate-900'
-                          }`
-                        }
-                      >
-                        All circles ({circles.length})
-                      </Tab>
-                      <Tab
-                        className={({ selected }) =>
-                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                            selected
-                              ? 'bg-white text-slate-950 shadow-sm'
-                              : 'text-slate-500 hover:text-slate-900'
-                          }`
-                        }
-                      >
-                        Circles you run ({adminCircles.length})
-                      </Tab>
-                      <Tab
-                        className={({ selected }) =>
-                          `rounded-full px-4 py-2.5 text-sm font-medium transition ${
-                            selected
-                              ? 'bg-white text-slate-950 shadow-sm'
-                              : 'text-slate-500 hover:text-slate-900'
-                          }`
-                        }
-                      >
-                        Member only ({memberCircles.length})
-                      </Tab>
-                    </Tab.List>
-
-                    <Tab.Panels className="mt-8">
-                      <Tab.Panel>
-                        {renderCirclePanel(circles, 'all', {
-                          includeServerState: true,
-                          emptyMessage: 'No circles match this view yet.',
-                        })}
-                      </Tab.Panel>
-                      <Tab.Panel>
-                        {renderCirclePanel(adminCircles, 'admin', {
-                          emptyMessage: 'You are not administering any circles yet.',
-                        })}
-                      </Tab.Panel>
-                      <Tab.Panel>
-                        {renderCirclePanel(memberCircles, 'member', {
-                          emptyMessage: 'You do not have member-only circles yet.',
-                        })}
-                      </Tab.Panel>
-                    </Tab.Panels>
-                  </Tab.Group>
-                  </>
-                ) : circlesUnknown ? (
-                  <div className="rounded-[28px] border border-amber-200 bg-amber-50/70 px-6 py-14 text-center">
-                    <h3 className="text-base font-semibold text-amber-950">Your circles couldn&apos;t be loaded</h3>
-                    <p className="mx-auto mt-2 max-w-md text-sm text-amber-900">
-                      This list is empty because the network didn&apos;t answer, not because you have no circles.
-                    </p>
-                    <div className="mt-6">
-                      <button
-                        type="button"
-                        onClick={handleManualRefresh}
-                        disabled={loading || isBackgroundRefreshing}
-                        className={secondaryActionClass}
-                      >
-                        Try again
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-[28px] border border-dashed border-stone-300 bg-stone-50/80 px-6 py-14 text-center">
-                    <svg
-                      className="mx-auto h-12 w-12 text-stone-400"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0z"
-                      />
-                    </svg>
-                    <h3 className="mt-4 text-base font-semibold text-slate-950">{t('dashboard.emptyTitle')}</h3>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {t('dashboard.emptyBody')}
-                    </p>
-                    <OtherSignInHint loading={loading} circleCount={circles.length} readFailed={Boolean(error) || networkError.type !== null} readIncomplete={circleScanNoticeText !== null} />
-                    {/* Create first: on a phone the buttons stack, and the
-                        primary action should be the one the eye lands on. */}
-                    <div className="mt-6 flex flex-wrap justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          invalidateCirclesCache();
-                          router.push('/create-circle');
-                        }}
-                        className={primaryActionClass}
-                      >
-                        <svg
-                          className="mr-2 h-4 w-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M12 4v16m8-8H4"
-                          />
-                        </svg>
-                        {t('dashboard.emptyCreate')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsJoinDialogOpen(true)}
-                        className={secondaryActionClass}
-                      >
-                        <Users className="mr-2 h-4 w-4" />
-                        {t('dashboard.emptyJoin')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {circleScanNoticeText && !loading && !circlesUnknown && (
-                  <p role="note" className="mt-4 text-sm text-slate-500">
-                    {circleScanNoticeText}
-                  </p>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {circlesMissingReceipts.length > 0 && (
-            // Circles made before the contract kept a membership receipt for
-            // each member are found only by an event lookup that can fail.
-            // The button mints the member's own receipts (claim_membership):
-            // one transaction, signed by the member and paid from their own
-            // gas (it is not sponsored). Plain words: what it fixes, what
-            // pressing it does, what it costs, and what it leaves alone.
-            <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-5">
-              <h3 className="text-base font-semibold text-amber-900">
-                {circlesMissingReceipts.length === 1
-                  ? 'One of your circles may not always show here'
-                  : `${circlesMissingReceipts.length} of your circles may not always show here`}
-              </h3>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-800">
-                {circlesMissingReceipts.length === 1
-                  ? 'It was made before the app kept a membership record for each member, so finding it depends on a network lookup that sometimes fails. Save your record once and it will always show.'
-                  : 'They were made before the app kept a membership record for each member, so finding them depends on a network lookup that sometimes fails. Save your records once and they will always show.'}
-              </p>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-amber-800">
-                Saving signs one transaction from your account and costs a small network
-                fee from your wallet. It only adds your own membership record; it does not
-                touch any circle&apos;s money.
-              </p>
-              <button
-                type="button"
-                disabled={isRestoringCircles}
+  const olderCirclesCard = (
+    <>
+      {circlesMissingReceipts.length > 0 && (
+        // Circles made before the contract kept a membership receipt for
+        // each member are found only by an event lookup that can fail.
+        // The button mints the member's own receipts (claim_membership):
+        // one transaction, signed by the member and paid from their own
+        // gas (it is not sponsored). Plain words: what it fixes, what
+        // pressing it does, what it costs, and what it leaves alone.
+        <div className="mt-6">
+          <Notice
+            tone="attention"
+            title={
+              circlesMissingReceipts.length === 1
+                ? 'One of your circles may not always show here'
+                : `${circlesMissingReceipts.length} of your circles may not always show here`
+            }
+            action={
+              <Button
+                size="sm"
+                busy={isRestoringCircles}
                 onClick={async () => {
                   if (!account) return;
                   setIsRestoringCircles(true);
@@ -7986,60 +6616,52 @@ export default function Dashboard() {
                     setIsRestoringCircles(false);
                   }
                 }}
-                className={`${secondaryActionClass} mt-4`}
               >
                 {isRestoringCircles
                   ? 'Saving...'
                   : circlesMissingReceipts.length === 1
                     ? 'Save my membership record'
                     : 'Save my membership records'}
-              </button>
-            </div>
-          )}
+              </Button>
+            }
+          >
+            <p>
+              {circlesMissingReceipts.length === 1
+                ? 'It was made before the app kept a membership record for each member, so finding it depends on a network lookup that sometimes fails. Save your record once and it will always show.'
+                : 'They were made before the app kept a membership record for each member, so finding them depends on a network lookup that sometimes fails. Save your records once and they will always show.'}
+            </p>
+            <p className="mt-2">
+              Saving signs one transaction from your account and costs a small network
+              fee from your wallet. It only adds your own membership record; it does not
+              touch any circle&apos;s money.
+            </p>
+          </Notice>
+        </div>
+      )}
+    </>
+  );
 
-          {/* Hidden when swaps are off so members aren't offered an action the
-              API will refuse. The server gate is the enforcement; this is
-              ergonomics. */}
-          <div className={`${primarySurfaceClass} overflow-hidden ${isSwapsEnabled() ? '' : 'hidden'}`}>
-            <div className="border-b border-stone-200 px-8 py-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3 className="text-2xl font-semibold tracking-tight text-slate-950">
-                    Manual swap
-                  </h3>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                    Change SUI into USDC, or back, when your circle pays in a coin you are short of.
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-slate-600">
-                    {activeSwapNetwork}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsManualSwapOpen((current) => !current)}
-                    className={secondaryActionClass}
-                    aria-expanded={isManualSwapOpen}
-                    aria-label={isManualSwapOpen ? 'Collapse manual swap' : 'Expand manual swap'}
-                  >
-                    {isManualSwapOpen ? 'Hide swap' : 'Open swap'}
-                    {isManualSwapOpen ? (
-                      <ChevronUp className="ml-2 h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="ml-2 h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-            {!isManualSwapOpen ? (
-              <div className="px-8 py-6">
-                <div className="rounded-[24px] border border-dashed border-stone-300 bg-stone-50/80 px-5 py-5 text-sm text-slate-600">
-                  Most members never need this. Open it only to change SUI into USDC or back.
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-6 px-8 py-8 xl:grid-cols-[minmax(0,1.7fr),minmax(300px,1fr)]">
+  // Hidden when swaps are off so members aren't offered an action the
+  // API will refuse. The server gate is the enforcement; this is
+  // ergonomics. It sits under the balance, closed: most members never
+  // need it.
+  const manualSwap = (
+    <details
+      open={isManualSwapOpen}
+      onToggle={(event) => setIsManualSwapOpen(event.currentTarget.open)}
+      className={`group border-t border-paper-line last:border-b ${isSwapsEnabled() ? '' : 'hidden'}`}
+    >
+      <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-[17px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold [&::-webkit-details-marker]:hidden">
+        Manual swap
+        <ChevronDown aria-hidden className="h-5 w-5 shrink-0 text-soot-3 transition-transform duration-200 group-open:rotate-180" />
+      </summary>
+      <div className="pb-6">
+        <p className="text-base leading-relaxed text-soot-2">
+          Change SUI into USDC, or back, when your circle pays in a coin you are short of.
+          Most members never need this.
+        </p>
+        {isManualSwapOpen && (
+              <div className="mt-5 grid grid-cols-1 gap-5">
                 <div className="space-y-5">
                   <div className="rounded-[24px] border border-stone-200 bg-white p-5">
                     <p className="text-sm font-semibold text-slate-500">1. Pick what you are spending</p>
@@ -8279,309 +6901,364 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
-            )}
-          </div>
+        )}
+      </div>
+    </details>
+  );
 
-          {/* Goal Pools Section (additive — non-rotating Smart Goal pools) */}
-          <GoalPoolsSection userAddress={userAddress} network={network} />
+  return (
+    <div className="bg-paper">
+      {/* Toast Notification */}
+      {showToast && (
+        <div
+          role="status"
+          className="fixed inset-x-0 top-4 z-[90] mx-auto flex w-fit items-center gap-2 rounded-full bg-soot px-4 py-2.5 text-[15px] font-medium text-paper shadow-lg"
+        >
+          <CheckCircle aria-hidden className="h-4 w-4 text-leaf-400" />
+          <span>Address copied</span>
         </div>
-      </main>
+      )}
 
-      <Dialog.Root
-        open={!!selectedMobileCircle}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedMobileCircle(null);
-          }
-        }}
-      >
-        <Dialog.Portal>
-          <Dialog.Overlay className={`${dialogOverlayClass} md:hidden`} />
-          <Dialog.Content className={mobileSheetContentClass}>
-            {selectedMobileCircle && (
-              <>
-                <div className="flex justify-center pt-3">
-                  <div className="h-1.5 w-12 rounded-full bg-stone-300" />
-                </div>
-
-                <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                          selectedMobileCircle.isAdmin
-                            ? 'bg-slate-950 text-white'
-                            : 'bg-stone-100 text-slate-700'
-                        }`}
-                      >
-                        {selectedMobileCircle.isAdmin ? 'Organizer' : 'Member'}
-                      </span>
-                      <span
-                        className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${
-                          LISTED_CIRCLE_STATUS_CLASS[
-                            listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).tone
-                          ]
-                        }`}
-                      >
-                        {listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}
-                      </span>
-                    </div>
-
-                    <Dialog.Title className="mt-3 text-xl font-semibold tracking-tight text-slate-950">
-                      {selectedMobileCircle.name}
-                    </Dialog.Title>
-                    <Dialog.Description className="mt-2 text-sm text-slate-500">
-                      {getCircleMobileSummary(selectedMobileCircle)}
-                    </Dialog.Description>
-                  </div>
-
-                  <Dialog.Close className={subtleIconButtonClass} aria-label="Close circle details">
-                    <X className="h-4 w-4" />
-                  </Dialog.Close>
-                </div>
-
-                <div className={mobileSheetBodyClass}>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                        Contribution
-                      </p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {renderCircleAmount(selectedMobileCircle, 'contribution', { offerRetry: true })}
-                      </p>
-                    </div>
-
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                        Members
-                      </p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {selectedMobileCircle.currentMembers} / {selectedMobileCircle.maxMembers}
-                      </p>
-                    </div>
-
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                        Security deposit
-                      </p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {renderCircleAmount(selectedMobileCircle, 'deposit', { offerRetry: true })}
-                      </p>
-                    </div>
-
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                        Cycle
-                      </p>
-                      <p className="mt-2 text-sm font-semibold text-slate-950">
-                        {formatCycleInfo(selectedMobileCircle.cycleLength, selectedMobileCircle.cycleDay)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 rounded-[20px] border border-stone-200 bg-white p-4">
-                    <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                      Next payout
-                    </p>
-                    <p className="mt-2 text-sm font-semibold text-slate-950">
-                      {nextPayoutFor(selectedMobileCircle).headline}
-                    </p>
-                    {nextPayoutFor(selectedMobileCircle).detail ? (
-                      <p className="mt-1 text-sm text-slate-500">{nextPayoutFor(selectedMobileCircle).detail}</p>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-5 grid gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleCirclePrimaryAction(selectedMobileCircle)}
-                      className={primaryActionClass}
-                    >
-                      {primaryActionFor(selectedMobileCircle).kind === 'collect' ? (
-                        <Coins className="mr-2 h-4 w-4" />
-                      ) : selectedMobileCircle.isActive ? (
-                        <CreditCard className="mr-2 h-4 w-4" />
-                      ) : selectedMobileCircle.isAdmin ? (
-                        <Settings className="mr-2 h-4 w-4" />
-                      ) : (
-                        <Eye className="mr-2 h-4 w-4" />
-                      )}
-                      {getCirclePrimaryActionLabel(selectedMobileCircle)}
-                    </button>
-
-                    {getCirclePrimaryActionLabel(selectedMobileCircle) !== 'Open' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedMobileCircle(null);
-                          router.push(`/circle/${selectedMobileCircle.id}`);
-                        }}
-                        className={secondaryActionClass}
-                      >
-                        <Eye className="mr-2 h-4 w-4" />
-                        Open circle
-                      </button>
-                    )}
-
-                    {selectedMobileCircle.isAdmin && getCirclePrimaryActionLabel(selectedMobileCircle) !== 'Manage' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedMobileCircle(null);
-                          router.push(`/circle/${selectedMobileCircle.id}/manage`);
-                        }}
-                        className={secondaryActionClass}
-                      >
-                        <Settings className="mr-2 h-4 w-4" />
-                        Manage circle
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(selectedMobileCircle.id, 'circleId')}
-                      className={secondaryActionClass}
-                    >
-                      <Copy className="mr-2 h-4 w-4" />
-                      Copy circle ID
-                    </button>
-
-                    {selectedMobileCircle.isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => copyShareLink(selectedMobileCircle.id)}
-                        className={secondaryActionClass}
-                      >
-                        <Link className="mr-2 h-4 w-4" />
-                        Copy invite link
-                      </button>
-                    )}
-
-                    {selectedMobileCircle.isAdmin && deleteableCircles.has(selectedMobileCircle.id) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedMobileCircle(null);
-                          void deleteCircle(selectedMobileCircle.id);
-                        }}
-                        className={circleDangerActionClass}
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete circle
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-
-      <Dialog.Root open={isMobileWalletDetailsOpen} onOpenChange={setIsMobileWalletDetailsOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className={`${dialogOverlayClass} md:hidden`} />
-          <Dialog.Content className={mobileSheetContentClass}>
-            <div className="flex justify-center pt-3">
-              <div className="h-1.5 w-12 rounded-full bg-stone-300" />
+      {/* Testnet notice: one slim strip above the stage. */}
+      {showTestnetBanner && (
+        <div className="border-b border-white/10 bg-night text-mist">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-1 sm:px-8">
+            <p className="min-w-0 py-1.5 text-sm leading-snug text-mist-2">
+              <span aria-hidden className="me-2 inline-block h-2 w-2 rounded-full bg-gold align-middle" />
+              <span className="font-semibold text-mist">You are on Sui Testnet.</span>{' '}
+              Funds and transfers here are for testing only
+              <span className="hidden sm:inline"> and do not settle on mainnet</span>.
+            </p>
+            <div className="flex shrink-0 items-center">
+              {/* The public faucet gates every request on a browser-side
+                  proof-of-work challenge (2026-09), so the one-click in-app
+                  drip that used to sit here could never deliver; the web
+                  faucet, with the address prefilled, is the working path. */}
+              <a
+                href={`https://faucet.sui.io/?address=${userAddress || ''}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm font-semibold text-gold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                Open faucet
+                <ExternalLink aria-hidden className="h-4 w-4" />
+              </a>
+              <button
+                type="button"
+                onClick={dismissTestnetBanner}
+                className="-me-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-mist-2 hover:bg-white/10 hover:text-mist focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                <span className="sr-only">Dismiss</span>
+                <X aria-hidden className="h-[18px] w-[18px]" />
+              </button>
             </div>
+          </div>
+        </div>
+      )}
 
-            <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-4">
-              <div className="min-w-0">
-                <Dialog.Title className="text-xl font-semibold tracking-tight text-slate-950">
-                  Wallet details
-                </Dialog.Title>
-                <Dialog.Description className="mt-2 text-sm text-slate-500">
-                  Address, display preferences, and wallet tools for your {networkLabel.toLowerCase()} wallet.
-                </Dialog.Description>
-              </div>
+      <Screen width="wide" stage={stage}>
+        {/* The degraded load paths set networkError; until now nothing showed it,
+            so a failed load looked like "No circles yet" or like a complete list. */}
+        {networkError.type && !error && (
+          <div className="mb-8">
+            <Notice
+              tone="attention"
+              role="alert"
+              action={networkError.canRetry ? <Button size="sm" onClick={handleManualRefresh} disabled={loading || isBackgroundRefreshing}>Try again</Button> : undefined}
+            >
+              {networkError.message}
+            </Notice>
+          </div>
+        )}
 
-              <Dialog.Close className={subtleIconButtonClass} aria-label="Close wallet details">
-                <X className="h-4 w-4" />
-              </Dialog.Close>
-            </div>
-
-            <div className={mobileSheetBodyClass}>
-              <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                      Wallet address
-                    </p>
-                    <p className="mt-2 break-all font-mono text-sm text-slate-900">
-                      {walletAddressDisplay}
-                    </p>
-                  </div>
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-16">
+          <div className="min-w-0 lg:col-start-1">
+            {/* Your circles: a member comes here for these, so they sit
+                right under the stage, above the money and the tools. */}
+            <Section
+              id="circles"
+              title="Your circles"
+              action={
+                // A brand new member gets the same two choices, larger, in
+                // the empty state below: not twice.
+                <div className={`flex flex-wrap items-center gap-2 ${firstVisit ? 'hidden' : ''}`}>
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(userAddress)}
-                    className={subtleIconButtonClass}
-                    aria-label="Copy wallet address"
+                    onClick={handleManualRefresh}
+                    disabled={loading || isBackgroundRefreshing}
+                    className={iconButtonClass}
+                    aria-label={t('dashboard.refreshCircles')}
+                    title={t('dashboard.refreshCircles')}
                   >
-                    <Copy className="h-4 w-4" />
+                    <RefreshCw aria-hidden className={`h-5 w-5 ${(loading || isBackgroundRefreshing) ? 'animate-spin' : ''}`} />
                   </button>
+                  <Button size="sm" onClick={() => setIsJoinDialogOpen(true)}>
+                    {t('dashboard.joinCircle')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    tone="ink"
+                    icon={<Plus aria-hidden className="h-[18px] w-[18px]" />}
+                    onClick={() => {
+                      invalidateCirclesCache();
+                      router.push('/create-circle');
+                    }}
+                  >
+                    {t('dashboard.newCircle')}
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowFullAddress(!showFullAddress)}
-                  className="mt-3 text-sm font-medium text-slate-600 transition hover:text-slate-900"
-                >
-                  {showFullAddress ? 'Show less' : 'Reveal full address'}
-                </button>
-              </div>
+              }
+            >
+              {isBackgroundRefreshing && (
+                <p role="status" className="-mt-1.5 mb-3 text-[15px] text-soot-2">
+                  Updating your circle data
+                </p>
+              )}
 
-              <div className="mt-3 rounded-[20px] border border-stone-200 bg-white p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                      Estimated wallet value
-                    </p>
-                    <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                      {walletValueDisplay}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {walletTokensLine}
-                    </p>
+              {!circlesUnknown && (
+                <p className={circles.length > CIRCLE_FILTERS_FROM ? '-mt-1.5 mb-3 text-[15px] text-soot-2' : 'hidden'}>
+                  {circleTotalChipText(circles.length, circleListStatus)}
+                  {' · '}
+                  {circleCountText(activeCirclesCount, circleListStatus)} active
+                  {' · '}
+                  {circleCountText(inactiveCirclesCount, circleListStatus)} not active
+                  {statusUnknownCount > 0 ? ` · ${statusUnknownCount} with status unknown` : ''}
+                </p>
+              )}
+
+              {circleListStatus === 'finding' ? (
+                <div role="status">
+                  <p className="text-base text-soot-2">
+                    <span className="font-semibold text-soot">{CIRCLE_LIST_FINDING_TITLE}</span>{' '}
+                    {CIRCLE_LIST_FINDING_BODY}
+                  </p>
+                  <div className="mt-3 h-1 max-w-xs overflow-hidden rounded-full bg-paper-sunk" aria-hidden>
+                    <div
+                      className="h-1 rounded-full bg-soot transition-all duration-300"
+                      style={{
+                        width: `${loadingProgress.total > 0 ? (loadingProgress.current / loadingProgress.total) * 100 : 0}%`,
+                      }}
+                    />
                   </div>
+                  <ul className="mt-2 divide-y divide-paper-line">
+                    {Array.from({ length: 4 }, (_, i) => (
+                      <CircleRowSkeleton key={i} />
+                    ))}
+                  </ul>
                 </div>
+              ) : error ? (
+                <Notice
+                  tone="danger"
+                  role="alert"
+                  title={error}
+                  action={
+                    <Button size="sm" onClick={() => fetchUserCircles()}>
+                      Try again
+                    </Button>
+                  }
+                >
+                  Please try again in a moment.
+                </Notice>
+              ) : circles.length > 0 ? (
+                <>
+                  {circleListStatus === 'still-loading' && (
+                    <p role="status" className="mb-2 flex items-center gap-2 text-[15px] text-soot-2">
+                      <RefreshCw className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                      {CIRCLE_LIST_STILL_LOADING}
+                    </p>
+                  )}
+                  {circles.length > CIRCLE_FILTERS_FROM ? (
+                    <Tab.Group
+                      selectedIndex={circleViewIndex}
+                      onChange={(index) => {
+                        setCircleViewIndex(index);
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <Tab.List className="-mx-1 flex max-w-full gap-2 overflow-x-auto px-1 py-1">
+                          <Tab className={({ selected }) => filterPillClass(selected)}>
+                            All ({circles.length})
+                          </Tab>
+                          <Tab className={({ selected }) => filterPillClass(selected)}>
+                            You run ({adminCircles.length})
+                          </Tab>
+                          <Tab className={({ selected }) => filterPillClass(selected)}>
+                            Member ({memberCircles.length})
+                          </Tab>
+                        </Tab.List>
+                        <SortMenu
+                          label="Order of the list"
+                          value={circleSortOrder}
+                          onChange={setCircleSortOrder}
+                          options={[
+                            { value: 'newest', label: 'Newest first' },
+                            { value: 'oldest', label: 'Oldest first' },
+                          ]}
+                        />
+                      </div>
 
-                <div className="mt-4 grid grid-cols-3 gap-2">
+                      <Tab.Panels className="mt-1">
+                        <Tab.Panel>
+                          {renderCirclePanel(circles, {
+                            includeServerState: true,
+                            emptyMessage: 'No circles match this view yet.',
+                          })}
+                        </Tab.Panel>
+                        <Tab.Panel>
+                          {renderCirclePanel(adminCircles, {
+                            emptyMessage: 'You do not run any circles yet.',
+                          })}
+                        </Tab.Panel>
+                        <Tab.Panel>
+                          {renderCirclePanel(memberCircles, {
+                            emptyMessage: 'You are not a member of anyone else’s circle yet.',
+                          })}
+                        </Tab.Panel>
+                      </Tab.Panels>
+                    </Tab.Group>
+                  ) : (
+                    renderCirclePanel(circles, {
+                      includeServerState: true,
+                      emptyMessage: 'No circles match this view yet.',
+                    })
+                  )}
+                </>
+              ) : circlesUnknown ? (
+                <Notice
+                  tone="attention"
+                  title={<>Your circles couldn&apos;t be loaded</>}
+                  action={
+                    <Button size="sm" onClick={handleManualRefresh} disabled={loading || isBackgroundRefreshing}>
+                      Try again
+                    </Button>
+                  }
+                >
+                  <p>
+                    This list is empty because the network didn&apos;t answer, not because you have no circles.
+                  </p>
+                </Notice>
+              ) : (
+                // A brand new member: two clear ways in, and what happens next.
+                <EmptyState
+                  art={<OpenChairsRing />}
+                  title={t('dashboard.emptyTitle')}
+                >
+                  <p>
+                    Start one and you get a link to send to your people. Join one and its
+                    organizer lets you in. You see what you will owe before anything is paid.
+                  </p>
+                  <OtherSignInHint loading={loading} circleCount={circles.length} readFailed={Boolean(error) || networkError.type !== null} readIncomplete={circleScanNoticeText !== null} />
+                </EmptyState>
+              )}
+              {circleScanNoticeText && !loading && !circlesUnknown && (
+                <p role="note" className="mt-4 text-[15px] text-soot-2">
+                  {circleScanNoticeText}
+                </p>
+              )}
+              {olderCirclesCard}
+            </Section>
+          </div>
+
+          <aside className="min-w-0 border-t border-paper-line pt-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-t-0 lg:pt-0">
+            <Section
+              id="balance"
+              title="Your balance"
+              action={
+                <div className="-me-2 flex items-center">
                   <button
                     type="button"
                     onClick={toggleBalanceVisibility}
-                    className="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50"
+                    className={iconButtonClass}
+                    aria-label={balanceVisible ? 'Hide balance' : 'Show balance'}
+                    title={balanceVisible ? 'Hide balance' : 'Show balance'}
                   >
-                    {balanceVisible ? 'Hide' : 'Show'}
+                    {balanceVisible ? <Eye aria-hidden className="h-5 w-5" /> : <EyeOff aria-hidden className="h-5 w-5" />}
                   </button>
                   <button
                     type="button"
                     onClick={handleRefreshBalance}
                     disabled={isRefreshingBalance}
-                    className="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className={iconButtonClass}
+                    aria-label="Refresh balance"
+                    title={isRefreshingBalance ? 'Refreshing...' : 'Refresh balance'}
                   >
-                    {isRefreshingBalance ? 'Refreshing' : 'Refresh'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMobileWalletDetailsOpen(false);
-                      openTransactionHistory();
-                    }}
-                    className="rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50"
-                  >
-                    History
+                    <RefreshCw aria-hidden className={`h-5 w-5 ${isRefreshingBalance ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
+              }
+            >
+              <p className="font-display text-[2.5rem] font-bold leading-none tracking-tight text-soot">
+                {walletValueDisplay}
+              </p>
+              <p className="mt-2 text-[15px] text-soot-2">{walletTokensLine}</p>
 
+              {onrampResultStatus !== 'idle' && onrampResultMessage && (
                 <div className="mt-4">
-                  <label className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
+                  <Notice
+                    tone={
+                      onrampResultStatus === 'success'
+                        ? 'done'
+                        : onrampResultStatus === 'pending'
+                          ? 'attention'
+                          : 'danger'
+                    }
+                  >
+                    <p>{onrampResultMessage}</p>
+                    {isOnrampResultRefreshing && (
+                      <p className="mt-1 text-sm">Updating on-chain balances...</p>
+                    )}
+                  </Notice>
+                </div>
+              )}
+
+              <div className="mt-4">{renderHoldingsList()}</div>
+
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <Button tone="ink" className="col-span-2" onClick={() => setIsReceiveOpen(true)}>
+                  Add funds
+                </Button>
+                <Button onClick={() => setIsTransferDialogOpen(true)} icon={<Send aria-hidden className="h-[18px] w-[18px]" />}>
+                  Send
+                </Button>
+                <Button onClick={() => setIsCashOutOpen(true)} icon={<ArrowRightLeft aria-hidden className="h-[18px] w-[18px]" />}>
+                  Cash out
+                </Button>
+              </div>
+
+              <div className="mt-6">
+                <More summary="Address and tools">
+                  <p className="text-[15px] text-soot-2">Your address on {networkLabel}</p>
+                  <div className="mt-1 flex items-start justify-between gap-2">
+                    <p className="min-w-0 break-all font-mono text-[15px] leading-relaxed text-soot">
+                      {walletAddressDisplay}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(userAddress)}
+                      className={`${iconButtonClass} -me-2 -mt-2 shrink-0`}
+                      aria-label="Copy wallet address"
+                    >
+                      <Copy aria-hidden className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowFullAddress(!showFullAddress)}
+                    className={buttonClass({ tone: 'text', size: 'sm' })}
+                  >
+                    {showFullAddress ? 'Show less' : 'Reveal full address'}
+                  </button>
+                  <SignInProviderBadge className="mt-1" />
+
+                  <label htmlFor="display-currency" className="mt-5 block text-[15px] text-soot-2">
                     Display currency
                   </label>
-                  <div className="relative mt-2">
+                  <div className="relative mt-1.5">
                     <select
+                      id="display-currency"
                       value={selectedCurrency}
                       onChange={(e) => setSelectedCurrency(e.target.value)}
-                      className="w-full appearance-none rounded-2xl border border-stone-300 bg-stone-50 px-4 py-3 pr-10 text-sm font-medium text-slate-700 outline-none transition focus:border-stone-400"
+                      className="h-12 w-full appearance-none rounded-xl border border-slate-300 bg-white pe-10 ps-4 text-base font-medium text-soot focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                     >
                       <option value="USD">USD ($)</option>
                       <option value="XAF">XAF (FCFA)</option>
@@ -8595,170 +7272,244 @@ export default function Dashboard() {
                       <option value="MAD">MAD</option>
                       <option value="GHS">GHS (GH₵)</option>
                     </select>
-                    <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <ChevronDown aria-hidden className="pointer-events-none absolute end-4 top-1/2 h-4 w-4 -translate-y-1/2 text-soot-3" />
                   </div>
-                </div>
-              </div>
 
-              <div className="mt-3 rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                  Funding tools
-                </p>
-                <div className="mt-4 grid gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMobileWalletDetailsOpen(false);
-                      openBuyFlow('usdc');
-                    }}
-                    className={secondaryActionClass}
-                  >
-                    <CreditCard className="mr-2 h-4 w-4" />
-                    {BUY_CRYPTO_OFFERED ? 'Buy crypto' : 'Add funds'}
-                  </button>
-                  {network === 'testnet' && (
-                    <a
-                      href={`https://faucet.sui.io/?address=${userAddress || ''}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={secondaryActionClass}
-                    >
-                      <ExternalLink className="mr-2 h-4 w-4" />
-                      Open faucet
-                    </a>
+                  <div className="mt-5 grid gap-3">
+                    <Button size="sm" onClick={openTransactionHistory} icon={<Clock aria-hidden className="h-[18px] w-[18px]" />}>
+                      Transaction history
+                    </Button>
+                    {BUY_CRYPTO_OFFERED && (
+                      <Button size="sm" onClick={() => openBuyFlow('usdc')} icon={<CreditCard aria-hidden className="h-[18px] w-[18px]" />}>
+                        {BUY_CRYPTO_OFFERED ? 'Buy crypto' : 'Add funds'}
+                      </Button>
+                    )}
+                    {network === 'testnet' && (
+                      <ButtonLink
+                        size="sm"
+                        external
+                        href={`https://faucet.sui.io/?address=${userAddress || ''}`}
+                        icon={<ExternalLink aria-hidden className="h-[18px] w-[18px]" />}
+                      >
+                        Open faucet
+                      </ButtonLink>
+                    )}
+                  </div>
+
+                  {/* Offered only while NEXT_PUBLIC_NETWORK_SWITCH_ENABLED is on. */}
+                  {isNetworkSwitchEnabled() && (
+                    <div className="mt-5">
+                      <p className="text-[15px] text-soot-2">Network</p>
+                      <div className="mt-1.5 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => switchNetwork('testnet')}
+                          aria-pressed={network === 'testnet'}
+                          className={filterPillClass(network === 'testnet')}
+                        >
+                          Testnet
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => switchNetwork('mainnet')}
+                          aria-pressed={network === 'mainnet'}
+                          className={filterPillClass(network === 'mainnet')}
+                        >
+                          Mainnet
+                        </button>
+                      </div>
+                    </div>
                   )}
-                </div>
-              </div>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-
-      <Dialog.Root open={isMobileWalletHoldingsOpen} onOpenChange={setIsMobileWalletHoldingsOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className={`${dialogOverlayClass} md:hidden`} />
-          <Dialog.Content className={mobileSheetContentClass}>
-            <div className="flex justify-center pt-3">
-              <div className="h-1.5 w-12 rounded-full bg-stone-300" />
-            </div>
-
-            <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-4">
-              <div className="min-w-0">
-                <Dialog.Title className="text-xl font-semibold tracking-tight text-slate-950">
-                  Your coins
-                </Dialog.Title>
-                <Dialog.Description className="mt-2 text-sm text-slate-500">
-                  {walletHoldingsSummary}
-                </Dialog.Description>
+                </More>
+                {manualSwap}
               </div>
 
-              <Dialog.Close className={subtleIconButtonClass} aria-label="Close holdings">
-                <X className="h-4 w-4" />
-              </Dialog.Close>
-            </div>
-
-            <div className={mobileSheetBodyClass}>
-              <div className="rounded-[20px] border border-stone-200 bg-stone-50/80 p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                      Estimated wallet value
-                    </p>
-                    <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                      {walletValueDisplay}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {walletTokensLine}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRefreshBalance}
-                    disabled={isRefreshingBalance}
-                    className={subtleIconButtonClass}
-                    aria-label="Refresh balance"
-                  >
-                    <RefreshCw className={`h-4 w-4 ${isRefreshingBalance ? 'animate-spin' : ''}`} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-4">
-                {renderHoldingsList('sheet')}
-              </div>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-      
-      {/* Join Circle Dialog */}
-      <Dialog.Root open={isJoinDialogOpen} onOpenChange={setIsJoinDialogOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className={dialogOverlayClass} />
-          <Dialog.Content className={`${dialogContentClass} max-w-md`}>
-            <div className={dialogHeaderClass}>
-              <div className="flex min-w-0 items-start gap-4">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-slate-700">
-                  <Users className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                    Circle Access
-                  </p>
-                  <Dialog.Title className="mt-1 text-xl font-semibold text-slate-950">
-                    Join a circle
-                  </Dialog.Title>
-                  <Dialog.Description className="mt-1 text-sm text-slate-500">
-                    Paste a circle ID or invite link to move directly into the join flow.
-                  </Dialog.Description>
-                </div>
-              </div>
-              <Dialog.Close className={subtleIconButtonClass} aria-label="Close join dialog">
-                <X className="h-4 w-4" />
-              </Dialog.Close>
-            </div>
-
-            <form onSubmit={handleJoinCircle} className={`${dialogBodyClass} space-y-5`}>
-              <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-4">
-                <label htmlFor="circleId" className="block text-sm font-medium text-slate-700">
-                  Enter circle ID or invite link
-                </label>
-                <input
-                  type="text"
-                  id="circleId"
-                  value={circleIdInput}
-                  onChange={(e) => setCircleIdInput(e.target.value)}
-                  placeholder="0x123... or full invite link"
-                  className={`${dialogInputClass} mt-3`}
+              {/* Circle Record entry point — the /record page existed with no
+                  way to reach it. Free at every tier; see
+                  docs/prd/prd-circle-record.md. */}
+              <div className="mt-6">
+                <LinkRow
+                  href="/record"
+                  icon={<ScrollText aria-hidden className="h-5 w-5 shrink-0 text-soot-2" />}
+                  title={t('record.dashboard.title')}
+                  note={t('record.dashboard.blurb')}
                 />
-                <p className="mt-2 text-sm text-slate-500">
-                  Share links work too. The dashboard will extract the circle ID automatically.
-                </p>
               </div>
+            </Section>
+          </aside>
 
-              <div className="rounded-[24px] border border-stone-200 bg-white px-4 py-3 text-sm text-slate-600">
-                You will be taken to the circle’s join page to review details before completing membership.
-              </div>
+          <div className="min-w-0 lg:col-start-1">
+            {/* Shared goals (additive: goals that do not rotate) */}
+            <GoalPoolsSection userAddress={userAddress} network={network} />
+          </div>
+        </div>
+      </Screen>
 
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsJoinDialogOpen(false)}
-                  className={secondaryActionClass}
+      {/* One circle's details and its lesser actions: what the row leaves out. */}
+      <Sheet
+        open={!!selectedMobileCircle}
+        onClose={() => setSelectedMobileCircle(null)}
+        title={selectedMobileCircle?.name ?? ''}
+        description={selectedMobileCircle ? circleSummaryFor(selectedMobileCircle) : undefined}
+      >
+        {selectedMobileCircle && (
+          <>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-soot-2">
+              <span
+                aria-hidden
+                className={`inline-block h-2 w-2 rounded-full ${
+                  stopVoteFor(selectedMobileCircle.id)
+                    ? STOP_VOTE_DOT_CLASS
+                    : LISTED_CIRCLE_STATUS_CLASS[
+                        listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).tone
+                      ]
+                }`}
+              />
+              <span className="font-semibold text-soot">
+                {stopVoteFor(selectedMobileCircle.id)?.label ??
+                  listedCircleStatus(selectedMobileCircle, liveLifecycle[selectedMobileCircle.id]).label}
+              </span>
+              <span aria-hidden>·</span>
+              <span>{selectedMobileCircle.isAdmin ? 'You are the organizer' : 'You are a member'}</span>
+            </p>
+
+            <div className="mt-5">
+              <Facts
+                items={[
+                  {
+                    label: 'Share each round',
+                    value: renderCircleAmount(selectedMobileCircle, 'contribution', { offerRetry: true }),
+                  },
+                  {
+                    label: 'Security deposit',
+                    value: renderCircleAmount(selectedMobileCircle, 'deposit', { offerRetry: true }),
+                  },
+                  {
+                    label: 'Members',
+                    value: `${selectedMobileCircle.currentMembers} of ${selectedMobileCircle.maxMembers}`,
+                  },
+                  {
+                    label: 'Rounds',
+                    value: formatCycleInfo(selectedMobileCircle.cycleLength, selectedMobileCircle.cycleDay),
+                  },
+                  {
+                    label: 'Next payout',
+                    value: nextPayoutFor(selectedMobileCircle).headline,
+                    note: nextPayoutFor(selectedMobileCircle).detail ?? undefined,
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="mt-6 grid gap-3">
+              {primaryActionFor(selectedMobileCircle).kind === 'collect' ? (
+                <Button
+                  tone="gold"
+                  onClick={() => handleCirclePrimaryAction(selectedMobileCircle)}
+                  icon={<Coins aria-hidden className="h-5 w-5" />}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={primaryActionClass}
+                  {getCirclePrimaryActionLabel(selectedMobileCircle)}
+                </Button>
+              ) : null}
+
+              <Button
+                tone={primaryActionFor(selectedMobileCircle).kind === 'collect' ? 'quiet' : 'ink'}
+                onClick={() => {
+                  setSelectedMobileCircle(null);
+                  router.push(`/circle/${selectedMobileCircle.id}`);
+                }}
+              >
+                Open circle
+              </Button>
+
+              {primaryActionFor(selectedMobileCircle).kind === 'contribute' && (
+                <Button onClick={() => handleCirclePrimaryAction(selectedMobileCircle)}>
+                  This round and payments
+                </Button>
+              )}
+
+              {selectedMobileCircle.isAdmin && (
+                <Button
+                  onClick={() => {
+                    setSelectedMobileCircle(null);
+                    router.push(`/circle/${selectedMobileCircle.id}/manage`);
+                  }}
+                  icon={<Settings aria-hidden className="h-[18px] w-[18px]" />}
                 >
-                  Join Circle
-                </button>
-              </div>
-            </form>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+                  Manage circle
+                </Button>
+              )}
+
+              {selectedMobileCircle.isAdmin && (
+                <Button
+                  onClick={() => copyShareLink(selectedMobileCircle.id)}
+                  icon={<Link aria-hidden className="h-[18px] w-[18px]" />}
+                >
+                  Copy invite link
+                </Button>
+              )}
+
+              <Button
+                onClick={() => copyToClipboard(selectedMobileCircle.id, 'circleId')}
+                icon={<Copy aria-hidden className="h-[18px] w-[18px]" />}
+              >
+                {copiedCircleId === selectedMobileCircle.id ? 'Copied' : 'Copy circle ID'}
+              </Button>
+
+              {selectedMobileCircle.isAdmin && deleteableCircles.has(selectedMobileCircle.id) && (
+                <Button
+                  tone="danger"
+                  disabled={isDeleting === selectedMobileCircle.id}
+                  onClick={() => {
+                    debugLog("Delete button clicked for circle:", selectedMobileCircle.id);
+                    setSelectedMobileCircle(null);
+                    void deleteCircle(selectedMobileCircle.id);
+                  }}
+                  icon={<Trash2 aria-hidden className="h-[18px] w-[18px]" />}
+                >
+                  {isDeleting === selectedMobileCircle.id ? 'Deleting' : 'Delete circle'}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </Sheet>
+
+      {/* Join a circle: paste the link or the number you were sent. */}
+      <Sheet
+        open={isJoinDialogOpen}
+        onClose={() => setIsJoinDialogOpen(false)}
+        title="Join a circle"
+        description="Paste the invite link you were sent, or the circle ID."
+        footer={
+          <>
+            <Button tone="gold" type="submit" form="join-circle-form">
+              Continue
+            </Button>
+            <Button onClick={() => setIsJoinDialogOpen(false)}>Cancel</Button>
+          </>
+        }
+      >
+        <form id="join-circle-form" onSubmit={handleJoinCircle}>
+          <label htmlFor="circleId" className="block text-base font-semibold text-soot">
+            Invite link or circle ID
+          </label>
+          <input
+            type="text"
+            id="circleId"
+            value={circleIdInput}
+            onChange={(e) => setCircleIdInput(e.target.value)}
+            placeholder="0x123... or full invite link"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="mt-2 h-[52px] w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-soot placeholder:text-soot-3 focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+          />
+          <p className="mt-3 text-base leading-relaxed text-soot-2">
+            You will be taken to the circle’s join page to review details before completing membership.
+          </p>
+        </form>
+      </Sheet>
 
       {/* Render the Confirmation Modal */}
       {confirmModalProps && (
@@ -8772,456 +7523,391 @@ export default function Dashboard() {
           confirmButtonVariant={confirmModalProps.confirmButtonVariant}
         />
       )}
-      {/* Transfer Dialog */}
-      <Dialog.Root open={isTransferDialogOpen} onOpenChange={resetTransferDialog}>
-        <Dialog.Portal>
-          <Dialog.Overlay className={dialogOverlayClass} />
-          <Dialog.Content className={`${transferDialogContentClass} max-w-lg`}>
-            <div className={dialogHeaderClass}>
-              <div className="flex min-w-0 items-start gap-4">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-stone-200 bg-stone-50 text-slate-700">
-                  <Send className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                    Wallet Transfer
-                  </p>
-                  <Dialog.Title className="mt-1 text-xl font-semibold text-slate-950">
-                    Send tokens
-                  </Dialog.Title>
-                  <Dialog.Description className="mt-1 text-sm text-slate-500">
-                    {transferStep === 'form' && 'Enter transfer details'}
-                    {transferStep === 'review' && 'Review your transfer'}
-                    {transferStep === 'confirm' && 'Confirming transaction...'}
-                    {transferStep === 'success' && 'Transfer completed'}
-                  </Dialog.Description>
-                </div>
-              </div>
-              <Dialog.Close className={subtleIconButtonClass} aria-label="Close transfer dialog">
-                <X className="h-4 w-4" />
-              </Dialog.Close>
-            </div>
+      {/* Send: coin, address, amount, then a review before anything is signed. */}
+      <Sheet
+        open={isTransferDialogOpen}
+        onClose={resetTransferDialog}
+        title="Send coins"
+        description={
+          transferStep === 'form'
+            ? 'Send SUI or USDC to another Sui address.'
+            : transferStep === 'review'
+              ? 'Check the details. Nothing is sent until you confirm.'
+              : transferStep === 'confirm'
+                ? 'Sending your transfer…'
+                : 'Your transfer was sent.'
+        }
+        footer={
+          transferStep === 'form' ? (
+            <>
+              <Button
+                tone="gold"
+                // Not `disabled`: pressing it while something is missing says
+                // what is missing. It moves on only when the form is valid.
+                aria-disabled={!transferValidation.isValid}
+                className={transferValidation.isValid ? '' : 'opacity-70 saturate-50'}
+                onClick={() => {
+                  if (!transferValidation.isValid) {
+                    setTransferSubmitTried(true);
+                    return;
+                  }
+                  setTransferStep('review');
+                }}
+              >
+                Review transfer
+              </Button>
+              <Button onClick={resetTransferDialog}>Cancel</Button>
+            </>
+          ) : transferStep === 'review' ? (
+            <>
+              <Button tone="gold" onClick={handleTransferSubmit} disabled={isTransferring}>
+                {isTransferring ? 'Confirming...' : 'Confirm transfer'}
+              </Button>
+              <Button onClick={() => setTransferStep('form')}>Back</Button>
+            </>
+          ) : transferStep === 'success' && transferResult ? (
+            <Button tone="ink" onClick={resetTransferDialog}>
+              Done
+            </Button>
+          ) : undefined
+        }
+      >
+        <div ref={transferBodyRef} />
+        {transferStep === 'form' && (
+          <div className="space-y-6">
+            {transferResult?.error && (
+              <Notice tone="danger" role="alert" title="The transfer was not sent">
+                <p className="[overflow-wrap:anywhere]">{transferResult.error}</p>
+              </Notice>
+            )}
 
-            <div className="shrink-0 border-b border-stone-200 bg-stone-50/70 px-5 py-4 sm:px-6">
-              <div className="flex items-center justify-between gap-3">
-                {['form', 'review', 'confirm', 'success'].map((step, index, steps) => {
-                  const currentStepIndex = steps.indexOf(transferStep);
-                  const isActive = transferStep === step;
-                  const isComplete =
-                    ['review', 'confirm', 'success'].includes(transferStep) &&
-                    index < currentStepIndex;
-
+            <fieldset>
+              <legend className="text-base font-semibold text-soot">Coin to send</legend>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {allCoins.filter((coin) => coin.supported).map((coin) => {
+                  const balance = walletCoinAmount(coin) ?? 0;
+                  const selected = transferForm.selectedToken === coin.symbol;
                   return (
-                    <div key={step} className="flex min-w-0 flex-1 items-center">
-                      <div
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium ${
-                          isActive
-                            ? 'bg-slate-950 text-white'
-                            : isComplete
-                              ? 'bg-emerald-500 text-white'
-                              : 'bg-stone-200 text-slate-500'
-                        }`}
-                      >
-                        {isComplete ? <CheckCircle className="h-4 w-4" /> : index + 1}
-                      </div>
-                      {index < steps.length - 1 && (
-                        <div
-                          className={`mx-2 h-0.5 flex-1 ${
-                            isComplete ? 'bg-emerald-500' : 'bg-stone-200'
-                          }`}
-                        />
-                      )}
-                    </div>
+                    <button
+                      key={coin.symbol}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setGasError(null);
+                        setTransferForm(prev => ({ ...prev, selectedToken: coin.symbol }));
+                      }}
+                      className={`flex min-h-[60px] items-center gap-3 rounded-2xl border px-4 py-2.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                        selected
+                          ? 'border-soot bg-paper-sunk text-soot'
+                          : 'border-slate-300 bg-white text-soot hover:border-slate-400'
+                      }`}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-sunk">
+                        <TokenIcon symbol={coin.symbol} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-base font-semibold">{coin.symbol}</span>
+                        <span className="block text-sm tabular-nums text-soot-2">
+                          {balance.toFixed(coin.symbol === 'SUI' ? 4 : 2)} available
+                        </span>
+                      </span>
+                    </button>
                   );
                 })}
               </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor="send-recipient" className="block text-base font-semibold text-soot">
+                The address you are sending to
+              </label>
+              <input
+                id="send-recipient"
+                type="text"
+                value={transferForm.recipientAddress}
+                onChange={(e) => setTransferForm(prev => ({ ...prev, recipientAddress: e.target.value }))}
+                onBlur={() => setTransferTouched((prev) => ({ ...prev, recipient: true }))}
+                placeholder="0x…"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={showRecipientError || undefined}
+                aria-describedby={showRecipientError ? 'send-recipient-error' : undefined}
+                className={`mt-2 h-[52px] w-full rounded-xl border bg-white px-4 text-base text-soot placeholder:text-soot-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+                  showRecipientError ? 'border-camwood-600' : 'border-slate-300 focus:border-soot'
+                }`}
+              />
+              {showRecipientError && (
+                <p id="send-recipient-error" className="mt-2 flex items-start gap-2 text-[15px] leading-snug text-camwood-700">
+                  <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+                  {transferValidation.errors.recipientAddress}
+                </p>
+              )}
+
+              {recentContacts.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-[15px] text-soot-2">Sent to before</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {recentContacts.slice(0, 3).map((contact) => (
+                      <button
+                        key={contact.address}
+                        type="button"
+                        onClick={() => {
+                          setTransferTouched((prev) => ({ ...prev, recipient: true }));
+                          setTransferForm(prev => ({ ...prev, recipientAddress: contact.address }));
+                        }}
+                        className={sendChipClass}
+                      >
+                        {contact.name || `${contact.address.slice(0, 6)}...${contact.address.slice(-4)}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {transferStep === 'form' && (
-              <div className={`${dialogBodyClass} flex-1 space-y-6`}>
-                <div className="space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Select token
-                  </label>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {allCoins.filter((coin) => coin.supported).map((coin) => {
-                      const balance = walletCoinAmount(coin) ?? 0;
-                      return (
-                        <button
-                          key={coin.symbol}
-                          type="button"
-                          onClick={() => {
-                            setGasError(null);
-                            setTransferForm(prev => ({ ...prev, selectedToken: coin.symbol }));
-                          }}
-                          className={`${dialogSelectTokenClass} ${
-                            transferForm.selectedToken === coin.symbol
-                              ? 'border-slate-900 bg-stone-50 text-slate-950'
-                              : 'border-stone-200 bg-white text-slate-700 hover:border-stone-300 hover:bg-stone-50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100">
-                              <TokenIcon symbol={coin.symbol} />
-                            </div>
-                            <div className="min-w-0 text-left">
-                              <div className="text-sm font-medium">{coin.symbol}</div>
-                              <div className="text-xs text-slate-500">
-                                {balance.toFixed(coin.symbol === 'SUI' ? 4 : 2)}
-                              </div>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Recipient address
-                  </label>
-                  <input
-                    type="text"
-                    value={transferForm.recipientAddress}
-                    onChange={(e) => setTransferForm(prev => ({ ...prev, recipientAddress: e.target.value }))}
-                    placeholder="0x... or paste full address"
-                    className={`${dialogInputClass} ${
-                      transferValidation.errors.recipientAddress
-                        ? 'border-red-300 focus:border-red-400 focus:ring-red-100'
-                        : ''
-                    }`}
-                  />
-                  {transferValidation.errors.recipientAddress && (
-                    <p className="flex items-center text-sm text-red-600">
-                      <AlertCircle className="mr-1.5 h-4 w-4" />
-                      {transferValidation.errors.recipientAddress}
-                    </p>
-                  )}
-
-                  {recentContacts.length > 0 && (
-                    <div className="rounded-[20px] border border-stone-200 bg-stone-50/70 p-4">
-                      <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                        Recent contacts
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {recentContacts.slice(0, 3).map((contact) => (
-                          <button
-                            key={contact.address}
-                            type="button"
-                            onClick={() => setTransferForm(prev => ({ ...prev, recipientAddress: contact.address }))}
-                            className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-stone-400 hover:bg-stone-50"
-                          >
-                            {contact.name || `${contact.address.slice(0, 6)}...${contact.address.slice(-4)}`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Amount
-                  </label>
-                  <div className="relative rounded-[24px] border border-stone-200 bg-stone-50/70 px-4 py-3">
-                    <input
-                      type="number"
-                      step="any"
-                      value={transferForm.amount}
-                      onChange={(e) => {
-                        setGasError(null);
-                        setTransferForm(prev => ({ ...prev, amount: e.target.value }));
-                      }}
-                      placeholder="0.00"
-                      className={`w-full border-0 bg-transparent p-0 pr-16 text-3xl font-semibold text-slate-950 focus:outline-none focus:ring-0 ${
-                        transferValidation.errors.amount || transferValidation.errors.balance ? 'text-red-600' : ''
-                      }`}
-                    />
-                    <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm font-medium text-slate-500">
-                      {transferForm.selectedToken}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {getQuickPercentages().map((percentage) => (
-                      <button
-                        key={percentage}
-                        type="button"
-                        onClick={() => setPercentageAmount(percentage)}
-                        className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-stone-400 hover:bg-stone-50"
-                      >
-                        {percentage}%
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={setMaxAmount}
-                      className="rounded-full border border-stone-300 bg-stone-100 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-stone-400 hover:bg-stone-200"
-                    >
-                      Max
-                    </button>
-                  </div>
-
-                  {transferForm.selectedToken === 'SUI' && !gasError && (
-                    <p className="text-xs text-slate-500">
-                      Percentages are calculated after reserving {getCurrentNetwork() === 'mainnet' ? '0.015' : '0.01'} SUI for gas.
-                    </p>
-                  )}
-
-                  {gasError && (
-                    <div className="flex items-start gap-3 rounded-[20px] border border-red-200 bg-red-50 px-4 py-4">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-100">
-                        <AlertCircle className="h-4 w-4 text-red-600" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-red-800">Insufficient balance</p>
-                        <p className="mt-1 text-sm text-red-700">{gasError}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setGasError(null)}
-                        className="text-red-400 transition hover:text-red-600"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )}
-
-                  {transferForm.amount && !isNaN(parseFloat(transferForm.amount)) && (
-                    <p className="text-sm text-slate-500">
-                      {transferForm.selectedToken === 'SUI' && suiPrice && (
-                        <>Approx. ${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)} USD</>
-                      )}
-                      {transferForm.selectedToken === 'USDC' && (
-                        <>Approx. ${parseFloat(transferForm.amount).toFixed(2)} USD</>
-                      )}
-                    </p>
-                  )}
-
-                  {(transferValidation.errors.amount || transferValidation.errors.balance) && (
-                    <p className="flex items-center text-sm text-red-600">
-                      <AlertCircle className="mr-1.5 h-4 w-4" />
-                      {transferValidation.errors.amount || transferValidation.errors.balance}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
-                    className="inline-flex items-center text-sm font-medium text-slate-600 transition hover:text-slate-900"
-                  >
-                    Advanced options
-                    <svg className={`ml-1 h-4 w-4 transition-transform ${showAdvancedOptions ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-
-                  {showAdvancedOptions && (
-                    <div className="mt-3 rounded-[20px] border border-stone-200 bg-stone-50/70 p-4">
-                      <label className="block text-sm font-medium text-slate-700">
-                        Memo (optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={transferForm.memo || ''}
-                        onChange={(e) => setTransferForm(prev => ({ ...prev, memo: e.target.value }))}
-                        placeholder="Add a note for this transfer"
-                        className={`${dialogInputClass} mt-3`}
-                        maxLength={100}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {Object.keys(transferValidation.warnings).length > 0 && (
-                  <div className="space-y-2">
-                    {Object.entries(transferValidation.warnings).map(([key, warning]) => (
-                      <div key={key} className="flex items-start gap-3 rounded-[20px] border border-amber-200 bg-amber-50 px-4 py-3">
-                        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                        <p className="text-sm text-amber-800">{warning}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-col-reverse gap-3 border-t border-stone-200 pt-5 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={resetTransferDialog}
-                    className={`flex-1 ${secondaryActionClass}`}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTransferStep('review')}
-                    disabled={!transferValidation.isValid}
-                    className={`flex-1 ${primaryActionClass}`}
-                  >
-                    Review transfer
-                  </button>
+            <div>
+              <label htmlFor="send-amount" className="block text-base font-semibold text-soot">
+                Amount
+              </label>
+              <div
+                className={`relative mt-2 rounded-2xl border bg-white px-4 focus-within:ring-2 focus-within:ring-gold ${
+                  showAmountError ? 'border-camwood-600' : 'border-slate-300 focus-within:border-soot'
+                }`}
+              >
+                <input
+                  id="send-amount"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  value={transferForm.amount}
+                  onChange={(e) => {
+                    setGasError(null);
+                    setTransferForm(prev => ({ ...prev, amount: e.target.value }));
+                  }}
+                  onBlur={() => setTransferTouched((prev) => ({ ...prev, amount: true }))}
+                  placeholder="0.00"
+                  aria-invalid={showAmountError || undefined}
+                  aria-describedby={showAmountError ? 'send-amount-error' : undefined}
+                  className="h-16 w-full border-0 bg-transparent p-0 pe-16 text-3xl font-semibold tabular-nums text-soot placeholder:text-soot-3 focus:outline-none focus:ring-0"
+                />
+                <div className="pointer-events-none absolute inset-y-0 end-4 flex items-center text-base font-semibold text-soot-2">
+                  {transferForm.selectedToken}
                 </div>
               </div>
-            )}
 
-            {transferStep === 'review' && (
-              <div className={`${dialogBodyClass} flex-1 space-y-6`}>
-                <div className="rounded-[24px] border border-stone-200 bg-stone-50/70 p-4">
-                  <h3 className="text-base font-semibold text-slate-950">Transfer summary</h3>
-                  <div className="mt-4 space-y-3 text-sm">
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">From</span>
-                      <span className="font-mono text-right text-slate-900">{shortenAddress(userAddress)}</span>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">To</span>
-                      <span className="font-mono text-right text-slate-900">{shortenAddress(transferForm.recipientAddress)}</span>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">Amount</span>
-                      <span className="font-medium text-right text-slate-950">
-                        {transferForm.amount} {transferForm.selectedToken}
-                      </span>
-                    </div>
-                    {transferForm.selectedToken === 'SUI' && suiPrice && (
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="text-slate-500">USD value</span>
-                        <span className="text-right text-slate-900">
-                          ${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)}
-                        </span>
-                      </div>
-                    )}
-                    {transferForm.selectedToken === 'USDC' && (
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="text-slate-500">USD value</span>
-                        <span className="text-right text-slate-900">
-                          ${parseFloat(transferForm.amount).toFixed(2)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-start justify-between gap-4">
-                      <span className="text-slate-500">Network</span>
-                      <span className="text-right text-slate-900">
-                        Sui {getCurrentNetwork() === 'mainnet' ? 'Mainnet' : 'Testnet'}
-                      </span>
-                    </div>
-                    {transferForm.memo && (
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="text-slate-500">Memo</span>
-                        <span className="max-w-40 truncate text-right text-slate-900">{transferForm.memo}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-[24px] border border-stone-200 bg-white p-4">
-                  <h4 className="flex items-center text-base font-semibold text-slate-950">
-                    <Shield className="mr-2 h-4 w-4 text-slate-600" />
-                    Security checklist
-                  </h4>
-                  <div className="mt-4 space-y-3 text-sm text-slate-600">
-                    <div className="flex items-center">
-                      <CheckCircle className="mr-2 h-4 w-4 text-emerald-600" />
-                      Recipient address format is valid
-                    </div>
-                    <div className="flex items-center">
-                      <CheckCircle className="mr-2 h-4 w-4 text-emerald-600" />
-                      Sufficient balance is available
-                    </div>
-                    <div className="flex items-center">
-                      <CheckCircle className="mr-2 h-4 w-4 text-emerald-600" />
-                      Gas fees are reserved for the transaction
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col-reverse gap-3 border-t border-stone-200 pt-5 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={() => setTransferStep('form')}
-                    className={`flex-1 ${secondaryActionClass}`}
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleTransferSubmit}
-                    disabled={isTransferring}
-                    className={`flex-1 ${primaryActionClass}`}
-                  >
-                    {isTransferring ? 'Confirming...' : 'Confirm transfer'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {transferStep === 'confirm' && (
-              <div className={`${dialogBodyClass} flex-1 py-10 text-center`}>
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-stone-100">
-                  <Clock className="h-8 w-8 animate-pulse text-slate-700" />
-                </div>
-                <h3 className="mt-5 text-lg font-medium text-slate-950">Processing transfer</h3>
-                <p className="mt-2 text-sm text-slate-500">
-                  Please wait while the transaction is submitted to the Sui network.
+              {showAmountError && (
+                <p id="send-amount-error" className="mt-2 flex items-start gap-2 text-[15px] leading-snug text-camwood-700">
+                  <AlertCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+                  {transferValidation.errors.amount || transferValidation.errors.balance}
                 </p>
-              </div>
-            )}
+              )}
 
-            {transferStep === 'success' && transferResult && (
-              <div className={`${dialogBodyClass} flex-1 py-8 text-center`}>
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
-                  <CheckCircle className="h-8 w-8 text-emerald-600" />
-                </div>
-                <h3 className="mt-5 text-lg font-medium text-slate-950">Transfer successful</h3>
-                <p className="mt-2 text-sm text-slate-500">
-                  {transferForm.amount} {transferForm.selectedToken} has been sent successfully.
-                </p>
-
-                {transferResult.digest && (
-                  <div className="mt-5 rounded-[24px] border border-stone-200 bg-stone-50/70 p-4 text-left">
-                    <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                      Transaction hash
-                    </p>
-                    <div className="mt-3 flex items-start justify-between gap-3">
-                      <span className="break-all font-mono text-xs text-slate-700">
-                        {transferResult.digest}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(transferResult.digest || '')}
-                        className={subtleIconButtonClass}
-                        aria-label="Copy transaction hash"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <a
-                      href={`https://${getCurrentNetwork() === 'mainnet' ? '' : 'testnet.'}suivision.xyz/txblock/${transferResult.digest}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 inline-flex items-center text-sm font-medium text-slate-700 transition hover:text-slate-950"
-                    >
-                      View on explorer
-                      <ExternalLink className="ml-2 h-4 w-4" />
-                    </a>
-                  </div>
-                )}
-
+              <div className="mt-3 flex flex-wrap gap-2">
+                {getQuickPercentages().map((percentage) => (
+                  <button
+                    key={percentage}
+                    type="button"
+                    onClick={() => {
+                      setTransferTouched((prev) => ({ ...prev, amount: true }));
+                      setPercentageAmount(percentage);
+                    }}
+                    className={sendChipClass}
+                  >
+                    {percentage}%
+                  </button>
+                ))}
                 <button
                   type="button"
-                  onClick={resetTransferDialog}
-                  className={`mt-6 w-full ${primaryActionClass}`}
+                  onClick={() => {
+                    setTransferTouched((prev) => ({ ...prev, amount: true }));
+                    setMaxAmount();
+                  }}
+                  className={sendChipClass}
                 >
-                  Done
+                  Max
                 </button>
               </div>
+
+              {transferForm.amount && !isNaN(parseFloat(transferForm.amount)) && (
+                <p className="mt-3 text-[15px] text-soot-2">
+                  {transferForm.selectedToken === 'SUI' && suiPrice && (
+                    <>Approx. ${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)} USD</>
+                  )}
+                  {transferForm.selectedToken === 'USDC' && (
+                    <>Approx. ${parseFloat(transferForm.amount).toFixed(2)} USD</>
+                  )}
+                </p>
+              )}
+
+              {transferForm.selectedToken === 'SUI' && !gasError && (
+                <p className="mt-3 text-[15px] leading-snug text-soot-2">
+                  The 25%, 50%, 75% and Max buttons leave {getCurrentNetwork() === 'mainnet' ? '0.015' : '0.01'} SUI for the network fee.
+                </p>
+              )}
+
+              {gasError && (
+                <div className="mt-3">
+                  <Notice
+                    tone="danger"
+                    title="Check your SUI balance"
+                    action={
+                      <Button size="sm" onClick={() => setGasError(null)}>
+                        Dismiss
+                      </Button>
+                    }
+                  >
+                    <p>{gasError}</p>
+                  </Notice>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
+                aria-expanded={showAdvancedOptions}
+                aria-controls="send-more-options"
+                className="-mx-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-base font-semibold text-soot hover:bg-paper-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                Add a note
+                <ChevronDown aria-hidden className={`h-5 w-5 text-soot-3 transition-transform ${showAdvancedOptions ? 'rotate-180' : ''}`} />
+              </button>
+
+              {showAdvancedOptions && (
+                <div id="send-more-options" className="mt-1">
+                  <label htmlFor="send-memo" className="block text-[15px] text-soot-2">
+                    Note (optional)
+                  </label>
+                  <input
+                    id="send-memo"
+                    type="text"
+                    value={transferForm.memo || ''}
+                    onChange={(e) => setTransferForm(prev => ({ ...prev, memo: e.target.value }))}
+                    placeholder="What this transfer is for"
+                    className="mt-2 h-[52px] w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-soot placeholder:text-soot-3 focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                    maxLength={100}
+                  />
+                </div>
+              )}
+            </div>
+
+            {Object.keys(transferValidation.warnings).length > 0 && (
+              <div className="space-y-2">
+                {Object.entries(transferValidation.warnings).map(([key, warning]) => (
+                  <Notice key={key} tone="attention">
+                    <p>{warning}</p>
+                  </Notice>
+                ))}
+              </div>
             )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </div>
+        )}
+
+        {transferStep === 'review' && (
+          <div className="space-y-6">
+            <Facts
+              items={[
+                { label: 'From', value: <span className="font-mono text-[15px]">{shortenAddress(userAddress)}</span> },
+                {
+                  label: 'To',
+                  value: (
+                    <span className="break-all font-mono text-[15px]">{transferForm.recipientAddress}</span>
+                  ),
+                },
+                { label: 'Amount', value: `${transferForm.amount} ${transferForm.selectedToken}` },
+                ...(transferForm.selectedToken === 'SUI' && suiPrice
+                  ? [{ label: 'USD value', value: `$${(parseFloat(transferForm.amount) * suiPrice).toFixed(2)}` }]
+                  : []),
+                ...(transferForm.selectedToken === 'USDC'
+                  ? [{ label: 'USD value', value: `$${parseFloat(transferForm.amount).toFixed(2)}` }]
+                  : []),
+                { label: 'Network', value: `Sui ${getCurrentNetwork() === 'mainnet' ? 'Mainnet' : 'Testnet'}` },
+                ...(transferForm.memo ? [{ label: 'Note', value: transferForm.memo }] : []),
+              ]}
+            />
+
+            <div>
+              <p className="text-base font-semibold text-soot">Checked before you send</p>
+              <ul className="mt-2 space-y-2 text-base text-soot-2">
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-leaf-600" />
+                  The address is in the right format
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-leaf-600" />
+                  Your balance covers this amount
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-leaf-600" />
+                  The network fee is set aside
+                </li>
+              </ul>
+            </div>
+
+            {Object.keys(transferValidation.warnings).length > 0 && (
+              <div className="space-y-2">
+                {Object.entries(transferValidation.warnings).map(([key, warning]) => (
+                  <Notice key={key} tone="attention">
+                    <p>{warning}</p>
+                  </Notice>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {transferStep === 'confirm' && (
+          <div role="status" className="py-8 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-paper-sunk">
+              <Clock aria-hidden className="h-8 w-8 animate-pulse text-soot-2 motion-reduce:animate-none" />
+            </div>
+            <p className="mt-5 text-[17px] font-semibold text-soot">Sending your transfer</p>
+            <p className="mt-1.5 text-base text-soot-2">
+              Please wait while it is sent to the Sui network.
+            </p>
+          </div>
+        )}
+
+        {transferStep === 'success' && transferResult && (
+          <div>
+            <Notice tone="done" role="status" title="Transfer sent">
+              <p>
+                {transferForm.amount} {transferForm.selectedToken} has been sent successfully.
+              </p>
+            </Notice>
+
+            {transferResult.digest && (
+              <div className="mt-5">
+                <p className="text-[15px] text-soot-2">Transfer reference</p>
+                <div className="mt-1 flex items-start justify-between gap-3">
+                  <span className="break-all font-mono text-sm text-soot">
+                    {transferResult.digest}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(transferResult.digest || '')}
+                    className={`-mt-2.5 shrink-0 ${iconButtonClass}`}
+                    aria-label="Copy transfer reference"
+                  >
+                    <Copy aria-hidden className="h-5 w-5" />
+                  </button>
+                </div>
+                <a
+                  href={`https://${getCurrentNetwork() === 'mainnet' ? '' : 'testnet.'}suivision.xyz/txblock/${transferResult.digest}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex min-h-[44px] items-center gap-2 text-base font-semibold text-soot underline decoration-slate-300 underline-offset-4 hover:decoration-soot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  View on explorer
+                  <ExternalLink aria-hidden className="h-4 w-4" />
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+      </Sheet>
 
       {/* Transaction History Modal */}
       <Dialog.Root open={isTransactionHistoryOpen} onOpenChange={setIsTransactionHistoryOpen}>

@@ -7,7 +7,8 @@ import { sansFont, serifFont } from './fonts';
 import { focusRing } from './ui';
 
 export type SiteNavLink = { href: string; label: string };
-export type SiteAction = { label: string; href?: string; onClick?: () => void };
+/** `quiet` on pages whose own stage carries the gold action (one gold per screen). */
+export type SiteAction = { label: string; href?: string; onClick?: () => void; quiet?: boolean };
 
 type Props = {
   links: SiteNavLink[];
@@ -33,7 +34,7 @@ function goToAnchor(hash: string) {
 }
 
 /**
- * Apple-style global bar for the public site: one 52px row, transparent at
+ * Global bar for the public site: one 52px row, transparent at
  * the top of the page and frosted (blur + saturate) with a hairline once it
  * scrolls. Desktop carries links + controls inline; below `md` everything
  * folds into a full-screen sheet whose rows settle in with a short stagger.
@@ -88,21 +89,24 @@ export default function SiteHeader({ links, primary, controls, sheetExtras }: Pr
           unoptimized
         />
       </span>
-      <span className="flex items-baseline gap-1.5">
-        <span className={`${serifFont.className} text-[1.5rem] leading-none tracking-[-0.03em] text-mist`}>
+      <span aria-hidden className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className={`${serifFont.className} text-[1.5rem] font-semibold leading-none text-mist`}>
           Njangi
         </span>
-        <span className="text-[0.58rem] font-semibold uppercase tracking-[0.3em] text-gold">
-          On-chain
-        </span>
+        <span className="text-[14px] font-semibold leading-none text-gold">On-Chain</span>
       </span>
       <span className="sr-only">Njangi On-Chain home</span>
     </Link>
   );
 
   const action = (size: 'sm' | 'lg') => {
-    const cls = `inline-flex items-center justify-center gap-1 rounded-full bg-gold font-medium text-[#1d1d1f] transition-colors duration-200 hover:bg-[#f0bd5e] active:scale-[0.97] ${
-      size === 'lg' ? 'h-12 w-full text-[17px]' : 'h-8 px-3.5 text-[12px]'
+    // The bar's pill is 40px tall; its ::after widens the touch target to 48px.
+    const cls = `relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors duration-200 active:scale-[0.97] ${
+      primary.quiet && size === 'sm'
+        ? 'border border-white/30 text-mist hover:bg-white/10'
+        : 'bg-gold text-soot hover:bg-[#f0bd5e]'
+    } ${
+      size === 'lg' ? 'min-h-[52px] w-full text-[17px]' : "h-10 px-4 text-[15px] after:absolute after:-inset-1 after:content-['']"
     } ${focusRing}`;
     const content = (
       <>
@@ -131,8 +135,8 @@ export default function SiteHeader({ links, primary, controls, sheetExtras }: Pr
   const navLink = (link: SiteNavLink, variant: 'bar' | 'sheet') => {
     const cls =
       variant === 'bar'
-        ? `rounded text-[13px] text-mist-2 transition-colors duration-200 hover:text-mist ${focusRing}`
-        : `block rounded py-2.5 text-[28px] font-semibold leading-tight tracking-[0.007em] text-mist ${focusRing}`;
+        ? `rounded py-2 text-[15px] text-mist-2 transition-colors duration-200 hover:text-mist ${focusRing}`
+        : `block rounded py-3 font-display text-[28px] font-semibold leading-tight text-mist ${focusRing}`;
     if (link.href.startsWith('#')) {
       return (
         <a
@@ -163,13 +167,13 @@ export default function SiteHeader({ links, primary, controls, sheetExtras }: Pr
   return (
     <header className="fixed inset-x-0 top-0 z-40">
       <div
-        className={`border-b transition-[background-color,border-color,backdrop-filter] duration-500 ${
+        className={`border-b transition-[background-color,border-color,backdrop-filter] duration-300 ${
           scrolled
-            ? 'border-white/[0.08] bg-black/70 backdrop-blur-xl backdrop-saturate-[1.8]'
+            ? 'border-night-line bg-night/90 backdrop-blur-md'
             : 'border-transparent bg-transparent'
         }`}
       >
-        <div className="mx-auto flex h-[52px] max-w-[1180px] items-center justify-between gap-6 px-5 sm:px-8">
+        <div className="mx-auto flex h-[52px] max-w-[1164px] items-center justify-between gap-4 px-5 sm:px-8">
           {wordmark()}
 
           <div className="hidden items-center gap-7 md:flex">
@@ -190,7 +194,7 @@ export default function SiteHeader({ links, primary, controls, sheetExtras }: Pr
               <Dialog.Trigger asChild>
                 <button
                   type="button"
-                  className={`relative -mr-2.5 flex h-11 w-11 items-center justify-center rounded-full ${focusRing}`}
+                  className={`relative -me-2.5 flex h-11 w-11 items-center justify-center rounded-full ${focusRing}`}
                   aria-label="Open menu"
                 >
                   {/* Two bars — Apple's menu glyph (the sheet's close is the X). */}
@@ -201,7 +205,7 @@ export default function SiteHeader({ links, primary, controls, sheetExtras }: Pr
               <Dialog.Portal>
                 <Dialog.Content
                   aria-describedby={undefined}
-                  className={`apple ${sansFont.variable} fixed inset-0 z-50 overflow-y-auto bg-black/[0.94] backdrop-blur-2xl focus:outline-none`}
+                  className={`apple ${sansFont.variable} fixed inset-0 z-50 overflow-y-auto bg-night focus:outline-none`}
                 >
                   <Dialog.Title className="sr-only">Menu</Dialog.Title>
                   {/* The sheet carries its own bar so the close control lives
@@ -211,7 +215,7 @@ export default function SiteHeader({ links, primary, controls, sheetExtras }: Pr
                     <Dialog.Close asChild>
                       <button
                         type="button"
-                        className={`relative -mr-2.5 flex h-11 w-11 items-center justify-center rounded-full ${focusRing}`}
+                        className={`relative -me-2.5 flex h-11 w-11 items-center justify-center rounded-full ${focusRing}`}
                         aria-label="Close menu"
                       >
                         <span aria-hidden className="absolute h-[1.5px] w-[17px] rotate-45 rounded-full bg-mist" />
@@ -235,7 +239,7 @@ export default function SiteHeader({ links, primary, controls, sheetExtras }: Pr
                     </nav>
 
                     <div
-                      className="rise mt-10 space-y-6 border-t border-white/[0.1] pt-8"
+                      className="rise mt-10 space-y-6 border-t border-night-line pt-8"
                       style={sheetRise(links.length)}
                     >
                       {sheetExtras?.(close)}

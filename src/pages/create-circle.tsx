@@ -1,25 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '../contexts/AuthContext';
 import * as Slider from '@radix-ui/react-slider';
-import * as Select from '@radix-ui/react-select';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { priceService } from '../services/price-service';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { ZkLoginClient, ZkLoginError } from '../services/zkLoginClient';
 import {
+  DEFAULT_AWAY_PERIOD_FLOOR_DAYS,
   MAX_AWAY_PERIOD_DAYS,
   autoReleaseDelayMsToDays,
   daysToAutoReleaseDelayMs,
   getDefaultAwayPeriodMs,
+  getMinimumAutoReleaseDelayMs,
   type AutoReleaseCycleLength,
 } from '../lib/auto-release';
 import {
   AWAY_PROTECTION_COPY,
   awayPeriodAfterCadenceChange,
-  awayPeriodFloorBadge,
-  awayPeriodHint,
   awayPeriodPresets,
   awayPeriodValidationError,
   awayProtectionSteps,
@@ -84,8 +83,28 @@ import {
   deriveSecurityDeposit,
   isOfferedFrequency,
   payoutCadenceHint,
+  payoutSpacingDays,
+  MIN_ROUND_WINDOW_DAYS,
   type QuickStartFrequency,
 } from '../lib/circle-quick-start';
+import { COLLECT_SENTENCE, circleScheduleSummary } from '../lib/circle-schedule-summary';
+import { ChevronRight } from 'lucide-react';
+import { Screen, StageHeader, Section, Notice, More, Button, buttonClass } from '../components/njangi';
+import {
+  BottomBar,
+  ChoiceCard,
+  CirclePreview,
+  Question,
+  ReviewRow,
+  StepProgress,
+  SettingBlock,
+  Stepper,
+  fieldClass,
+  settingChipClass,
+  settingFieldClass,
+  settingHelpClass,
+  settingLabelClass,
+} from '../components/create/parts';
 import { tIn, textLocaleFor } from '../lib/i18n';
 import { rememberPostLoginDestination } from '../lib/post-login-redirect';
 import { trackFunnel } from '../lib/funnel-events';
@@ -468,6 +487,22 @@ export default function CreateCircle() {
   const goalPoolsEnabled = isGoalPoolsEnabled();
   // Two screens: 0 = set up (one form), 1 = invite (the circle exists).
   const [currentStep, setCurrentStep] = useState(0);
+  // Set-up is asked one question at a time. This is only which question is on
+  // screen: every answer lives in formData, and nothing is sent until the
+  // review's "Create circle" runs handleSubmit.
+  const [wizardIndex, setWizardIndex] = useState(0);
+  const [stepHint, setStepHint] = useState<string | null>(null);
+  // A review line was tapped: the next Continue goes back to the review.
+  const [returnToReview, setReturnToReview] = useState(false);
+  // Why the number of people was changed for the organizer, when it was.
+  const [membersNote, setMembersNote] = useState<string | null>(null);
+  // What was last typed in the amount field: a typed 0 leaves the field
+  // empty again, so the field itself cannot tell 0 from nothing.
+  const amountTypedRef = useRef('');
+  // When the people field last corrected itself on losing focus.
+  const membersCorrectedAtRef = useRef(0);
+  const questionRef = useRef<HTMLHeadingElement>(null);
+  const problemsRef = useRef<HTMLDivElement>(null);
   const [useCustomDeposit, setUseCustomDeposit] = useState(false);
   // "More settings" reveals the controls the quick path derives for you.
   const [showMoreSettings, setShowMoreSettings] = useState(false);
@@ -1425,170 +1460,546 @@ The Njangi On-Chain Team`;
     };
   }, [userAddress]);
 
+  // A new question starts at the top of the screen, and a screen reader hears
+  // it. The name and amount fields take the focus themselves (autoFocus).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo(0, 0);
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement)) questionRef.current?.focus({ preventScroll: true });
+  }, [wizardIndex, currentStep, formData.cycleType]);
+
+  // "Create circle" sits in the bar at the bottom; what stopped it shows above.
+  useEffect(() => {
+    if (error || validationErrors.length > 0) {
+      problemsRef.current?.scrollIntoView({ block: 'center' });
+    }
+  }, [error, validationErrors]);
+
   if (authLoading || !isAuthenticated) {
     return null;
   }
 
-  const stepDefinitions = [
-    {
-      label: t('create.step.setup.label'),
-      title: t('create.step.setup.title'),
-      description: t('create.step.setup.description'),
-    },
-    {
-      label: t('create.step.invites.label'),
-      title: t('create.step.invites.title'),
-      description: t('create.step.invites.description'),
-    },
+  // --- Presentation only below: the guided set-up -------------------------
+  // English gets the guided wording; the other languages keep the strings
+  // they already have until the new ones are translated (src/lib/i18n.ts).
+  // A language that only falls back to the English string gets the new one.
+  const say = (en: string, key?: string, vars?: Record<string, string | number>) => {
+    if (locale === 'en' || !key) return en;
+    const translated = t(key, vars);
+    return translated === tIn('en', key, vars) ? en : translated;
+  };
+
+  type WizardStep = 'kind' | 'name' | 'amount' | 'people' | 'pace' | 'deposit' | 'review';
+  const wizardSteps: WizardStep[] = [
+    // "What are you starting?" is only a question when there are two answers.
+    ...(goalPoolsEnabled ? (['kind'] as const) : []),
+    'name',
+    'amount',
+    'people',
+    'pace',
+    'deposit',
+    'review',
   ];
-  const currentStepMeta = stepDefinitions[currentStep] ?? stepDefinitions[0];
-  const shellCardClass =
-    'rounded-[32px] border border-[#ddd5c9] bg-white/88 shadow-[0_30px_90px_-62px_rgba(15,23,42,0.42)] backdrop-blur';
-  const sectionCardClass =
-    'rounded-[24px] border border-[#e7dfd4] bg-[#fbfaf7] p-4 shadow-[0_24px_70px_-58px_rgba(15,23,42,0.28)] sm:p-5';
-  const primaryActionClass =
-    'inline-flex items-center justify-center rounded-full bg-slate-950 px-5 py-3 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2';
-  const secondaryActionClass =
-    'inline-flex items-center justify-center rounded-full border border-stone-300 bg-white px-5 py-3 text-sm font-medium text-slate-700 transition hover:border-stone-400 hover:bg-stone-50 focus:outline-none focus:ring-2 focus:ring-stone-300 focus:ring-offset-2';
-  const stepChipBaseClass =
-    'rounded-[22px] border px-4 py-3 text-left transition-colors';
-  const stepLabelClass =
-    'text-[11px] font-semibold uppercase tracking-[0.22em] text-[#717784]';
+  const wizardStep = wizardSteps[Math.min(wizardIndex, wizardSteps.length - 1)];
+  const isGoal = formData.cycleType === 'smart-goal';
+  const goToStep = (step: WizardStep) => {
+    setStepHint(null);
+    setWizardIndex(Math.max(0, wizardSteps.indexOf(step)));
+  };
+  // From a line of the review: change that one answer, then come back.
+  const editFromReview = (step: WizardStep) => {
+    setReturnToReview(true);
+    goToStep(step);
+  };
+  const goBack = () => {
+    setStepHint(null);
+    setReturnToReview(false);
+    setWizardIndex((index) => Math.max(0, index - 1));
+  };
+  // The contract takes 3 to 20 people; a number outside that is moved to the
+  // nearest end, and this says so.
+  const membersClampNote = (raw: number): string | null => {
+    if (raw === clampMembers(raw)) return null;
+    return raw > MAX_MEMBERS
+      ? `A circle can have at most ${MAX_MEMBERS} people.`
+      : `A circle needs at least ${MIN_MEMBERS} people.`;
+  };
+  // Continue only checks that the question on screen has an answer, in the
+  // words validateFormData uses; the full validation still runs on submit.
+  const goNext = () => {
+    if (wizardStep === 'name' && !formData.name.trim()) {
+      setStepHint('Give your circle a name to continue.');
+      return;
+    }
+    if (wizardStep === 'amount' && !(formData.contributionAmountLocal > 0)) {
+      // A typed 0 (or less) is not a missing answer: say what is wrong with it.
+      const typed = amountTypedRef.current.trim();
+      setStepHint(
+        typed !== '' || formData.contributionAmountLocal < 0
+          ? 'Enter an amount above 0.'
+          : 'Enter how much each person puts in to continue.',
+      );
+      return;
+    }
+    if (wizardStep === 'people') {
+      const note = membersClampNote(formData.numberOfMembers);
+      handleInputChange('numberOfMembers', clampMembers(formData.numberOfMembers));
+      if (note) {
+        // Show the corrected number and the reason before moving on.
+        setMembersNote(note);
+        return;
+      }
+      // Tapping Continue takes the focus off the field, which corrects the
+      // number an instant before this runs: stay so the reason can be read.
+      if (membersNote && Date.now() - membersCorrectedAtRef.current < 600) {
+        membersCorrectedAtRef.current = 0;
+        return;
+      }
+    }
+    setStepHint(null);
+    if (returnToReview) {
+      setReturnToReview(false);
+      setWizardIndex(wizardSteps.indexOf('review'));
+      return;
+    }
+    setWizardIndex((index) => Math.min(wizardSteps.length - 1, index + 1));
+  };
+  // Enter (or "Next" on a phone keyboard) moves to the next question; only the
+  // review and the shared-goal form reach handleSubmit.
+  const onFormSubmit = (event: React.FormEvent) => {
+    if (!isGoal && wizardStep !== 'review') {
+      event.preventDefault();
+      goNext();
+      return;
+    }
+    void handleSubmit(event);
+  };
 
-  return (
-    <div className="min-h-screen bg-[#f6f3ee] text-[#171923]">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[440px] bg-[radial-gradient(circle_at_top_left,_rgba(108,122,147,0.16),_transparent_34%),radial-gradient(circle_at_85%_10%,_rgba(218,204,178,0.28),_transparent_24%),linear-gradient(180deg,_rgba(255,255,255,0.58)_0%,_rgba(246,243,238,0)_72%)]" />
-      <main className="relative mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => router.push('/dashboard')}
-            className={secondaryActionClass}
-          >
-            <svg
-              className="mr-2 h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
+  // What the answers so far add up to, for the picture and the review.
+  const seatCount = clampMembers(formData.numberOfMembers);
+  // The member whose turn it is pays nothing in their own round (the contract
+  // refuses it), so a round's pot is everyone else's share.
+  const payersPerRound = Math.max(seatCount - 1, 1);
+  const hasShare = formData.contributionAmountLocal > 0;
+  const shareText = hasShare ? formatCurrency(formData.contributionAmountLocal, formData.selectedCurrency) : null;
+  const shareInCoin = hasShare
+    ? formatCreateCoinAmount({ coin: circleCoin, usd: formData.contributionAmountUSD, sui: formData.contributionAmount })
+    : null;
+  const potText = hasShare
+    ? formatCurrency(formData.contributionAmountLocal * payersPerRound, formData.selectedCurrency)
+    : null;
+  const potInCoin = hasShare
+    ? `≈ ${formatCreateCoinAmount({
+        coin: circleCoin,
+        usd: formData.contributionAmountUSD * payersPerRound,
+        sui: formData.contributionAmount * payersPerRound,
+      })}`
+    : null;
+  const depositText =
+    formData.securityDepositLocal > 0 ? formatCurrency(formData.securityDepositLocal, formData.selectedCurrency) : null;
+  // When rounds fall due and how long a lap takes, from the same helper the
+  // circle page uses (circle-schedule-summary.ts): the contract's own spacing.
+  const schedule = circleScheduleSummary({
+    cycleLength: CYCLE_LENGTH_MAP[formData.cycleLength],
+    cycleDay: cycleDayOfMonth,
+    members: seatCount,
+    started: 'never-started',
+  });
+  const paceWords = schedule.roundsDue.charAt(0).toLowerCase() + schedule.roundsDue.slice(1);
+  const payLine = `Each person pays ${shareText ?? 'their share'} ${paceWords}`;
+  const lapLine = schedule.fullTurn
+    ? schedule.fullTurn.replace('Everyone gets one turn in', 'Everyone has collected once after')
+    : null;
+  // A lap shorter than a week per person cannot happen: each round gives
+  // members a week to pay, so the week sets the pace instead.
+  const lapSpacing = payoutSpacingDays(formData.cycleLength, seatCount);
+  const weekSetsThePace = lapSpacing !== null && lapSpacing < MIN_ROUND_WINDOW_DAYS;
+  const previewSentence = hasShare
+    ? `${seatCount} people take turns. Each round, ${payersPerRound} put in ${shareText} and the other one collects ${potText}.`
+    : `${seatCount} people take turns to collect the pot.`;
+  const potNote = 'pot each round';
+  // What each "how fast" choice really sets (circle-quick-start.ts).
+  const PACE_LABELS: Record<string, string> = {
+    weekly: 'A round every week',
+    monthly: 'Everyone in a month',
+    quarterly: 'Everyone in 3 months',
+  };
+  const stepNumber = Math.min(wizardIndex, wizardSteps.length - 1) + 1;
+  // Why the recommended away period is the number it is (auto-release.ts:
+  // at least 60 days, and at least twice the pace plus a late-round allowance).
+  const awayPaceDays = autoReleaseDelayMsToDays(getMinimumAutoReleaseDelayMs(formData.cycleLength));
+  const awayLateAllowanceDays = defaultAwayPeriodDays - 2 * awayPaceDays;
+  const awayPaceName = PACE_LABELS[formData.cycleLength];
+  const awayPeriodReason =
+    defaultAwayPeriodDays > DEFAULT_AWAY_PERIOD_FLOOR_DAYS && awayLateAllowanceDays > 0
+      ? `We recommend ${defaultAwayPeriodDays} days, which is also the shortest you can set here: twice this circle’s pace (${
+          awayPaceName ? `“${awayPaceName}”, ` : ''
+        }${awayPaceDays} days) plus ${awayLateAllowanceDays} days in case a round runs late. That way a late payment never looks like you’re away.`
+      : `We recommend ${defaultAwayPeriodDays} days, which is also the shortest you can set here, so a late payment never looks like you’re away.`;
+  const awayReviewNote = `If ${selectedAutoReleaseDelayDays} days pass without you starting the circle, opening a round or starting a new lap, your members can stop it and everyone gets their security deposit back.${
+    selectedAutoReleaseDelayDays === defaultAwayPeriodDays ? ' This is the shortest period this pace allows.' : ''
+  }`;
+  // Opens More settings at the away period, where it is explained and set.
+  const openAwaySettings = () => {
+    setShowMoreSettings(true);
+    if (typeof window === 'undefined') return;
+    window.setTimeout(() => {
+      document.getElementById('create-away-period')?.scrollIntoView({ block: 'start' });
+    }, 60);
+  };
+  const optionClass = (selected: boolean) =>
+    `flex min-h-[64px] items-center justify-center rounded-2xl border px-2 py-2.5 text-center text-[15px] font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold disabled:cursor-not-allowed disabled:opacity-50 ${
+      selected ? 'border-soot bg-soot text-paper' : 'border-slate-300 bg-white text-soot hover:border-soot'
+    }`;
+
+  const problems = (error || validationErrors.length > 0) && (
+    <div ref={problemsRef} className="space-y-3">
+      {error && (
+        <Notice tone="danger" role="alert" title="This did not go through">
+          {error}
+        </Notice>
+      )}
+      {validationErrors.length > 0 && (
+        <Notice tone="attention" role="alert" title="Please fix the following issues:">
+          <ul className="mt-1 list-disc ps-5">
+            {validationErrors.map((error, index) => (
+              <li key={index}>{error}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+    </div>
+  );
+
+  if (currentStep !== 0) {
+    // The circle exists. One thing to do here: send the link to the group.
+    return (
+      <Screen
+        width="narrow"
+        stage={
+          <>
+            <StageHeader
+              title={formData.name.trim() ? t('create.doneTitle', { name: formData.name.trim() }) : t('create.doneTitleNoName')}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
+              {say('Now invite people. Anyone who opens this link can ask to join, and you decide who gets in.', 'create.doneBody')}
+            </StageHeader>
+            <div className="mt-6">
+              <CirclePreview
+                band
+                seats={seatCount}
+                name=""
+                pot={potText}
+                potNote={potNote}
+                potInCoin={potInCoin}
+                sentence={`${seatCount - 1} open chairs to fill.`}
+                bandNote={`${seatCount - 1} open chairs to fill.`}
               />
-            </svg>
-            {t('create.backToDashboard')}
-          </button>
-          <span className="inline-flex items-center rounded-full border border-[#dfe5ef] bg-white px-3 py-2 text-sm font-medium text-[#51627b]">
-            {t('create.stepCounter', {
-              current: currentStep + 1,
-              total: stepDefinitions.length,
-            })}
-          </span>
-        </div>
-
-        <div className={`${shellCardClass} overflow-hidden`}>
-          <div className="border-b border-[#e7dfd4] bg-[linear-gradient(135deg,rgba(243,246,251,0.95),rgba(251,250,247,0.9))] px-5 py-6 sm:px-8 sm:py-8">
-            <div className="max-w-3xl">
-              <p className={stepLabelClass}>{t('create.eyebrow')}</p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-[#171923] sm:text-[2.45rem]">
-                {currentStepMeta.title}
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#5f6674] sm:text-base">
-                {currentStepMeta.description}
-              </p>
             </div>
+          </>
+        }
+      >
+        <Section title={say('Send the invite link', 'create.step.invites.label')}>
+          {/* The finish line. The circle exists; the one thing an organizer
+              needs from this screen is the link to forward to their group,
+              so it is resolved on entry (from the creation digest) and
+              shown first: no "fetch manually" scavenger hunt. */}
+          {inviteLink ? (
+            <div className="space-y-3">
+              <a
+                href={buildWhatsAppShareUrl(
+                  t('create.whatsappText', { name: formData.name, link: inviteLink }),
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackFunnel('invite_link_shared')}
+                className={buttonClass({ tone: 'gold', full: true })}
+              >
+                {t('create.shareWhatsApp')}
+              </a>
+              <Button tone="quiet" full onClick={copyInviteLink}>
+                {t('create.copyInvite')}
+              </Button>
+              <input
+                type="text"
+                readOnly
+                value={inviteLink}
+                onFocus={(e) => e.currentTarget.select()}
+                aria-label="Invite link"
+                dir="ltr"
+                className="block min-h-[48px] w-full rounded-2xl border border-paper-line bg-paper-sunk px-4 text-[15px] text-soot-2 focus:border-soot focus:outline-none focus:ring-2 focus:ring-gold"
+              />
+            </div>
+          ) : linkResolveFailed ? (
+            <Notice
+              tone="attention"
+              role="alert"
+              action={
+                <Button size="sm" onClick={() => void resolveInviteLink()}>
+                  {t('create.linkRetry')}
+                </Button>
+              }
+            >
+              {t('create.linkFailed')}
+            </Notice>
+          ) : (
+            <p className="flex min-h-[52px] items-center text-base text-soot-2" role="status">
+              {t('create.linkPending')}
+            </p>
+          )}
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {stepDefinitions.map((step, index) => {
-                const isActive = index === currentStep;
-                const isCompleted = index < currentStep;
+          {/* An already-running group has one more step than a new one:
+              the history can only be recorded once every member is in and
+              the payout order is set, so it lives on the manage page
+              rather than here. Point at it, or it gets missed and the
+              circle starts over from position one. */}
+          {formData.isMigrating && (
+            <div className="mt-6">
+              <Notice
+                tone="info"
+                title="Next, for a circle already running"
+                action={
+                  createdCircleId ? (
+                    <Button size="sm" onClick={() => router.push(`/circle/${createdCircleId}/manage`)}>
+                      Go to circle management
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <p>
+                  Once everyone has joined and you have set the payout order,
+                  open <span className="font-semibold">Circle history</span> on
+                  the manage page to record who has already collected and whose
+                  turn is next. Each member confirms it, and then the circle
+                  picks up where your group left off.
+                </p>
+              </Notice>
+            </div>
+          )}
+        </Section>
 
-                return (
-                  <div
-                    key={step.label}
-                    className={`${stepChipBaseClass} ${
-                      isActive
-                        ? 'border-[#d5dde8] bg-white text-[#171923]'
-                        : isCompleted
-                          ? 'border-[#cfe2d5] bg-[#eef7f0] text-[#24553a]'
-                          : 'border-[#e3dbcf] bg-[#fbfaf7] text-[#6b7280]'
+        <Section title="What happens next">
+          <ol className="space-y-3 text-base leading-relaxed">
+            <li className="flex gap-3"><span className="font-semibold">1.</span><span>People open the link and ask to join.</span></li>
+            <li className="flex gap-3"><span className="font-semibold">2.</span><span>You say yes to the people you know, on the circle&apos;s page.</span></li>
+            <li className="flex gap-3"><span className="font-semibold">3.</span><span>Each member puts down the security deposit, then you start the circle.</span></li>
+          </ol>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <Button tone="ink" onClick={openCreatedCircle} disabled={!createdCircleId}>
+              {t('create.openCircle')}
+            </Button>
+            <Button tone="quiet" onClick={finishToDashboard}>
+              {t('create.backToDashboard')}
+            </Button>
+          </div>
+        </Section>
+
+        {/* Email / phone invites are the long way round; the link above
+            is how a njangi actually gets shared. Keep them, folded. */}
+        <More summary={t('create.moreInviteOptions')}>
+              {/* Direct Invites Section */}
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-3 sm:space-y-0">
+                  <h3 className="text-lg font-medium text-[#171923]">Direct Invites</h3>
+                  <div className="flex items-center space-x-2 rounded-full border border-[#e3dbcf] bg-white p-1">
+                    <button
+                      type="button"
+                      onClick={() => setInviteType('email')}
+                      className={`rounded-full px-3 py-1.5 text-base font-medium transition-colors ${
+                        inviteType === 'email'
+                          ? 'bg-[#1d2533] text-white'
+                          : 'text-[#667085] hover:text-[#171923]'
+                      }`}
+                    >
+                      Email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInviteType('phone')}
+                      className={`rounded-full px-3 py-1.5 text-base font-medium transition-colors ${
+                        inviteType === 'phone'
+                          ? 'bg-[#1d2533] text-white'
+                          : 'text-[#667085] hover:text-[#171923]'
+                      }`}
+                    >
+                      Phone
+                    </button>
+                  </div>
+                </div>
+
+                {/* Email functionality note */}
+                {inviteType === 'email' && (
+                  <div className="rounded-[20px] border border-[#dbe2ec] bg-[#f3f6fb] p-4">
+                    <div className="flex items-start">
+                      <svg className="mr-2 mt-0.5 h-5 w-5 flex-shrink-0 text-[#70819a]" fill="none" viewBox="0 0 20 20" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <div className="min-w-0 text-base text-[#5f6674]">
+                        <p className="font-medium text-[#171923]">Email Invites</p>
+                        <p className="mt-1">Email invites open in your default email client with a pre-written message containing the circle details and the join link.</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Invite Input */}
+                <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
+                  <div className="flex-grow">
+                    <label htmlFor="invite-input" className="sr-only">
+                      {inviteType === 'email' ? 'Email address' : 'Phone number'}
+                    </label>
+                    <input
+                      type={inviteType === 'email' ? 'email' : 'tel'}
+                      id="invite-input"
+                      value={inviteInput}
+                      onChange={(e) => setInviteInput(e.target.value)}
+                      onKeyPress={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addInviteMember();
+                        }
+                      }}
+                      placeholder={inviteType === 'email' ? 'Enter email address' : 'Enter phone number'}
+                      className="block w-full min-h-[52px] rounded-2xl border-slate-300 px-4 focus:border-blue-500 focus:ring-blue-500 text-base"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addInviteMember}
+                    disabled={!inviteInput.trim()}
+                    className={`w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-md text-base font-medium text-white transition-colors ${
+                      inviteInput.trim()
+                        ? 'bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500'
+                        : 'bg-gray-400 cursor-not-allowed'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold">{step.label}</p>
-                      <span
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
-                          isActive
-                            ? 'bg-[#1d2533] text-white'
-                            : isCompleted
-                              ? 'bg-[#24553a] text-white'
-                              : 'bg-white text-[#6b7280]'
-                        }`}
-                      >
-                        {index + 1}
+                    Add
+                  </button>
+                </div>
+
+                {/* Invite List */}
+                {inviteMembers.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 mb-3">
+                      <span className="text-base font-medium text-gray-700">
+                        Added Members ({inviteMembers.length})
                       </span>
+                      {inviteMembers.some(member => member.type === 'email' && member.status === 'pending') && createdCircleId && (
+                        <button
+                          type="button"
+                          onClick={sendAllEmailInvites}
+                          className="inline-flex items-center px-3 py-1.5 border border-transparent text-sm font-medium rounded text-blue-700 bg-blue-100 hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
+                        >
+                          <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                          </svg>
+                          Send All Email Invites
+                        </button>
+                      )}
                     </div>
+                    {inviteMembers.map((member, index) => (
+                      <div
+                        key={index}
+                        className="flex items-center justify-between py-3 px-3 bg-gray-50 rounded-md"
+                      >
+                        <div className="flex items-center space-x-3 min-w-0 flex-1">
+                          <span className="text-gray-500 flex-shrink-0">
+                            {member.type === 'email' ? (
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                              </svg>
+                            ) : (
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                              </svg>
+                            )}
+                          </span>
+                          <span className="text-base font-medium text-gray-900 truncate">{member.value}</span>
+                        </div>
+                        <div className="flex items-center space-x-2 flex-shrink-0">
+                          {member.type === 'email' && member.status === 'pending' && createdCircleId && (
+                            <button
+                              type="button"
+                              onClick={() => sendEmailInvite(member.value)}
+                              className="text-sm text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap"
+                            >
+                              Send Email
+                            </button>
+                          )}
+                          <span className={`text-sm whitespace-nowrap ${
+                            member.status === 'sent' ? 'text-green-600' :
+                            member.status === 'error' ? 'text-red-600' :
+                            'text-gray-500'
+                          }`}>
+                            {member.status === 'sent' ? 'Sent' :
+                             member.status === 'error' ? 'Failed' :
+                             'Pending'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeInviteMember(index)}
+                            className="text-gray-400 hover:text-red-500 p-1"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
+                )}
+              </div>
+        </More>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen
+      width="wide"
+      stage={
+        <>
+          <StageHeader
+            back={{ href: '/dashboard', label: t('create.backToDashboard') }}
+            title={isGoal ? 'Start a shared goal' : say('Start a circle', 'create.eyebrow')}
+          />
+          {!isGoal && (
+            <>
+              <div className="mt-5 max-w-xl">
+                <StepProgress
+                  current={stepNumber}
+                  total={wizardSteps.length}
+                  label={t('create.stepCounter', { current: stepNumber, total: wizardSteps.length })}
+                />
+              </div>
+              {wizardStep !== 'kind' && (
+                <div className="mt-6 lg:hidden">
+                  <CirclePreview
+                    band
+                    seats={seatCount}
+                    name={formData.name.trim()}
+                    pot={potText}
+                    potNote={potNote}
+                    potInCoin={potInCoin}
+                    sentence={previewSentence}
+                    bandNote={`${seatCount} people, ${shareText} each, ${paceWords}`}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-16">
+        <form onSubmit={onFormSubmit} noValidate className={`max-w-xl lg:pb-0 ${!isGoal && wizardStep === 'review' ? '' : 'pb-24'}`}>
+          <div className="space-y-4 empty:hidden [&:not(:empty)]:mb-8">
+            <LaunchLimitsNotice account={userAddress} goal={formData.cycleType === 'smart-goal'} />
           </div>
 
-          <div className="p-5 sm:p-8">
-          {currentStep === 0 ? (
-            <form onSubmit={handleSubmit} className="space-y-8">
-              {/* The page header above already carries the title; this card
-                  only appears when the organizer took the "already running"
-                  door, so the screen says so. (The goal-pot branch has its
-                  own banner below.) */}
-              {formData.cycleType === 'rotational' && formData.isMigrating && (
-                <div className={sectionCardClass}>
-                  <p className={stepLabelClass}>Already running</p>
-                  <p className="mt-2 text-sm leading-6 text-[#5f6674]">{t('create.altMigratingOn')}</p>
-                </div>
-              )}
-
-              <LaunchLimitsNotice account={userAddress} goal={formData.cycleType === 'smart-goal'} />
-
-              {/* Error Display */}
-              {error && (
-                <div className="rounded-[22px] border border-red-200 bg-red-50/90 p-4">
-                  <div className="flex">
-                    <div className="flex-shrink-0">
-                      <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                      </svg>
-                    </div>
-                    <div className="ml-3">
-                      <h3 className="text-sm font-medium text-red-800">Error</h3>
-                      <p className="text-sm text-red-700 mt-1">{error}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-              {validationErrors.length > 0 && (
-                <div className="rounded-[22px] border border-amber-200 bg-amber-50/90 p-4">
-                  <div className="flex">
-                    <div className="flex-shrink-0">
-                      <svg className="h-5 w-5 text-amber-500" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                      </svg>
-                    </div>
-                    <div className="ml-3">
-                      <h3 className="text-sm font-medium text-amber-900">Please fix the following issues:</h3>
-                      <ul className="mt-2 list-disc list-inside text-sm text-amber-800">
-                        {validationErrors.map((error, index) => (
-                          <li key={index}>{error}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {formData.cycleType === 'smart-goal' ? (
+          {formData.cycleType === 'smart-goal' ? (
+            <>
               <div className="space-y-8">
                 {/* Intro banner */}
                 <div className="rounded-[24px] border border-emerald-200/70 bg-gradient-to-br from-emerald-50 to-[#fbfaf7] p-5">
@@ -1598,7 +2009,7 @@ The Njangi On-Chain Team`;
                       <h3 className={`${goalDisplayFont.className} text-xl font-semibold text-[#0f5132]`}>
                         Pool money with friends &mdash; and watch the pot grow
                       </h3>
-                      <p className="mt-1 text-sm leading-6 text-[#3f6b54]">
+                      <p className="mt-1 text-base leading-6 text-[#3f6b54]">
                         Everyone chips in toward one shared goal. Track every contribution as your pot
                         fills up, and celebrate together the moment you hit it.
                       </p>
@@ -1609,12 +2020,12 @@ The Njangi On-Chain Team`;
                 {/* Goal description + emoji */}
                 <div className="space-y-2">
                   <div className="flex items-center flex-wrap">
-                    <label htmlFor="goal-name" className="block text-sm font-medium text-gray-700">
+                    <label htmlFor="goal-name" className="block text-base font-medium text-gray-700">
                       Goal Description
                     </label>
                     <InfoTooltip>
                       <p>What are you all saving for?</p>
-                      <p className="text-gray-300 text-xs mt-1">Example: Family Reunion 2026</p>
+                      <p className="text-gray-300 text-sm mt-1">Example: Family Reunion 2026</p>
                     </InfoTooltip>
                   </div>
                   <div className="flex items-stretch gap-2">
@@ -1622,7 +2033,7 @@ The Njangi On-Chain Team`;
                       <button
                         type="button"
                         onClick={() => setShowEmojiPicker((v) => !v)}
-                        className="flex h-full min-w-[3rem] items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-2xl shadow-sm transition duration-100 hover:bg-gray-50 hover:scale-105 active:scale-95"
+                        className="flex h-full min-w-[3rem] items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-2xl transition duration-100 hover:bg-gray-50 hover:scale-105 active:scale-95"
                         aria-label="Pick a goal emoji"
                       >
                         {formData.goalEmoji || '🎯'}
@@ -1652,7 +2063,7 @@ The Njangi On-Chain Team`;
                       required
                       value={formData.name}
                       onChange={(e) => handleInputChange('name', e.target.value)}
-                      className="block w-full flex-1 rounded-md border-gray-300 bg-white shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
+                      className="block w-full flex-1 min-h-[52px] rounded-2xl border-slate-300 px-4 bg-white focus:border-emerald-500 focus:ring-emerald-500"
                       placeholder="e.g. Family Reunion 2026"
                     />
                   </div>
@@ -1661,11 +2072,11 @@ The Njangi On-Chain Team`;
                 {/* The shared goal — amount or date — with a live growing-pot preview */}
                 <div className="rounded-[24px] border border-[#e6dccd] bg-[#fcfaf6] p-5">
                   <div className="flex items-center flex-wrap">
-                    <h4 className="text-sm font-semibold text-gray-800">Set your shared goal</h4>
+                    <h4 className="text-base font-semibold text-gray-800">Set your shared goal</h4>
                     <InfoTooltip>
                       <p>Choose how the goal is defined</p>
-                      <p className="text-gray-300 text-xs mt-1">Reach an amount: pool toward a target total</p>
-                      <p className="text-gray-300 text-xs mt-1">Reach a date: keep chipping in until a deadline</p>
+                      <p className="text-gray-300 text-sm mt-1">Reach an amount: pool toward a target total</p>
+                      <p className="text-gray-300 text-sm mt-1">Reach a date: keep chipping in until a deadline</p>
                     </InfoTooltip>
                   </div>
 
@@ -1679,7 +2090,7 @@ The Njangi On-Chain Team`;
                           smartGoal: { ...(prev.smartGoal ?? { verificationRequired: false }), goalType: 'amount', verificationRequired: prev.smartGoal?.verificationRequired ?? false },
                         }))
                       }
-                      className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition duration-100 active:scale-[0.97] ${sgGoalType === 'amount' ? 'bg-slate-900 text-white shadow' : 'text-slate-600 hover:text-slate-900'}`}
+                      className={`flex-1 rounded-full px-4 py-2 text-base font-medium transition duration-100 active:scale-[0.97] ${sgGoalType === 'amount' ? 'bg-slate-900 text-white shadow' : 'text-slate-600 hover:text-slate-900'}`}
                     >
                       💰 Reach an amount
                     </button>
@@ -1691,7 +2102,7 @@ The Njangi On-Chain Team`;
                           smartGoal: { ...(prev.smartGoal ?? { verificationRequired: false }), goalType: 'date', verificationRequired: prev.smartGoal?.verificationRequired ?? false },
                         }))
                       }
-                      className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition duration-100 active:scale-[0.97] ${sgGoalType === 'date' ? 'bg-slate-900 text-white shadow' : 'text-slate-600 hover:text-slate-900'}`}
+                      className={`flex-1 rounded-full px-4 py-2 text-base font-medium transition duration-100 active:scale-[0.97] ${sgGoalType === 'date' ? 'bg-slate-900 text-white shadow' : 'text-slate-600 hover:text-slate-900'}`}
                     >
                       📅 Reach a date
                     </button>
@@ -1701,7 +2112,7 @@ The Njangi On-Chain Team`;
                     <div className="space-y-3">
                       {sgGoalType === 'amount' ? (
                         <div className="space-y-2">
-                          <label className="block text-sm font-medium text-gray-700">Target amount</label>
+                          <label className="block text-base font-medium text-gray-700">Target amount</label>
                           <div className="flex items-center space-x-2">
                             <span className="text-gray-500">{sgCurrencySymbol}</span>
                             <input
@@ -1728,17 +2139,17 @@ The Njangi On-Chain Team`;
                                 }
                               }}
                               placeholder={`How much do you want to pool in ${formData.selectedCurrency}?`}
-                              className="block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
+                              className="block w-full min-h-[52px] rounded-2xl border-slate-300 px-4 focus:border-emerald-500 focus:ring-emerald-500"
                               min="0"
                               step="1"
                             />
                             <span className="text-gray-500">{formData.selectedCurrency}</span>
                           </div>
-                          <p className="text-xs text-gray-500">{formData.smartGoal?.targetAmountUSD ? `= ${formData.smartGoal.targetAmountUSD.toFixed(2)} USDC. ` : ''}The goal is held and paid out in USDC.</p>
+                          <p className="text-sm text-gray-500">{formData.smartGoal?.targetAmountUSD ? `= ${formData.smartGoal.targetAmountUSD.toFixed(2)} USDC. ` : ''}The goal is held and paid out in USDC.</p>
 
                           {/* When the goal ends: every amount goal has a date */}
                           <div className="space-y-3 rounded-[14px] border border-[#e6dccd] bg-white/60 p-3">
-                                <label htmlFor="goal-by-date" className="block text-sm font-medium text-gray-700">
+                                <label htmlFor="goal-by-date" className="block text-base font-medium text-gray-700">
                                   Reach it by
                                 </label>
                                 <input
@@ -1750,11 +2161,11 @@ The Njangi On-Chain Team`;
                                   }
                                   min={goalDateInDays(1)}
                                   max={goalDateInDays(MAX_GOAL_DAYS)}
-                                  className="block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
+                                  className="block w-full min-h-[52px] rounded-2xl border-slate-300 px-4 focus:border-emerald-500 focus:ring-emerald-500"
                                 />
                                 <div className="space-y-2">
-                                  <p className="text-xs font-medium text-gray-600">If the date arrives before the goal:</p>
-                                  <label className="flex items-start gap-2 text-sm text-gray-700">
+                                  <p className="text-sm font-medium text-gray-600">If the date arrives before the goal:</p>
+                                  <label className="flex items-start gap-2 text-base text-gray-700">
                                     <input
                                       type="radio"
                                       name="byDateBehavior"
@@ -1766,7 +2177,7 @@ The Njangi On-Chain Team`;
                                     />
                                     <span><strong>Pay out what&apos;s there</strong> to the person receiving the pot</span>
                                   </label>
-                                  <label className="flex items-start gap-2 text-sm text-gray-700">
+                                  <label className="flex items-start gap-2 text-base text-gray-700">
                                     <input
                                       type="radio"
                                       name="byDateBehavior"
@@ -1783,7 +2194,7 @@ The Njangi On-Chain Team`;
                         </div>
                       ) : (
                         <div className="space-y-2">
-                          <label className="block text-sm font-medium text-gray-700">Target date</label>
+                          <label className="block text-base font-medium text-gray-700">Target date</label>
                           <input
                             type="date"
                             value={formData.smartGoal?.targetDate || ''}
@@ -1792,16 +2203,16 @@ The Njangi On-Chain Team`;
                             }}
                             min={goalDateInDays(7)}
                             max={goalDateInDays(MAX_GOAL_DAYS)}
-                            className="block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
+                            className="block w-full min-h-[52px] rounded-2xl border-slate-300 px-4 focus:border-emerald-500 focus:ring-emerald-500"
                           />
                           {sgDaysToDate != null && (
-                            <p className="text-xs text-gray-500">{sgDaysToDate} days to go</p>
+                            <p className="text-sm text-gray-500">{sgDaysToDate} days to go</p>
                           )}
                         </div>
                       )}
 
                       {/* How it works */}
-                      <div className="rounded-[16px] border border-[#dbe2ec] bg-[#f3f6fb] p-3 text-sm leading-6 text-[#51627b]">
+                      <div className="rounded-[16px] border border-[#dbe2ec] bg-[#f3f6fb] p-3 text-base leading-6 text-[#51627b]">
                         {sgGoalType === 'amount' ? (
                           sgTargetLocal > 0 ? (
                             <span>
@@ -1839,10 +2250,10 @@ The Njangi On-Chain Team`;
                 {/* Who receives the pot */}
                 <div className="space-y-2">
                   <div className="flex items-center flex-wrap">
-                    <label htmlFor="goal-beneficiary" className="block text-sm font-medium text-gray-700">Who receives the pot?</label>
+                    <label htmlFor="goal-beneficiary" className="block text-base font-medium text-gray-700">Who receives the pot?</label>
                     <InfoTooltip>
                       <p>The wallet that receives the whole pot once the goal is reached.</p>
-                      <p className="text-gray-300 text-xs mt-1">Defaults to you. Paste a friend&apos;s Njangi address to send it to them. It can&apos;t be changed later.</p>
+                      <p className="text-gray-300 text-sm mt-1">Defaults to you. Paste a friend&apos;s Njangi address to send it to them. It can&apos;t be changed later.</p>
                     </InfoTooltip>
                   </div>
                   <input
@@ -1851,13 +2262,13 @@ The Njangi On-Chain Team`;
                     value={formData.goalBeneficiary || ''}
                     onChange={(e) => handleInputChange('goalBeneficiary', e.target.value)}
                     placeholder={userAddress ? `You (${userAddress.slice(0, 6)}…${userAddress.slice(-4)})` : 'Your wallet (default)'}
-                    className="block w-full rounded-md border-gray-300 bg-white font-mono text-sm shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
+                    className="block w-full min-h-[52px] rounded-2xl border-slate-300 px-4 bg-white font-mono text-base focus:border-emerald-500 focus:ring-emerald-500"
                   />
-                  <p className="text-xs text-gray-500">Leave blank to receive the pot yourself.</p>
+                  <p className="text-sm text-gray-500">Leave blank to receive the pot yourself.</p>
                 </div>
 
                 {/* Open-pool explainer */}
-                <div className="flex items-start gap-2 rounded-[16px] border border-emerald-200/70 bg-emerald-50/60 px-3 py-2.5 text-xs leading-5 text-[#3f6b54]">
+                <div className="flex items-start gap-2 rounded-[16px] border border-emerald-200/70 bg-emerald-50/60 px-3 py-2.5 text-sm leading-5 text-[#3f6b54]">
                   <span className="text-base leading-none">✨</span>
                   <span>
                     <strong>No security deposit, no fixed rounds.</strong> People you share the link with chip in what they want.
@@ -1868,17 +2279,58 @@ The Njangi On-Chain Team`;
                   </span>
                 </div>
               </div>
-              ) : (
-              <>
-              {/* The quick path: name, amount, cadence, headcount. Everything
-                  else the contract needs (deposit, day of cycle, rotation
-                  style, penalties, liveness fallback) is derived and lives
-                  under "More settings", so a first-time organizer never meets
-                  a slider that starts at zero. */}
-              <div className="space-y-6">
-                <div className="space-y-2">
-                  <label htmlFor="name" className="block text-sm font-medium text-gray-700">
-                    {t('create.circleNameLabel')}
+              <div className="mt-8">{problems}</div>
+              <BottomBar>
+                <Button tone="quiet" onClick={chooseRotational} disabled={isCreating}>
+                  {say('Back', 'create.altBackToCircle')}
+                </Button>
+                <Button tone="gold" type="submit" busy={isCreating} className="flex-1">
+                  {isCreating ? 'Creating your shared goal…' : 'Create shared goal'}
+                </Button>
+              </BottomBar>
+            </>
+          ) : (
+            <>
+              {wizardStep === 'kind' && (
+                <Question headingRef={questionRef} title="What are you starting?">
+                  <div className="space-y-3">
+                    <ChoiceCard
+                      title="A circle that rotates"
+                      body="Everyone puts in the same share each round, and each round one member collects the whole pot."
+                      onClick={() => {
+                        chooseRotational();
+                        goNext();
+                      }}
+                    />
+                    {goalPoolsEnabled && (
+                      <button
+                        type="button"
+                        onClick={chooseSmartGoal}
+                        disabled={checkingSmartGoalAccess}
+                        aria-busy={checkingSmartGoalAccess || undefined}
+                        className="flex min-h-[76px] w-full items-center gap-4 rounded-2xl border border-slate-300 bg-white px-5 py-4 text-start transition-colors hover:border-soot focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold disabled:opacity-60"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[18px] font-semibold leading-snug">A shared goal</span>
+                          <span className="mt-1 block text-base leading-snug text-soot-2">
+                            Friends chip in any amount toward one target or date. No turns and no security deposit.
+                          </span>
+                        </span>
+                        <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-soot-3 rtl:rotate-180" />
+                      </button>
+                    )}
+                  </div>
+                </Question>
+              )}
+
+              {wizardStep === 'name' && (
+                <Question
+                  headingRef={questionRef}
+                  title={say('What is your circle called?', 'create.circleNameLabel')}
+                  help={say('Your group sees this name on the invite.')}
+                >
+                  <label htmlFor="name" className="sr-only">
+                    {say('Circle name', 'create.circleNameLabel')}
                   </label>
                   <input
                     type="text"
@@ -1886,43 +2338,78 @@ The Njangi On-Chain Team`;
                     id="name"
                     required
                     autoFocus
+                    autoComplete="off"
+                    enterKeyHint="next"
                     value={formData.name}
-                    onChange={(e) => handleInputChange('name', e.target.value)}
-                    className="block w-full rounded-xl border-gray-300 bg-white px-3 py-3 text-base shadow-sm focus:border-[#1d2533] focus:ring-[#1d2533]"
+                    onChange={(e) => {
+                      setStepHint(null);
+                      handleInputChange('name', e.target.value);
+                    }}
+                    aria-invalid={stepHint ? true : undefined}
+                    aria-describedby={stepHint ? 'create-step-hint' : undefined}
+                    className={fieldClass}
                     placeholder={t('create.circleNamePlaceholder')}
                   />
-                </div>
+                  {/* The page only says "already running" when the organizer
+                      took that door. (The shared goal has its own form.) */}
+                  {formData.isMigrating && (
+                    <div className="mt-5">
+                      <Notice tone="info" title="Already running">
+                        {t('create.altMigratingOn')}
+                      </Notice>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={toggleMigrating}
+                    className={`mt-4 ${buttonClass({ tone: 'text', size: 'sm' })} !justify-start text-start`}
+                  >
+                    {formData.isMigrating ? t('create.altMigratingOff') : t('create.altMigrating')}
+                  </button>
+                </Question>
+              )}
 
-                <div className="space-y-2">
-                  <label htmlFor="contribution-amount" className="block text-sm font-medium text-gray-700">
+              {wizardStep === 'amount' && (
+                <Question
+                  headingRef={questionRef}
+                  title={say('How much does each person put in each round?', 'create.amountLabel')}
+                  help={t('create.amountHint')}
+                >
+                  <label htmlFor="contribution-amount" className="sr-only">
                     {t('create.amountLabel')}
                   </label>
                   <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500">
+                    <div className="relative flex-1" dir="ltr">
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base text-soot-2">
                         {SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency}
                       </span>
                       <input
                         id="contribution-amount"
+                        aria-invalid={stepHint ? true : undefined}
+                        aria-describedby={stepHint ? 'create-step-hint' : undefined}
                         type="number"
                         inputMode="decimal"
                         min="0"
                         step="0.01"
                         required
+                        autoFocus
+                        enterKeyHint="next"
                         value={formData.contributionAmountLocal || ''}
                         onChange={(e) => {
+                          setStepHint(null);
+                          amountTypedRef.current = e.target.value;
                           const value = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           if (!isNaN(value)) {
                             void handleLocalInputChange('contributionAmountLocal', value);
                           }
                         }}
-                        className={`block w-full rounded-xl border-gray-300 bg-white py-3 ${
+                        className={`block min-h-[56px] w-full rounded-2xl border border-slate-300 bg-white ${
                           AMOUNT_INPUT_PADDING[
                             amountSymbolWidth(
                               SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency,
                             )
                           ]
-                        } pr-3 text-base shadow-sm focus:border-[#1d2533] focus:ring-[#1d2533]`}
+                        } pr-3 text-[22px] font-semibold text-soot focus:border-soot focus:outline-none focus:ring-2 focus:ring-gold`}
                         placeholder="0"
                       />
                     </div>
@@ -1930,7 +2417,7 @@ The Njangi On-Chain Team`;
                       aria-label={t('create.currencyLabel')}
                       value={formData.selectedCurrency}
                       onChange={(e) => handleInputChange('selectedCurrency', e.target.value)}
-                      className="rounded-xl border-gray-300 bg-white py-3 pl-3 pr-8 text-sm font-medium text-[#171923] shadow-sm focus:border-[#1d2533] focus:ring-[#1d2533]"
+                      className="min-h-[56px] rounded-2xl border border-slate-300 bg-white py-3 ps-4 pe-9 text-[17px] font-semibold text-soot focus:border-soot focus:outline-none focus:ring-2 focus:ring-gold"
                     >
                       <optgroup label="Western">
                         {getSupportedCurrencies().western.map((currency: SupportedCurrency) => (
@@ -1948,174 +2435,305 @@ The Njangi On-Chain Team`;
                       </optgroup>
                     </select>
                   </div>
-                  <p className="text-xs text-gray-500">{t('create.amountHint')}</p>
-                </div>
 
-                {/* The coin is pinned on chain at creation and the manage page
-                    cannot switch it later, so it is chosen here, once. USDC
-                    stays the default: the quick path needs no extra click. */}
-                <div className="space-y-2">
-                  <span className="block text-sm font-medium text-gray-700">{t('create.coinLabel')}</span>
-                  {coinChoices.length === 1 ? (
-                    // One coin on this network: nothing to choose, so no radio
-                    // group; the coin is stated and the hints below still apply.
-                    <div className="inline-flex rounded-xl border border-[#1d2533] bg-[#1d2533] px-3 py-2.5 text-sm font-medium text-white" data-testid="create-coin-only">
-                      {coinChoices[0]}
+                  {/* The coin is pinned on chain at creation and the manage page
+                      cannot switch it later, so it is chosen here, once. USDC
+                      stays the default: the quick path needs no extra click. */}
+                  <div className="mt-8">
+                    <span className="block text-[17px] font-semibold">{t('create.coinLabel')}</span>
+                    <div className="mt-3">
+                      {coinChoices.length === 1 ? (
+                        // One coin on this network: nothing to choose, so no radio
+                        // group; the coin is stated and the hints below still apply.
+                        <div className={`${optionClass(true)} inline-flex !min-h-[52px] px-6`} data-testid="create-coin-only">
+                          {coinChoices[0]}
+                        </div>
+                      ) : (
+                        <div role="radiogroup" aria-label={t('create.coinLabel')} className="grid grid-cols-2 gap-2">
+                          {coinChoices.map((coin) => {
+                            const selected = circleCoin === coin;
+                            const unavailable = coin === 'SUI' && !canPickSui(isPriceAvailable);
+                            return (
+                              <button
+                                key={coin}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                disabled={unavailable}
+                                title={unavailable ? t('create.coinSuiUnavailable') : undefined}
+                                onClick={() => handleInputChange('settlementAsset', coin)}
+                                className={`${optionClass(selected)} !min-h-[52px] !text-[17px]`}
+                              >
+                                {coin}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  ) : (
-                  <div role="radiogroup" aria-label={t('create.coinLabel')} className="grid grid-cols-2 gap-2">
-                    {coinChoices.map((coin) => {
-                      const selected = circleCoin === coin;
-                      const unavailable = coin === 'SUI' && !canPickSui(isPriceAvailable);
-                      return (
-                        <button
-                          key={coin}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          disabled={unavailable}
-                          title={unavailable ? t('create.coinSuiUnavailable') : undefined}
-                          onClick={() => handleInputChange('settlementAsset', coin)}
-                          className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                            selected
-                              ? 'border-[#1d2533] bg-[#1d2533] text-white'
-                              : 'border-stone-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-stone-50'
-                          }`}
-                        >
-                          {coin}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  )}
-                  <p className="text-xs text-gray-500">
-                    {circleCoin === 'SUI'
-                      ? // Without a usable quote there is no "today's price" to
-                        // describe; the amber line below says so instead.
-                        !canPickSui(isPriceAvailable)
-                        ? null
-                        : formData.contributionAmount > 0
-                          ? t('create.coinHintSui', {
-                              amount: formatCreateCoinAmount({
-                                coin: 'SUI',
-                                usd: formData.contributionAmountUSD,
-                                sui: formData.contributionAmount,
-                              }),
-                              currency: formData.selectedCurrency,
-                            })
-                          : t('create.coinHintSuiEmpty')
-                      : t('create.coinHintUsdc')}{' '}
-                    {t('create.coinFixed')}
-                  </p>
-                  {circleCoin === 'SUI' && !canPickSui(isPriceAvailable) ? (
-                    <p className="text-xs text-amber-700">{t('create.coinSuiUnavailable')}</p>
-                  ) : null}
-                  {circleCoin === 'SUI' && canPickSui(isPriceAvailable) && suiPriceStaleAge !== null ? (
-                    <p className="text-xs text-amber-700">
-                      {t('create.coinHintSuiStale', { age: formatSuiPriceAge(suiPriceStaleAge) })}
+                    <p className="mt-3 text-[15px] leading-relaxed text-soot-2">
+                      {circleCoin === 'SUI'
+                        ? // Without a usable quote there is no "today's price" to
+                          // describe; the amber line below says so instead.
+                          !canPickSui(isPriceAvailable)
+                          ? null
+                          : formData.contributionAmount > 0
+                            ? t('create.coinHintSui', {
+                                amount: formatCreateCoinAmount({
+                                  coin: 'SUI',
+                                  usd: formData.contributionAmountUSD,
+                                  sui: formData.contributionAmount,
+                                }),
+                                currency: formData.selectedCurrency,
+                              })
+                            : t('create.coinHintSuiEmpty')
+                        : t('create.coinHintUsdc')}{' '}
+                      {t('create.coinFixed')}
                     </p>
-                  ) : null}
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <span className="block text-sm font-medium text-gray-700">{t('create.frequencyLabel')}</span>
-                    <div role="radiogroup" aria-label={t('create.frequencyLabel')} className="grid grid-cols-3 gap-2">
-                      {QUICK_START_FREQUENCIES.map((option) => {
-                        const selected = formData.cycleLength === option.value;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            onClick={() => handleCycleLengthChange(option.value)}
-                            className={`rounded-xl border px-2 py-2.5 text-center text-sm font-medium leading-tight transition-colors ${
-                              selected
-                                ? 'border-[#1d2533] bg-[#1d2533] text-white'
-                                : 'border-stone-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-stone-50'
-                            }`}
-                          >
-                            {t(option.labelKey)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {cadenceHintText ? <p className="text-xs text-gray-500">{cadenceHintText}</p> : null}
-                    {biweeklyDraftMoved ? (
-                      <p className="text-xs text-amber-700">{t('create.frequencyBiweeklyRetired')}</p>
+                    {circleCoin === 'SUI' && !canPickSui(isPriceAvailable) ? (
+                      <p className="mt-2 text-[15px] leading-relaxed text-amber-800">{t('create.coinSuiUnavailable')}</p>
+                    ) : null}
+                    {circleCoin === 'SUI' && canPickSui(isPriceAvailable) && suiPriceStaleAge !== null ? (
+                      <p className="mt-2 text-[15px] leading-relaxed text-amber-800">
+                        {t('create.coinHintSuiStale', { age: formatSuiPriceAge(suiPriceStaleAge) })}
+                      </p>
                     ) : null}
                   </div>
+                </Question>
+              )}
 
-                  <div className="space-y-2">
-                    <label htmlFor="number-of-members" className="block text-sm font-medium text-gray-700">
-                      {t('create.membersLabel')}
-                    </label>
+              {wizardStep === 'people' && (
+                <Question
+                  headingRef={questionRef}
+                  title={say('How many people?', 'create.membersLabel')}
+                  help={t('create.membersHint', { min: MIN_MEMBERS, max: MAX_MEMBERS })}
+                >
+                  <label htmlFor="number-of-members" className="sr-only">
+                    {t('create.membersLabel')}
+                  </label>
+                  <Stepper
+                    value={seatCount}
+                    min={MIN_MEMBERS}
+                    max={MAX_MEMBERS}
+                    decreaseLabel="One person fewer"
+                    increaseLabel="One person more"
+                    onStep={(next) => {
+                      setMembersNote(null);
+                      handleInputChange('numberOfMembers', clampMembers(next));
+                    }}
+                  >
                     <input
                       id="number-of-members"
                       type="number"
                       inputMode="numeric"
+                      enterKeyHint="next"
                       min={MIN_MEMBERS}
                       max={MAX_MEMBERS}
                       value={formData.numberOfMembers || ''}
                       onChange={(event) => {
                         const parsed = Number(event.target.value);
+                        setMembersNote(null);
                         handleInputChange('numberOfMembers', Number.isFinite(parsed) ? Math.trunc(parsed) : 0);
                       }}
-                      onBlur={() => handleInputChange('numberOfMembers', clampMembers(formData.numberOfMembers))}
-                      className="block w-full rounded-xl border-gray-300 bg-white px-3 py-3 text-base shadow-sm focus:border-[#1d2533] focus:ring-[#1d2533]"
+                      onBlur={() => {
+                        const note = membersClampNote(formData.numberOfMembers);
+                        if (note) membersCorrectedAtRef.current = Date.now();
+                        setMembersNote(note);
+                        handleInputChange('numberOfMembers', clampMembers(formData.numberOfMembers));
+                      }}
+                      aria-describedby={membersNote ? 'members-note' : undefined}
+                      className={`${fieldClass} text-center !text-[26px] font-semibold`}
                     />
-                    <p className="text-xs text-gray-500">
-                      {t('create.membersHint', { min: MIN_MEMBERS, max: MAX_MEMBERS })}
+                  </Stepper>
+                  {membersNote && (
+                    <p id="members-note" role="status" className="mt-3 text-base font-semibold text-camwood-700">
+                      {membersNote} We set it to {seatCount}.
                     </p>
-                  </div>
-                </div>
+                  )}
+                  {potText && (
+                    <p className="mt-5 text-base leading-relaxed text-soot-2">
+                      Each round, {payersPerRound} people pay and the one whose turn it is collects{' '}
+                      <span className="font-semibold text-soot">{potText}</span>. Nobody pays in their own round.
+                    </p>
+                  )}
+                </Question>
+              )}
 
-                <p className="rounded-xl border border-[#e6dccd] bg-[#fcfaf6] px-4 py-3 text-sm leading-6 text-[#5f6674]">
-                  {formData.securityDepositLocal > 0
-                    ? t('create.depositAuto', {
-                        amount: formatCurrency(formData.securityDepositLocal, formData.selectedCurrency),
-                      })
-                    : t('create.depositAutoEmpty')}
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => setShowMoreSettings((open) => !open)}
-                  aria-expanded={showMoreSettings}
-                  className="inline-flex items-center gap-2 text-sm font-medium text-[#1d2533] underline-offset-4 hover:underline"
+              {wizardStep === 'pace' && (
+                <Question
+                  headingRef={questionRef}
+                  title={say('How fast should the circle go round?', 'create.frequencyLabel')}
+                  help={say('A round is one person collecting the pot. No round is shorter than a week.')}
                 >
-                  <span className={`transition-transform ${showMoreSettings ? 'rotate-180' : ''}`}>
-                    <ChevronDownIcon />
-                  </span>
-                  {showMoreSettings ? t('create.lessSettings') : t('create.moreSettings')}
-                </button>
-              </div>
+                  <div role="radiogroup" aria-label={t('create.frequencyLabel')} className="grid grid-cols-3 gap-2">
+                    {QUICK_START_FREQUENCIES.map((option) => {
+                      const selected = formData.cycleLength === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => handleCycleLengthChange(option.value)}
+                          className={optionClass(selected)}
+                        >
+                          {say(PACE_LABELS[option.value] ?? t(option.labelKey), option.labelKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* The answer, not the setting: what this choice means for
+                      this many people, in the two facts a member plans by. */}
+                  <div className="mt-5 rounded-2xl bg-paper-sunk p-5" aria-live="polite">
+                    <p className="text-[15px] text-soot-2">With {seatCount} people, that means:</p>
+                    <ul className="mt-2 space-y-2 text-[18px] font-semibold leading-snug">
+                      <li>{payLine}.</li>
+                      {lapLine && <li>{lapLine}.</li>}
+                    </ul>
+                  </div>
+                  {weekSetsThePace && (
+                    <div className="mt-4">
+                      <Notice tone="attention">
+                        {formData.cycleLength === 'quarterly' ? '3 months' : 'A month'} is too short for {seatCount} people:
+                        every round gives members at least a week to pay. So this circle moves at a round a week and
+                        takes about {seatCount} weeks.
+                      </Notice>
+                    </div>
+                  )}
+                  {biweeklyDraftMoved ? (
+                    <div className="mt-4">
+                      <Notice tone="attention">{t('create.frequencyBiweeklyRetired')}</Notice>
+                    </div>
+                  ) : null}
+                  <div className="mt-6">
+                    <More summary="When exactly is a round due?">
+                      {cadenceHintText ? <p className="text-base leading-relaxed text-soot-2">{cadenceHintText}</p> : null}
+                      {!cadenceHintText && (
+                        <p className="text-base leading-relaxed text-soot-2">
+                          Each round is due on the day of the week set under More settings (Monday unless you change
+                          it). {COLLECT_SENTENCE}
+                        </p>
+                      )}
+                    </More>
+                  </div>
+                </Question>
+              )}
+
+              {wizardStep === 'deposit' && (
+                <Question
+                  headingRef={questionRef}
+                  title="Everyone puts down a security deposit"
+                  help="Once, before the circle starts. It is not a share and it is not part of the pot."
+                >
+                  <div className="rounded-2xl bg-paper-sunk p-5">
+                    <p className="font-display text-[34px] font-bold leading-none tracking-tight">{depositText ?? '—'}</p>
+                    <p className="mt-1.5 text-[15px] text-soot-2">per person, once</p>
+                  </div>
+                  <p className="mt-5 text-base leading-relaxed text-soot">
+                    {formData.securityDepositLocal > 0
+                      ? t('create.depositAuto', {
+                          amount: formatCurrency(formData.securityDepositLocal, formData.selectedCurrency),
+                        })
+                      : t('create.depositAutoEmpty')}
+                  </p>
+                </Question>
+              )}
+
+              {wizardStep === 'review' && (
+                <Question
+                  headingRef={questionRef}
+                  title="Check it, then create"
+                  help="This is what you and every member agree to. Tap a line to change it."
+                >
+                  {/* The page only says "already running" when the organizer
+                      took that door. */}
+                  {formData.isMigrating && (
+                    <div className="mb-5">
+                      <Notice tone="info" title="Already running">
+                        {t('create.altMigratingOn')}
+                      </Notice>
+                    </div>
+                  )}
+                  <div className="divide-y divide-paper-line border-y border-paper-line">
+                    <ReviewRow
+                      label="Name"
+                      value={formData.name.trim() || '—'}
+                      onChange={() => editFromReview('name')}
+                      changeLabel="Change the name"
+                    />
+                    <ReviewRow
+                      label="Share each round"
+                      value={shareText ?? '—'}
+                      note={shareInCoin ? `Each person pays ${shareInCoin}` : undefined}
+                      onChange={() => editFromReview('amount')}
+                      changeLabel="Change the share or the coin"
+                    />
+                    <ReviewRow
+                      label="People"
+                      value={seatCount}
+                      note="counting you"
+                      onChange={() => editFromReview('people')}
+                      changeLabel="Change how many people"
+                    />
+                    <ReviewRow label="Pot each round" value={potText ?? '—'} note={potInCoin ?? undefined} />
+                    <ReviewRow
+                      label="A round is due"
+                      value={schedule.roundsDue}
+                      note={lapLine ?? undefined}
+                      onChange={() => editFromReview('pace')}
+                      changeLabel="Change how fast the circle goes round"
+                    />
+                    <ReviewRow
+                      label="Security deposit"
+                      value={depositText ? `${depositText} per person` : '—'}
+                      note="Once. It comes back when you close the circle after everyone has had their turn, if you remove the member before the circle starts, or if the circle is stopped or recovered."
+                      onChange={() => editFromReview('deposit')}
+                      changeLabel="Read about the security deposit"
+                    />
+                    <ReviewRow
+                      label={AWAY_PROTECTION_COPY.title}
+                      value={`${selectedAutoReleaseDelayDays} ${AWAY_PROTECTION_COPY.periodUnit}`}
+                      note={awayReviewNote}
+                      onChange={openAwaySettings}
+                      changeLabel="Open More settings to change the away period"
+                    />
+                  </div>
+                  {biweeklyDraftMoved ? (
+                    <div className="mt-4">
+                      <Notice tone="attention">{t('create.frequencyBiweeklyRetired')}</Notice>
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreSettings((open) => !open)}
+                    aria-expanded={showMoreSettings}
+                    aria-controls="create-more-settings"
+                    className="mt-4 inline-flex min-h-[48px] items-center gap-2 text-[17px] font-semibold text-soot underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                  >
+                    <span className={`transition-transform ${showMoreSettings ? 'rotate-180' : ''}`}>
+                      <ChevronDownIcon />
+                    </span>
+                    {showMoreSettings ? t('create.lessSettings') : t('create.moreSettings')}
+                  </button>
 
               {showMoreSettings && (
-              <div className="space-y-8 rounded-[24px] border border-[#e7dfd4] bg-white p-4 sm:p-5">
+              <div id="create-more-settings" className="mt-2 border-t border-paper-line">
               {/* Cycle Day Select */}
-              <div className="space-y-2">
-                <div className="flex items-center flex-wrap">
-                  <label className="block text-sm font-medium text-gray-700">
-                    {/* Treat bi-weekly like weekly for label */} 
-                    {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? 'Day of Week' : 'Day of Month'}
-                  </label>
-                  <InfoTooltip>
-                    {/* Treat bi-weekly like weekly for tooltip */}
-                    {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? (
-                      <p>Select which day of the week contributions are due (or meetings occur)</p>
-                    ) : (
-                      <>
-                        <p>{dayOfMonthHintText ?? 'Select which day of the month contributions are due (or meetings occur)'}</p>
-                        <p className="text-gray-300 text-xs mt-1">Limited to days 1-28 to ensure consistency across months</p>
-                      </>
-                    )}
-                  </InfoTooltip>
-                </div>
-                <Select.Root
+              <SettingBlock>
+                <label htmlFor="cycle-day" className={settingLabelClass}>
+                  {/* Treat bi-weekly like weekly for label */}
+                  {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly')
+                    ? 'Day of the week a round is due'
+                    : 'Day of the month a round is due'}
+                </label>
+                <select
+                  id="cycle-day"
+                  aria-describedby="cycle-day-help"
                   value={formData.cycleDay.toString()}
-                  onValueChange={(value) => {
+                  onChange={(event) => {
+                    const value = event.target.value;
                     // Treat bi-weekly like weekly for value update
                     if (formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') {
                       handleInputChange('cycleDay', value as WeekDay);
@@ -2123,110 +2741,64 @@ The Njangi On-Chain Team`;
                       handleInputChange('cycleDay', parseInt(value));
                     }
                   }}
+                  className={`${settingFieldClass} mt-3 pe-10`}
                 >
-                  <Select.Trigger
-                    className="inline-flex items-center justify-between w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                     /* Treat bi-weekly like weekly for aria-label */
-                    aria-label={(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? 'Day of week' : 'Day of month'}
-                  >
-                    <Select.Value />
-                    <Select.Icon className="ml-2">
-                      <ChevronDownIcon />
-                    </Select.Icon>
-                  </Select.Trigger>
-                  <Select.Portal>
-                    <Select.Content className="overflow-hidden bg-white rounded-md shadow-lg">
-                      <Select.Viewport className="p-1">
-                         {/* Treat bi-weekly like weekly for options rendering */} 
-                        {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? (
-                          // Show weekday options
-                          WEEKDAYS.map(({ value, label }) => (
-                            <Select.Item
-                              key={value}
-                              value={value}
-                              className="relative flex items-center px-8 py-2 text-sm text-gray-700 rounded-md hover:bg-blue-50 hover:text-blue-700 focus:bg-blue-50 focus:text-blue-700 outline-none cursor-pointer"
-                            >
-                              <Select.ItemText>{label}</Select.ItemText>
-                              <Select.ItemIndicator className="absolute left-2 inline-flex items-center">
-                                <CheckIcon />
-                              </Select.ItemIndicator>
-                            </Select.Item>
-                          ))
-                        ) : (
-                          // Show month day options (for monthly/quarterly)
-                          MONTH_DAYS.map((day) => (
-                            <Select.Item
-                              key={day}
-                              value={day.toString()}
-                              className="relative flex items-center px-8 py-2 text-sm text-gray-700 rounded-md hover:bg-blue-50 hover:text-blue-700 focus:bg-blue-50 focus:text-blue-700 outline-none cursor-pointer"
-                            >
-                              <Select.ItemText>{day}{getDayOrdinal(day)}</Select.ItemText>
-                              <Select.ItemIndicator className="absolute left-2 inline-flex items-center">
-                                <CheckIcon />
-                              </Select.ItemIndicator>
-                            </Select.Item>
-                          ))
-                        )}
-                      </Select.Viewport>
-                    </Select.Content>
-                  </Select.Portal>
-                </Select.Root>
-              </div>
+                  {/* Treat bi-weekly like weekly for options rendering */}
+                  {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly')
+                    ? WEEKDAYS.map(({ value, label }) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))
+                    : MONTH_DAYS.map((day) => (
+                        <option key={day} value={day.toString()}>
+                          {day}{getDayOrdinal(day)}
+                        </option>
+                      ))}
+                </select>
+                <div id="cycle-day-help" className={settingHelpClass}>
+                  {(formData.cycleLength === 'weekly' || formData.cycleLength === 'bi-weekly') ? (
+                    <p>
+                      Every round is due on this day of the week. Choose the day that suits your group, for example
+                      the day after most members are paid.
+                    </p>
+                  ) : (
+                    <>
+                      <p>{dayOfMonthHintText ?? 'Select which day of the month contributions are due (or meetings occur)'}</p>
+                      <p>Days 29 to 31 are left out so the day exists in every month.</p>
+                    </>
+                  )}
+                </div>
+              </SettingBlock>
 
               {/* Security Deposit */}
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-2 sm:space-y-0">
-                  <div className="flex items-center flex-wrap">
-                    <label className="block text-sm font-medium text-gray-700">
-                      Security Deposit
-                    </label>
-                    <InfoTooltip>
-                      <p>One-time deposit to ensure member commitment</p>
-                      <p className="text-gray-300 text-xs mt-1">
-                        {circleCoin === 'SUI'
-                          ? 'Paid in SUI, at the amount set when the circle is created'
-                          : `Fixed in ${formData.selectedCurrency} value, paid in USDC (1 USDC ≈ US$1)`}
-                      </p>
-                      <p className="text-gray-300 text-xs mt-1">
-                        It comes back to the member who paid it when the organizer closes the circle after everyone
-                        has had their turn. It also comes back if the organizer removes them before the circle starts,
-                        or if the circle is stopped or recovered
-                      </p>
-                    </InfoTooltip>
-                  </div>
-                  <div className="flex items-center space-x-2 flex-wrap">
-                    <CoinAmountDisplay
-                      usd={formData.securityDepositUSD}
-                      sui={formData.securityDeposit}
-                      local={formData.securityDepositLocal}
-                      className="text-sm text-blue-600 font-medium"
-                    />
-                    {useCustomDeposit ? (
-                      <button
-                        type="button"
-                        onClick={() => setUseCustomDeposit(false)}
-                        className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap"
-                      >
-                        Use Slider
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setUseCustomDeposit(true)}
-                        className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap"
-                      >
-                        Custom Amount
-                      </button>
-                    )}
-                  </div>
-                </div>
-                
-                
+              <SettingBlock>
                 {useCustomDeposit ? (
-                  <div className="flex items-center space-x-2">
-                    <span className="text-gray-500">{SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || '$'}</span>
+                  <label htmlFor="security-deposit-custom" className={settingLabelClass}>
+                    Security deposit per person
+                  </label>
+                ) : (
+                  <p id="security-deposit-label" className={settingLabelClass}>
+                    Security deposit per person
+                  </p>
+                )}
+                <p className="mt-1.5 text-[17px] text-soot">
+                  <CoinAmountDisplay
+                    usd={formData.securityDepositUSD}
+                    sui={formData.securityDeposit}
+                    local={formData.securityDepositLocal}
+                    className="font-semibold"
+                  />
+                </p>
+
+                {useCustomDeposit ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <span className="text-[17px] text-soot-2">{SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || '$'}</span>
                     <input
+                      id="security-deposit-custom"
                       type="number"
+                      inputMode="decimal"
+                      aria-describedby="security-deposit-help"
                       value={formData.securityDepositLocal || ''}
                       onChange={async (e) => {
                         const value = e.target.value === '' ? 0 : parseFloat(e.target.value);
@@ -2236,510 +2808,231 @@ The Njangi On-Chain Team`;
                         }
                       }}
                       placeholder={`Enter amount in ${formData.selectedCurrency}`}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                      className={settingFieldClass}
                       min="0"
                       step="0.01"
                     />
-                    <span className="text-gray-500">{formData.selectedCurrency}</span>
+                    <span className="text-[17px] text-soot-2">{formData.selectedCurrency}</span>
                   </div>
                 ) : (
-                  <Tooltip.Provider>
-                    <Tooltip.Root>
-                      <Tooltip.Trigger asChild>
-                        <div className="px-2">
-                          {(() => {
-                            // The range follows the contribution; without a
-                            // usable one there is none to offer, so the track
-                            // renders disabled rather than with invented bounds.
-                            const depositRangeMax = depositSliderMax(
-                              formData.contributionAmountLocal,
-                              formData.securityDepositLocal,
-                            );
-                            if (depositRangeMax === null) {
-                              return (
-                                <div
-                                  className="relative flex items-center select-none w-full h-5 opacity-50 cursor-not-allowed"
-                                  aria-disabled="true"
-                                >
-                                  <div className="bg-gray-200 relative grow rounded-full h-2" />
-                                </div>
-                              );
-                            }
-                            return (
-                              <Slider.Root
-                                className="relative flex items-center select-none touch-none w-full h-5"
-                                value={[formData.securityDepositLocal]}
-                                max={depositRangeMax}
-                                step={getCurrencyIncrement(formData.selectedCurrency)}
-                                onValueChange={async ([value]) => {
-                                  setDepositOverridden(true);
-                                  await handleLocalInputChange('securityDepositLocal', value);
-                                }}
-                              >
-                                <Slider.Track className="bg-gray-200 relative grow rounded-full h-2">
-                                  <Slider.Range className="absolute bg-blue-500 rounded-full h-full" />
-                                </Slider.Track>
-                                <Slider.Thumb
-                                  className="block w-5 h-5 bg-white shadow-lg rounded-full border-2 border-blue-500 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                  aria-label="Security deposit"
-                                />
-                              </Slider.Root>
-                            );
-                          })()}
-                        </div>
-                      </Tooltip.Trigger>
-                      <Tooltip.Portal>
-                        <Tooltip.Content
-                          className="bg-gray-900 text-white px-3 py-2 rounded text-sm"
-                          sideOffset={5}
-                        >
-                          <div className="space-y-1">
-                            <p>Drag to adjust security deposit</p>
-                            <p className="text-gray-300">
-                              One-time deposit: {SUPPORTED_CURRENCIES[formData.selectedCurrency]?.symbol || formData.selectedCurrency} {formData.securityDepositLocal.toFixed(2)}
-                            </p>
-                            <p className="text-xs text-gray-400">
-                              ≈ {formatCreateCoinAmount({ coin: circleCoin, usd: formData.securityDepositUSD, sui: formData.securityDeposit })}
-                            </p>
-                          </div>
-                          <Tooltip.Arrow className="fill-gray-900" />
-                        </Tooltip.Content>
-                      </Tooltip.Portal>
-                    </Tooltip.Root>
-                  </Tooltip.Provider>
-                )}
-              </div>
-
-
-              <div className="space-y-4 rounded-[24px] border border-[#e6dccd] bg-[#fcfaf6] p-4 sm:p-5">
-                <div className="max-w-2xl">
-                  <h3 className="text-sm font-medium text-gray-700">{AWAY_PROTECTION_COPY.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-gray-600">{AWAY_PROTECTION_COPY.intro}</p>
-                </div>
-
-                <div className="rounded-[20px] border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
-                  <p className="text-sm font-semibold">{AWAY_PROTECTION_COPY.onTitle}</p>
-                  <p className="mt-2 text-sm leading-6">{AWAY_PROTECTION_COPY.onBody}</p>
-                </div>
-
-                  <div className="space-y-4">
-                    <div className="space-y-3 rounded-[20px] border border-stone-200 bg-white p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <label htmlFor="auto-release-delay-days" className="text-sm font-medium text-gray-700">
-                          {AWAY_PROTECTION_COPY.periodLabel}
-                        </label>
-                        <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-slate-700">
-                          {awayPeriodFloorBadge(formData.cycleLength)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <input
-                          id="auto-release-delay-days"
-                          type="number"
-                          min={defaultAwayPeriodDays}
-                          max={MAX_AWAY_PERIOD_DAYS}
-                          step={1}
-                          value={selectedAutoReleaseDelayDays > 0 ? selectedAutoReleaseDelayDays : ''}
-                          onChange={(e) => handleAutoReleaseDelayDaysChange(e.target.value)}
-                          className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                          placeholder={`${defaultAwayPeriodDays}`}
-                        />
-                        <span className="text-sm text-gray-500">{AWAY_PROTECTION_COPY.periodUnit}</span>
-                      </div>
-                      <p className="text-sm text-gray-500">{awayPeriodHint(formData.cycleLength)}</p>
-                      <div className="flex flex-wrap gap-2">
-                        {autoReleasePresetOptions.map((preset) => {
-                          const presetDays = autoReleaseDelayMsToDays(preset.delayMs);
-                          const isSelected = formData.autoReleaseDelayMs === preset.delayMs;
-                          return (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              onClick={() => {
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  autoReleaseDelayMs: preset.delayMs,
-                                }));
-                              }}
-                              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                                isSelected
-                                  ? 'border-[#1d2533] bg-[#1d2533] text-white'
-                                  : 'border-stone-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-stone-50'
-                              }`}
-                            >
-                              {preset.label} ({presetDays}d)
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="rounded-[20px] border border-[#dbe2ec] bg-[#f3f6fb] p-4">
-                      <p className="text-sm font-medium text-[#1d2533]">{AWAY_PROTECTION_COPY.howTitle}</p>
-                      <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#51627b]">
-                        {awayProtectionSteps(formData.autoReleaseDelayMs || getDefaultAwayPeriodMs(formData.cycleLength)).map((step) => (
-                          <li key={step}>{step}</li>
-                        ))}
-                      </ol>
-                      <p className="mt-3 text-sm leading-6 text-[#51627b]">{AWAY_PROTECTION_COPY.delegateNote}</p>
-                    </div>
-                  </div>
-              </div>
-              </div>
-              )}
-
-              </>
-              )}
-
-              {needsTestnetFunds && formData.cycleType === 'rotational' && (
-                /* Creating a circle is the organizer's first transaction, and on
-                   testnet a fresh account has nothing to pay it with. Say so
-                   here, before the button, with the same wording and faucet
-                   link as the dashboard banner — instead of letting the
-                   transaction fail afterwards with a raw RPC error. */
-                <div className="rounded-[22px] border border-amber-200 bg-amber-50/90 p-4">
-                  <p className="text-sm font-medium text-amber-900">{t('create.needsFundsTitle')}</p>
-                  <p className="mt-1 text-sm text-amber-800">{t('create.needsFundsBody')}</p>
-                  <a
-                    href={`https://faucet.sui.io/?address=${userAddress || ''}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 inline-flex items-center rounded-full border border-amber-400 bg-amber-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-600"
-                  >
-                    {t('create.openFaucet')}
-                  </a>
-                </div>
-              )}
-
-              <div className="flex flex-col-reverse gap-3 pt-6 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => router.push('/dashboard')}
-                  disabled={isCreating}
-                  className={secondaryActionClass}
-                >
-                  {t('create.cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  className={`${primaryActionClass} disabled:cursor-not-allowed disabled:opacity-60`}
-                >
-                  {formData.cycleType === 'smart-goal'
-                    ? (isCreating ? 'Creating your shared goal…' : 'Create shared goal')
-                    : (isCreating ? t('create.submitting') : t('create.submit'))}
-                </button>
-              </div>
-
-              {/* The other two kinds of circle are doors off this screen, not
-                  a step in front of it. */}
-              {formData.cycleType === 'rotational' ? (
-                <div className="flex flex-col gap-2 border-t border-[#e7dfd4] pt-5 text-sm sm:flex-row sm:flex-wrap sm:gap-6">
-                  <button
-                    type="button"
-                    onClick={toggleMigrating}
-                    className="text-left font-medium text-[#51627b] underline-offset-4 hover:text-[#171923] hover:underline"
-                  >
-                    {formData.isMigrating ? t('create.altMigratingOff') : t('create.altMigrating')}
-                  </button>
-                  {goalPoolsEnabled && (
-                    <button
-                      type="button"
-                      onClick={chooseSmartGoal}
-                      disabled={checkingSmartGoalAccess}
-                      className="text-left font-medium text-[#51627b] underline-offset-4 hover:text-[#171923] hover:underline disabled:opacity-60"
-                    >
-                      {t('create.altGoal')}
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="border-t border-[#e7dfd4] pt-5 text-sm">
-                  <button
-                    type="button"
-                    onClick={chooseRotational}
-                    className="font-medium text-[#51627b] underline-offset-4 hover:text-[#171923] hover:underline"
-                  >
-                    {t('create.altBackToCircle')}
-                  </button>
-                </div>
-              )}
-            </form>
-          ) : (
-            <div className="space-y-8">
-              {/* The finish line. The circle exists; the one thing an organizer
-                  needs from this screen is the link to forward to their group,
-                  so it is resolved on entry (from the creation digest) and
-                  shown first — no "fetch manually" scavenger hunt. */}
-              <div className="rounded-[24px] border border-emerald-200/70 bg-gradient-to-br from-emerald-50 to-[#fbfaf7] p-5 sm:p-6">
-                <p className={stepLabelClass}>{t('create.step.invites.label')}</p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#171923]">
-                  {formData.name.trim()
-                    ? t('create.doneTitle', { name: formData.name.trim() })
-                    : t('create.doneTitleNoName')}
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-[#5f6674]">{t('create.doneBody')}</p>
-
-                {inviteLink ? (
-                  <div className="mt-5 space-y-3">
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        readOnly
-                        value={inviteLink}
-                        onFocus={(e) => e.currentTarget.select()}
-                        aria-label="Invite link"
-                        className="block w-full rounded-xl border-gray-300 bg-white text-sm shadow-sm focus:border-[#1d2533] focus:ring-[#1d2533]"
-                      />
-                      <button
-                        type="button"
-                        onClick={copyInviteLink}
-                        className={`${primaryActionClass} whitespace-nowrap`}
-                      >
-                        {t('create.copyInvite')}
-                      </button>
-                    </div>
-                    <a
-                      href={buildWhatsAppShareUrl(
-                        t('create.whatsappText', { name: formData.name, link: inviteLink }),
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => trackFunnel('invite_link_shared')}
-                      className="inline-flex items-center justify-center rounded-full border border-[#25D366] bg-[#25D366] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#1ebe5d] focus:outline-none focus:ring-2 focus:ring-[#25D366] focus:ring-offset-2"
-                    >
-                      {t('create.shareWhatsApp')}
-                    </a>
-                  </div>
-                ) : linkResolveFailed ? (
-                  <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
-                    {t('create.linkFailed')}{' '}
-                    <button
-                      type="button"
-                      onClick={() => void resolveInviteLink()}
-                      className="font-semibold underline underline-offset-2"
-                    >
-                      {t('create.linkRetry')}
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-5 text-sm text-[#5f6674]" role="status">
-                    {t('create.linkPending')}
-                  </p>
-                )}
-
-                {/* An already-running group has one more step than a new one:
-                    the history can only be recorded once every member is in and
-                    the payout order is set, so it lives on the manage page
-                    rather than here. Point at it, or it gets missed and the
-                    circle starts over from position one. */}
-                {formData.isMigrating && (
-                  <div className="mt-5 rounded-[22px] border border-[#d8e2f0] bg-white p-4">
-                    <p className={stepLabelClass}>Next, for a circle already running</p>
-                    <p className="mt-2 text-sm leading-6 text-[#5f6674]">
-                      Once everyone has joined and you have set the payout order,
-                      open <span className="font-medium text-[#171923]">Circle history</span> on
-                      the manage page to record who has already collected and whose
-                      turn is next. Each member confirms it, and then the circle
-                      picks up where your group left off.
-                    </p>
-                    {createdCircleId && (
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/circle/${createdCircleId}/manage`)}
-                        className="mt-3 inline-flex items-center rounded-full border border-[#d7cec1] bg-white px-4 py-2 text-sm font-medium text-[#171923] transition hover:border-[#c9c0b2]"
-                      >
-                        Go to circle management
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Email / phone invites are the long way round; the link above
-                  is how a njangi actually gets shared. Keep them, folded. */}
-              <details className="rounded-[24px] border border-[#e7dfd4] bg-[#fbfaf7] p-4 sm:p-5">
-                <summary className="cursor-pointer text-sm font-medium text-[#1d2533] underline-offset-4 hover:underline">
-                  {t('create.moreInviteOptions')}
-                </summary>
-                <div className="mt-4">
-              {/* Direct Invites Section */}
-              <div className={sectionCardClass}>
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-3 sm:space-y-0">
-                  <h3 className="text-lg font-medium text-[#171923]">Direct Invites</h3>
-                  <div className="flex items-center space-x-2 rounded-full border border-[#e3dbcf] bg-white p-1">
-                    <button
-                      type="button"
-                      onClick={() => setInviteType('email')}
-                      className={`rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-                        inviteType === 'email'
-                          ? 'bg-[#1d2533] text-white shadow-sm'
-                          : 'text-[#667085] hover:text-[#171923]'
-                      }`}
-                    >
-                      Email
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInviteType('phone')}
-                      className={`rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-                        inviteType === 'phone'
-                          ? 'bg-[#1d2533] text-white shadow-sm'
-                          : 'text-[#667085] hover:text-[#171923]'
-                      }`}
-                    >
-                      Phone
-                    </button>
-                  </div>
-                </div>
-
-                {/* Email functionality note */}
-                {inviteType === 'email' && (
-                  <div className="rounded-[20px] border border-[#dbe2ec] bg-[#f3f6fb] p-4">
-                    <div className="flex items-start">
-                      <svg className="mr-2 mt-0.5 h-5 w-5 flex-shrink-0 text-[#70819a]" fill="none" viewBox="0 0 20 20" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      <div className="min-w-0 text-sm text-[#5f6674]">
-                        <p className="font-medium text-[#171923]">Email Invites</p>
-                        <p className="mt-1">Email invites open in your default email client with a pre-written message containing the circle details and the join link.</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Invite Input */}
-                <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
-                  <div className="flex-grow">
-                    <label htmlFor="invite-input" className="sr-only">
-                      {inviteType === 'email' ? 'Email address' : 'Phone number'}
-                    </label>
-                    <input
-                      type={inviteType === 'email' ? 'email' : 'tel'}
-                      id="invite-input"
-                      value={inviteInput}
-                      onChange={(e) => setInviteInput(e.target.value)}
-                      onKeyPress={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          addInviteMember();
-                        }
-                      }}
-                      placeholder={inviteType === 'email' ? 'Enter email address' : 'Enter phone number'}
-                      className="block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={addInviteMember}
-                    disabled={!inviteInput.trim()}
-                    className={`w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white transition-colors ${
-                      inviteInput.trim()
-                        ? 'bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500'
-                        : 'bg-gray-400 cursor-not-allowed'
-                    }`}
-                  >
-                    Add
-                  </button>
-                </div>
-
-                {/* Invite List */}
-                {inviteMembers.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 mb-3">
-                      <span className="text-sm font-medium text-gray-700">
-                        Added Members ({inviteMembers.length})
-                      </span>
-                      {inviteMembers.some(member => member.type === 'email' && member.status === 'pending') && createdCircleId && (
-                        <button
-                          type="button"
-                          onClick={sendAllEmailInvites}
-                          className="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded text-blue-700 bg-blue-100 hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
-                        >
-                          <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                          </svg>
-                          Send All Email Invites
-                        </button>
-                      )}
-                    </div>
-                    {inviteMembers.map((member, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between py-3 px-3 bg-gray-50 rounded-md"
-                      >
-                        <div className="flex items-center space-x-3 min-w-0 flex-1">
-                          <span className="text-gray-500 flex-shrink-0">
-                            {member.type === 'email' ? (
-                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                              </svg>
-                            ) : (
-                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                              </svg>
-                            )}
-                          </span>
-                          <span className="text-sm font-medium text-gray-900 truncate">{member.value}</span>
-                        </div>
-                        <div className="flex items-center space-x-2 flex-shrink-0">
-                          {member.type === 'email' && member.status === 'pending' && createdCircleId && (
-                            <button
-                              type="button"
-                              onClick={() => sendEmailInvite(member.value)}
-                              className="text-xs text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap"
-                            >
-                              Send Email
-                            </button>
-                          )}
-                          <span className={`text-xs whitespace-nowrap ${
-                            member.status === 'sent' ? 'text-green-600' :
-                            member.status === 'error' ? 'text-red-600' :
-                            'text-gray-500'
-                          }`}>
-                            {member.status === 'sent' ? 'Sent' :
-                             member.status === 'error' ? 'Failed' :
-                             'Pending'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeInviteMember(index)}
-                            className="text-gray-400 hover:text-red-500 p-1"
+                  <div className="mt-1 px-3.5">
+                    {(() => {
+                      // The range follows the contribution; without a
+                      // usable one there is none to offer, so the track
+                      // renders disabled rather than with invented bounds.
+                      const depositRangeMax = depositSliderMax(
+                        formData.contributionAmountLocal,
+                        formData.securityDepositLocal,
+                      );
+                      if (depositRangeMax === null) {
+                        return (
+                          <div
+                            className="relative flex h-11 w-full cursor-not-allowed select-none items-center opacity-50"
+                            aria-disabled="true"
                           >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                            <div className="relative h-2 grow rounded-full bg-slate-200" />
+                          </div>
+                        );
+                      }
+                      return (
+                        <Slider.Root
+                          className="relative flex h-11 w-full touch-none select-none items-center"
+                          value={[formData.securityDepositLocal]}
+                          max={depositRangeMax}
+                          step={getCurrencyIncrement(formData.selectedCurrency)}
+                          onValueChange={async ([value]) => {
+                            setDepositOverridden(true);
+                            await handleLocalInputChange('securityDepositLocal', value);
+                          }}
+                        >
+                          <Slider.Track className="relative h-2 grow rounded-full bg-slate-200">
+                            <Slider.Range className="absolute h-full rounded-full bg-soot" />
+                          </Slider.Track>
+                          <Slider.Thumb
+                            className="block h-7 w-7 rounded-full border-2 border-soot bg-white focus:outline-none focus-visible:ring-[3px] focus-visible:ring-gold"
+                            aria-labelledby="security-deposit-label"
+                            aria-describedby="security-deposit-help"
+                          />
+                        </Slider.Root>
+                      );
+                    })()}
                   </div>
                 )}
-              </div>
+
+                <button
+                  type="button"
+                  onClick={() => setUseCustomDeposit((custom) => !custom)}
+                  className={`mt-2 ${buttonClass({ tone: 'quiet', size: 'sm' })}`}
+                >
+                  {useCustomDeposit ? 'Use the slider instead' : 'Type an amount instead'}
+                </button>
+
+                <div id="security-deposit-help" className={settingHelpClass}>
+                  <p>
+                    Each member pays this once, before the circle starts. We suggest half of one share; raise it if
+                    your group wants each member to commit more.
+                  </p>
+                  <p>
+                    It comes back to the member who paid it when the organizer closes the circle after everyone
+                    has had their turn. It also comes back if the organizer removes them before the circle starts,
+                    or if the circle is stopped or recovered.
+                  </p>
+                  <p>
+                    {circleCoin === 'SUI'
+                      ? 'Paid in SUI, at the amount set when the circle is created.'
+                      : `Fixed in ${formData.selectedCurrency} value, paid in USDC (1 USDC ≈ US$1).`}
+                  </p>
                 </div>
-              </details>
-              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={finishToDashboard}
-                  className={secondaryActionClass}
-                >
-                  {t('create.backToDashboard')}
-                </button>
-                <button
-                  type="button"
-                  onClick={openCreatedCircle}
-                  disabled={!createdCircleId}
-                  className={`${primaryActionClass} disabled:cursor-not-allowed disabled:opacity-60`}
-                >
-                  {t('create.openCircle')}
-                </button>
+              </SettingBlock>
+
+              <SettingBlock id="create-away-period">
+                <h3 className="text-[19px] font-semibold leading-snug text-soot">{AWAY_PROTECTION_COPY.title}</h3>
+                <p className="mt-2 text-base leading-relaxed text-soot">
+                  {AWAY_PROTECTION_COPY.intro} The away period is how long the circle may wait for you. If that many
+                  days pass without you starting the circle, opening a round or starting a new lap, your members can
+                  stop the circle, and stopping it gives every member their security deposit back.
+                </p>
+
+                <label htmlFor="auto-release-delay-days" className={`${settingLabelClass} mt-6`}>
+                  {AWAY_PROTECTION_COPY.periodLabel}, in {AWAY_PROTECTION_COPY.periodUnit}
+                </label>
+                <div className="mt-3 flex items-center gap-3">
+                  <input
+                    id="auto-release-delay-days"
+                    type="number"
+                    inputMode="numeric"
+                    aria-describedby="away-period-help"
+                    min={defaultAwayPeriodDays}
+                    max={MAX_AWAY_PERIOD_DAYS}
+                    step={1}
+                    value={selectedAutoReleaseDelayDays > 0 ? selectedAutoReleaseDelayDays : ''}
+                    onChange={(e) => handleAutoReleaseDelayDaysChange(e.target.value)}
+                    className={`${settingFieldClass} max-w-[160px]`}
+                    placeholder={`${defaultAwayPeriodDays}`}
+                  />
+                  <span className="text-[17px] text-soot-2">{AWAY_PROTECTION_COPY.periodUnit}</span>
+                </div>
+                <div id="away-period-help" className={settingHelpClass}>
+                  <p>{awayPeriodReason}</p>
+                  <p>
+                    Make it longer, up to {MAX_AWAY_PERIOD_DAYS} days, if your group plans long breaks between laps.{' '}
+                    {AWAY_PROTECTION_COPY.onBody}
+                  </p>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Quick picks for the away period">
+                  {autoReleasePresetOptions.map((preset) => {
+                    const presetDays = autoReleaseDelayMsToDays(preset.delayMs);
+                    const isSelected = formData.autoReleaseDelayMs === preset.delayMs;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            autoReleaseDelayMs: preset.delayMs,
+                          }));
+                        }}
+                        className={settingChipClass(isSelected)}
+                      >
+                        {preset.label}: {presetDays} days
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <h4 className="mt-7 text-[17px] font-semibold text-soot">{AWAY_PROTECTION_COPY.howTitle}</h4>
+                <ol className="mt-2 list-decimal space-y-2 ps-5 text-base leading-relaxed text-soot">
+                  {awayProtectionSteps(formData.autoReleaseDelayMs || getDefaultAwayPeriodMs(formData.cycleLength)).map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                <p className="mt-3 text-base leading-relaxed text-soot">
+                  Your delegate is the member who gets to act first if you are away.{' '}
+                  {AWAY_PROTECTION_COPY.delegateNote}
+                </p>
+              </SettingBlock>
               </div>
-            </div>
+              )}
+
+                  {needsTestnetFunds && formData.cycleType === 'rotational' && (
+                    /* Creating a circle is the organizer's first transaction, and on
+                       testnet a fresh account has nothing to pay it with. Say so
+                       here, before the button, with the same wording and faucet
+                       link as the dashboard banner, instead of letting the
+                       transaction fail afterwards with a raw RPC error. */
+                    <div className="mt-6">
+                      <Notice
+                        tone="attention"
+                        title={t('create.needsFundsTitle')}
+                        action={
+                          <a
+                            href={`https://faucet.sui.io/?address=${userAddress || ''}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={buttonClass({ tone: 'ink', size: 'sm' })}
+                          >
+                            {t('create.openFaucet')}
+                          </a>
+                        }
+                      >
+                        {t('create.needsFundsBody')}
+                      </Notice>
+                    </div>
+                  )}
+
+                  <div className="mt-6">{problems}</div>
+                </Question>
+              )}
+
+              {stepHint && wizardStep !== 'review' && (
+                <p id="create-step-hint" role="alert" className="mt-4 text-base font-semibold text-camwood-700">
+                  {stepHint}
+                </p>
+              )}
+
+              {wizardStep !== 'kind' && (
+                <BottomBar inline={wizardStep === 'review'}>
+                  {returnToReview && wizardStep !== 'review' ? null : wizardIndex > 0 ? (
+                    <Button tone="quiet" onClick={goBack} disabled={isCreating}>
+                      Back
+                    </Button>
+                  ) : (
+                    <Button tone="quiet" onClick={() => router.push('/dashboard')} disabled={isCreating}>
+                      {t('create.cancel')}
+                    </Button>
+                  )}
+                  {wizardStep === 'review' ? (
+                    <Button tone="gold" type="submit" busy={isCreating} className="flex-1">
+                      {isCreating ? t('create.submitting') : t('create.submit')}
+                    </Button>
+                  ) : (
+                    <Button tone="gold" type="submit" className="flex-1">
+                      {returnToReview ? 'Back to review' : 'Continue'}
+                    </Button>
+                  )}
+                </BottomBar>
+              )}
+            </>
           )}
-        </div>
-        </div>
-      </main>
+        </form>
+
+        {!isGoal && (
+          <aside className="hidden lg:block" aria-label="Your circle so far">
+            <div className="sticky top-24">
+              <CirclePreview
+                seats={seatCount}
+                name={formData.name.trim() || 'Your circle'}
+                pot={potText}
+                potNote={potNote}
+                potInCoin={potInCoin}
+                sentence={previewSentence}
+              />
+            </div>
+          </aside>
+        )}
+      </div>
 
       {/* Premium upsell when smart goals are not on the caller's plan.
           Not mounted at all while goal pools are off: there is nothing to
@@ -2751,7 +3044,7 @@ The Njangi On-Chain Team`;
           feature="smartGoals"
         />
       )}
-    </div>
+    </Screen>
   );
 }
 
@@ -2759,12 +3052,6 @@ The Njangi On-Chain Team`;
 const ChevronDownIcon = () => (
   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M2.5 4L6 7.5L9.5 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-);
-
-const CheckIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M10 3L4.5 8.5L2 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
 

@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
 import { swapService, SwapQuote } from '../services/swap-service';
-import { ArrowDown, Settings, AlertCircle, Info, CheckCircle2, TrendingUp, RefreshCw } from 'lucide-react';
+import { ArrowDown, AlertCircle, CheckCircle2, ChevronDown, TrendingUp, RefreshCw } from 'lucide-react';
+import { buttonClass } from './njangi/Button';
+import { Notice } from './njangi/layout';
 import { priceService } from '../services/price-service';
 import ConfirmationModal from './ConfirmationModal';
 import { SuiClient } from '@mysten/sui/client';
@@ -1341,12 +1343,12 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
     if (!swapQuote) return "0.00%";
     
     const impact = swapQuote.priceImpact;
-    let colorClass = "text-green-500";
+    let colorClass = "text-leaf-700";
     
     if (impact > 5) {
-      colorClass = "text-red-500";
+      colorClass = "text-camwood-700";
     } else if (impact > 1) {
-      colorClass = "text-amber-500";
+      colorClass = "text-amber-800";
     }
     
     return (
@@ -1366,15 +1368,15 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
     
     if (paymentStatus === 'underpaid') {
       return (
-        <div className="flex items-center space-x-1 text-amber-500 text-sm mt-1">
-          <AlertCircle size={14} />
+        <div className="mt-2 flex items-center gap-1.5 text-[15px] font-medium text-amber-800">
+          <AlertCircle size={16} aria-hidden className="shrink-0" />
           <span>Underpaying by {difference} SUI ({percentDiff}%)</span>
         </div>
       );
     } else if (paymentStatus === 'overpaid') {
       return (
-        <div className="flex items-center space-x-1 text-blue-500 text-sm mt-1">
-          <AlertCircle size={14} />
+        <div className="mt-2 flex items-center gap-1.5 text-[15px] font-medium text-ndop-700">
+          <AlertCircle size={16} aria-hidden className="shrink-0" />
           <span>Overpaying by {difference} SUI ({percentDiff}%)</span>
         </div>
       );
@@ -1385,79 +1387,63 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
 
   // Render transaction step indicator
   const renderTransactionSteps = () => {
+    const steps: Array<{ key: 'swap' | 'deposit'; label: string; done: boolean }> = [
+      { key: 'swap', label: 'Convert SUI to USDC', done: transactionStep === 'deposit' || transactionStep === 'complete' },
+      { key: 'deposit', label: 'Pay into the circle', done: transactionStep === 'complete' },
+    ];
     return (
-      <div className="flex justify-between items-center mb-4 border-b border-gray-800 pb-3">
-        <div className="flex items-center">
-          <div className={`flex items-center justify-center w-6 h-6 rounded-full mr-2 ${
-            transactionStep === 'swap' 
-              ? 'bg-blue-600 text-white' 
-              : transactionStep === 'deposit' || transactionStep === 'complete' 
-                ? 'bg-green-500 text-white' 
-                : 'bg-gray-700 text-gray-300'
-          }`}>
-            {transactionStep === 'swap' ? '1' : <CheckCircle2 size={14} />}
-          </div>
-          <span className={transactionStep === 'swap' ? 'text-white font-medium' : 'text-gray-300'}>Swap SUI to USDC</span>
-        </div>
-        
-        <div className="w-8 h-0.5 bg-gray-700"></div>
-        
-        <div className="flex items-center">
-          <div className={`flex items-center justify-center w-6 h-6 rounded-full mr-2 ${
-            transactionStep === 'deposit' 
-              ? 'bg-blue-600 text-white' 
-              : transactionStep === 'complete' 
-                ? 'bg-green-500 text-white' 
-                : 'bg-gray-700 text-gray-300'
-          }`}>
-            {transactionStep === 'deposit' ? '2' : transactionStep === 'complete' ? <CheckCircle2 size={14} /> : '2'}
-          </div>
-          <span className={transactionStep === 'deposit' ? 'text-white font-medium' : 'text-gray-300'}>Deposit to Circle</span>
-        </div>
-      </div>
+      <ol className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
+        {steps.map((step, index) => {
+          const current = transactionStep === step.key;
+          return (
+            <li key={step.key} aria-current={current ? 'step' : undefined} className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                  step.done ? 'bg-leaf-600 text-white' : current ? 'bg-soot text-paper' : 'bg-paper-sunk text-soot-2'
+                }`}
+              >
+                {step.done ? <CheckCircle2 size={16} /> : index + 1}
+              </span>
+              <span className={current ? 'font-semibold text-soot' : 'text-soot-2'}>
+                {step.label}
+                {step.done && <span className="sr-only"> (done)</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     );
   };
 
   // Get button text based on current transaction step
   const getButtonText = () => {
     if (disabled) {
-      return "Contributions Disabled";
+      return "Contributions are off";
     }
     
     if (transactionStep === 'complete') {
-      return "Transaction Complete";
+      return "Done";
     }
     
     if (processing || depositProcessing) {
-      return "Processing...";
+      return "Working…";
     }
     
     if (transactionStep === 'deposit' && swapTxDigest) {
-      return currentDepositPaid ? "Complete Contribution" : "Complete Security Deposit";
+      return currentDepositPaid ? "Pay your contribution" : "Pay your security deposit";
     }
     
     // Not enough SUI error
     if (amount && parseFloat(amount) > 0 && paymentStatus === 'underpaid') {
-      return `Insufficient Amount`;
+      return `Amount too low`;
     }
     
     if (!amount || parseFloat(amount) <= 0) {
-      return "Enter Amount";
+      return "Enter an amount";
     }
     
-    // Check if the current amount matches the suggested amount (within 1%)
-    const isUsingSuggestedAmount = suggestedAmount && 
-      Math.abs(parseFloat(amount) - suggestedAmount) / suggestedAmount < 0.01;
-    
-    if (currentDepositPaid) {
-      return isUsingSuggestedAmount 
-        ? "Swap & Contribute (Optimized Amount)" 
-        : "Swap & Contribute";
-    } else {
-      return isUsingSuggestedAmount 
-        ? "Swap & Pay Security Deposit (Optimized Amount)" 
-        : "Swap & Pay Security Deposit";
-    }
+    return "Convert";
   };
 
   // Render the success message when transaction is complete
@@ -1465,18 +1451,14 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
     if (transactionStep !== 'complete') return null;
 
     return (
-      <div className="bg-green-900/30 border border-green-600/30 rounded-lg p-4 mb-4">
-        <div className="flex items-center space-x-3">
-          <CheckCircle2 size={24} className="text-green-400" />
-          <div>
-            <h3 className="font-medium text-green-400">Transaction Complete!</h3>
-            <p className="text-sm text-green-300">
-              {currentDepositPaid 
-                ? 'Your contribution was successfully processed.' 
-                : 'Your security deposit was successfully processed.'}
-            </p>
-          </div>
-        </div>
+      <div className="mb-4">
+        <Notice tone="done" role="status" title="All done">
+          <p>
+            {currentDepositPaid 
+              ? 'Your contribution was successfully processed.' 
+              : 'Your security deposit was successfully processed.'}
+          </p>
+        </Notice>
       </div>
     );
   };
@@ -1593,8 +1575,13 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
     }
   };
 
+  // The amount in the field is the suggested one (within 1%).
+  const usingSuggested = Boolean(
+    suggestedAmount && Math.abs(parseFloat(amount || '0') - suggestedAmount) / suggestedAmount < 0.01,
+  );
+
   return (
-    <div className="bg-[#121212] rounded-xl p-3 sm:p-4 text-white">
+    <div className="rounded-2xl border border-paper-line bg-white p-4 text-soot sm:p-6">
       {/* Slippage Error Modal */}
       <ConfirmationModal
         isOpen={false}
@@ -1628,66 +1615,19 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
       />
 
       {/* Header section */}
-      <div className="flex justify-between items-center mb-3 sm:mb-4">
-        <div className="flex space-x-4 sm:space-x-6">
-          <button className="text-white border-b-2 border-white pb-1 font-medium text-base sm:text-lg">Swap</button>
-        </div>
-        <div className="flex items-center space-x-2">
-          <div className={`${
-            slippageChanged ? 'bg-blue-900/50 border border-blue-500/50' : 'bg-[#232323]'
-          } px-2 sm:px-3 py-1.5 sm:py-1 rounded-md flex items-center transition-colors`}>
-            <span className={`text-sm sm:text-base ${slippageChanged ? 'text-blue-400 font-medium' : ''}`}>
-              {slippage}%
-              {slippageChanged && 
-                <span className="ml-1 text-xs px-1 py-0.5 bg-blue-800 rounded text-white">custom</span>
-              }
-            </span>
-            <button 
-              onClick={() => setShowSettings(!showSettings)}
-              className={`ml-2 p-1 ${slippageChanged ? 'text-blue-400' : ''}`}
-              title="Adjust slippage tolerance"
-            >
-              <Settings size={18} className="sm:w-4 sm:h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Add this after the header section */}
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-3 bg-[#232323] px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-sm space-y-2 sm:space-y-0">
-        <div className="flex items-center justify-center sm:justify-start">
-          <span className="text-gray-400 mr-2 text-sm sm:text-sm">SUI Price:</span>
-          <span className="font-medium text-white text-base sm:text-sm">
-            {suiPrice ? `$${suiPrice.toFixed(2)}` : 'Loading...'}
-          </span>
-          {priceLastUpdated && (
-            <span className="ml-2 text-xs text-gray-500 hidden sm:inline">
-              {`updated ${Math.floor((new Date().getTime() - priceLastUpdated.getTime()) / 1000 / 60)}m ago`}
-            </span>
-          )}
-        </div>
-        <button 
-          onClick={refreshPrice} 
-          disabled={isPriceLoading}
-          className={`flex items-center justify-center space-x-1 text-xs sm:text-xs bg-[#333333] hover:bg-[#444444] px-3 py-2 sm:px-2 sm:py-1 rounded-md ${isPriceLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
-        >
-          <RefreshCw size={14} className={`sm:w-3 sm:h-3 ${isPriceLoading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
-      </div>
+      <h3 className="text-[21px] font-semibold leading-tight tracking-tight">Convert SUI to USDC</h3>
+      <p className="mb-4 mt-1 text-base leading-relaxed text-soot-2">
+        Two steps: convert, then pay the USDC into the circle.
+      </p>
 
       {/* Volatility warning */}
       {highVolatilityDetected && (
-        <div className="bg-amber-900/30 border border-amber-500/50 rounded-md p-3 mb-4 flex items-start">
-          <AlertCircle size={18} className="text-amber-500 mr-2 mt-0.5 flex-shrink-0" />
-          <div>
-            <p className="text-amber-400 font-medium text-sm mb-1">
-              High price volatility detected!
-            </p>
-            <p className="text-amber-300/80 text-xs">
+        <div className="mb-4">
+          <Notice tone="attention" title="High price volatility detected!">
+            <p>
               The SUI/USDC pool is experiencing significant price movement. Higher slippage values ({recommendedSlippage}%) may be needed for successful swaps during these market conditions.
             </p>
-          </div>
+          </Notice>
         </div>
       )}
 
@@ -1697,254 +1637,139 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
       {/* Completion message */}
       {renderCompletionMessage()}
 
-      {/* Settings panel */}
-      {showSettings && (
-        <div className="bg-[#232323] p-3 rounded-lg mb-4">
-          <div className="mb-2">
-            <label className="text-sm text-gray-400">Slippage Tolerance</label>
-            <div className="flex mt-1 space-x-2 flex-wrap">
-              {[1.0, 2.0, 5.0, 10.0, 15.0].map(value => (
-                <button
-                  key={value}
-                  onClick={() => {
-                    setSlippage(value);
-                    
-                    // Directly update the amount when slippage button is clicked
-                    if (requiredAmount > 0 && suiPrice) {
-                      const newSuggestedAmount = calculateSuggestedAmount(requiredAmount, suiPrice, value);
-                      
-                      // Only update amount if we're using suggested amount or field is empty
-                      if (suggestedAmount && (!amount || amount === '' || 
-                          (parseFloat(amount) > 0 && 
-                           Math.abs((parseFloat(amount) - suggestedAmount) / suggestedAmount) < 0.05))) {
-                        
-                        console.log(`Updating amount from slippage button: ${value}% → ${newSuggestedAmount}`);
-                        setAmount(newSuggestedAmount.toString());
-                        
-                        // Call getSwapEstimate to get the actual swap quote
-                        getSwapEstimate(newSuggestedAmount.toString());
-                      }
-                    }
-                  }}
-                  className={`px-3 py-1 rounded-md text-sm mb-1 ${
-                    slippage === value 
-                      ? 'bg-blue-600 text-white' 
-                      : 'bg-[#333333] text-gray-300'
-                  }`}
-                >
-                  {value}%
-                </button>
-              ))}
-            </div>
-            
-            {/* Custom slippage input */}
-            <div className="flex items-center mt-2">
-              <input
-                type="number"
-                value={customSlippage}
-                onChange={handleCustomSlippageChange}
-                placeholder="Custom (1-50%)"
-                className="bg-[#333333] text-white text-sm px-3 py-1 rounded-md w-full"
-                min="0.1"
-                max="50"
-                step="0.1"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Step-specific info banners */}
       {transactionStep === 'swap' && !currentDepositPaid && (
-        <div className="bg-[#1E1E2E] border border-blue-600/30 rounded-lg p-3 mb-3 text-sm">
-          <div className="flex items-start space-x-2">
-            <Info size={16} className="text-blue-400 flex-shrink-0 mt-0.5" />
+        <div className="mb-4">
+          <Notice tone="info">
             <span>Step 1: Swap your SUI to USDC for security deposit. After completing this step, you&apos;ll need to deposit the USDC.</span>
-          </div>
+          </Notice>
         </div>
       )}
       
       {transactionStep === 'deposit' && (
-        <div className="bg-[#1E1E2E] border border-blue-600/30 rounded-lg p-3 mb-3 text-sm">
-          <div className="flex items-start space-x-2">
-            <Info size={16} className="text-blue-400 flex-shrink-0 mt-0.5" />
+        <div className="mb-4">
+          <Notice tone="info">
             <span>Step 2: Pay the swapped USDC into the circle as {currentDepositPaid ? 'your contribution' : 'your security deposit'}.</span>
-          </div>
+          </Notice>
         </div>
       )}
 
       {/* Form fields - only shown in swap step */}
       {transactionStep === 'swap' && (
         <>
-          {/* Add helpful message about auto-calculated amount */}
-          {suggestedAmount && Math.abs(parseFloat(amount || '0') - suggestedAmount) / suggestedAmount < 0.01 && (
-            <div className="bg-green-900/20 border border-green-600/30 rounded-lg p-3 mb-3 text-sm">
-              <div className="flex items-start space-x-2">
-                <div className="w-5 h-5 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <span className="text-white text-xs font-bold">✓</span>
-                </div>
-                <div>
-                  <p className="text-green-400 font-medium mb-1">Ready for One-Click Swap!</p>
-                  <p className="text-green-300/80 text-xs">
-                    The amount has been automatically calculated with {slippage}% slippage buffer and gas fees. 
-                    You can swap immediately or adjust the amount if needed.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Required amount info */}
           {requiredAmount > 0 && (
-            <div className="bg-[#1A1A1A] rounded-lg p-3 sm:p-3 mb-3 text-sm">
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-2 sm:space-y-0">
-                <span className="text-gray-400 text-sm sm:text-sm">Required {paymentType}:</span>
-                <span className="text-base sm:text-sm font-medium">{requiredAmount} SUI</span>
+            <div className="mb-4 rounded-2xl bg-paper-sunk p-4">
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-base text-soot-2">Required {paymentType}:</span>
+                <span className="text-base font-semibold">{requiredAmount} SUI</span>
               </div>
               {suggestedAmount && (
-                <div className="flex flex-col space-y-3 mt-3 sm:mt-2">
-                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-1 sm:space-y-0">
-                    <div className="text-gray-400 text-sm">Suggested amount (with {slippage}% slippage + gas):</div>
-                    <div className="text-base sm:text-sm font-medium text-white">{suggestedAmount.toFixed(8)} SUI</div>
+                <div className="mt-3 border-t border-paper-line pt-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <div className="text-base text-soot-2">Suggested amount (with {slippage}% slippage + gas):</div>
+                    <div className="text-base font-semibold [overflow-wrap:anywhere]">{suggestedAmount.toFixed(8)} SUI</div>
                   </div>
-                  <button
-                    onClick={handleSuggestedAmountClick}
-                    disabled={disabled || processing || depositProcessing}
-                    className={`w-full sm:w-auto px-4 py-3 sm:py-2 rounded-md text-sm font-medium transition-colors duration-200 flex items-center justify-center ${
-                      disabled || processing || depositProcessing
-                        ? 'bg-gray-500 text-gray-300 cursor-not-allowed'
-                        : 'bg-blue-600 hover:bg-blue-700 text-white'
-                    }`}
-                  >
-                    Use Suggested Amount ({suggestedAmount.toFixed(8)} SUI)
-                  </button>
+                  {usingSuggested ? (
+                    <p className="mt-2 flex items-start gap-2 text-[15px] leading-relaxed text-leaf-800">
+                      <CheckCircle2 size={18} aria-hidden className="mt-0.5 shrink-0" />
+                      <span>
+                        The amount has been automatically calculated with {slippage}% slippage buffer and gas fees.
+                        You can swap immediately or adjust the amount if needed.
+                      </span>
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSuggestedAmountClick}
+                      disabled={disabled || processing || depositProcessing}
+                      className={`${buttonClass({ tone: 'quiet', size: 'sm', full: true })} mt-3`}
+                    >
+                      Use suggested amount
+                    </button>
+                  )}
                 </div>
               )}
             </div>
           )}
 
-          {/* You Pay section */}
-          <div className="bg-[#1A1A1A] rounded-lg p-3 sm:p-4 mb-2">
-            <div className="flex justify-between text-gray-400 mb-2 sm:mb-1">
-              <span className="text-sm sm:text-sm">You Pay</span>
-              {/* Add auto-calculated indicator */}
-              {suggestedAmount && Math.abs(parseFloat(amount || '0') - suggestedAmount) / suggestedAmount < 0.01 && (
-                <div className="flex items-center text-xs">
-                  <div className="w-2 h-2 bg-green-400 rounded-full mr-1.5"></div>
-                  <span className="text-green-400 font-medium">Auto-Optimized</span>
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-3 sm:space-y-0">
-              <div className="w-full sm:flex-1 px-3 sm:px-4 py-4 sm:py-3 bg-[#1B1B1B] rounded-lg flex items-center relative">
-                <input
-                  id="amount-input"
-                  type="number"
-                  value={amount}
-                  onChange={handleAmountChange}
-                  placeholder="0.0"
-                  className={`bg-transparent text-xl sm:text-2xl outline-none w-full ${
-                    suggestedAmount && Math.abs(parseFloat(amount || '0') - suggestedAmount) / suggestedAmount < 0.01 
-                      ? 'pr-20 sm:pr-24' // Add right padding when indicator is shown
-                      : ''
-                  }`}
+          {/* You give */}
+          <div className="rounded-2xl border border-slate-300 bg-white p-4 focus-within:border-soot">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="amount-input" className="text-base font-medium text-soot-2">You give</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleHalfClick}
                   disabled={disabled || processing || depositProcessing}
-                />
-                {/* Add subtle indicator inside input when auto-calculated */}
-                {suggestedAmount && Math.abs(parseFloat(amount || '0') - suggestedAmount) / suggestedAmount < 0.01 && (
-                  <div className="absolute right-2 sm:right-3 top-1/2 transform -translate-y-1/2 flex-shrink-0">
-                    <div className="bg-green-500/20 text-green-400 text-xs px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full border border-green-500/30 whitespace-nowrap">
-                      ✓ Optimized
-                    </div>
-                  </div>
-                )}
+                  className={buttonClass({ tone: 'quiet', size: 'sm' })}
+                >
+                  Half
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMaxClick}
+                  disabled={disabled || processing || depositProcessing}
+                  className={buttonClass({ tone: 'quiet', size: 'sm' })}
+                >
+                  Max
+                </button>
               </div>
-              <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start space-x-3 sm:space-x-0 sm:space-y-2 sm:ml-3">
-                <div className="flex items-center bg-[#333333] py-2 sm:py-1 px-4 sm:px-3 rounded-lg">
-                  <span className="font-medium text-sm sm:text-sm">SUI</span>
-                </div>
-                <div className="flex space-x-2 sm:space-x-1">
-                  <button 
-                    onClick={handleHalfClick}
-                    disabled={disabled || processing || depositProcessing}
-                    className={`text-xs px-3 py-2 sm:px-2 sm:py-1 rounded transition-colors ${
-                      disabled || processing || depositProcessing
-                        ? 'bg-gray-600 text-gray-400 cursor-not-allowed'
-                        : 'bg-[#2D2D2D] hover:bg-[#444444] text-white'
-                    }`}
-                  >
-                    HALF
-                  </button>
-                  <button 
-                    onClick={handleMaxClick}
-                    disabled={disabled || processing || depositProcessing}
-                    className={`text-xs px-3 py-2 sm:px-2 sm:py-1 rounded transition-colors ${
-                      disabled || processing || depositProcessing
-                        ? 'bg-gray-600 text-gray-400 cursor-not-allowed'
-                        : 'bg-[#2D2D2D] hover:bg-[#444444] text-white'
-                    }`}
-                  >
-                    MAX
-                  </button>
-                </div>
-              </div>
+            </div>
+            <div className="mt-2 flex items-baseline gap-3">
+              <input
+                id="amount-input"
+                type="number"
+                inputMode="decimal"
+                value={amount}
+                onChange={handleAmountChange}
+                placeholder="0.0"
+                className="w-full min-w-0 bg-transparent text-[2rem] font-semibold leading-tight md:font-display md:font-bold text-soot outline-none placeholder:text-soot-3 disabled:opacity-60"
+                disabled={disabled || processing || depositProcessing}
+              />
+              <span className="shrink-0 text-[17px] font-semibold">SUI</span>
             </div>
             {renderPaymentStatus()}
           </div>
 
           {/* Arrow */}
-          <div className="flex justify-center -my-1 relative z-10">
-            <div className="bg-[#121212] p-2 rounded-full">
-              <ArrowDown size={16} className="text-gray-400" />
+          <div className="relative z-10 -my-2.5 flex justify-center">
+            <div className="rounded-full border border-slate-300 bg-white p-1.5">
+              <ArrowDown size={18} aria-hidden className="text-soot-2" />
             </div>
           </div>
 
-          {/* You Receive section */}
-          <div className="bg-[#1A1A1A] rounded-lg p-3 sm:p-4 mt-2">
-            <div className="flex justify-between text-gray-400 mb-2 sm:mb-1">
-              <span className="text-sm sm:text-sm">You Receive</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <input
-                type="text"
-                value={receiveAmountLocalDisplay ? `${receiveAmount} USDC (≈ ${receiveAmountLocalDisplay})` : `${receiveAmount} USDC`}
-                readOnly
-                className="bg-transparent text-xl sm:text-2xl outline-none w-full"
-              />
-              <div className="flex items-center bg-[#333333] py-2 sm:py-1 px-4 sm:px-3 rounded-lg ml-3">
-                <span className="font-medium text-sm sm:text-sm">USDC</span>
-              </div>
-            </div>
+          {/* You get */}
+          <div className="rounded-2xl bg-paper-sunk p-4">
+            <p className="text-base font-medium text-soot-2">You get</p>
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-3" aria-live="polite">
+              <span className="font-display text-[2rem] font-bold leading-tight [overflow-wrap:anywhere]">{receiveAmount}</span>
+              <span className="text-[17px] font-semibold">USDC</span>
+              {receiveAmountLocalDisplay && (
+                <span className="text-base text-soot-2">(≈ {receiveAmountLocalDisplay})</span>
+              )}
+            </p>
           </div>
 
           {/* Price details */}
           {swapQuote && (
-            <div className="mt-4 bg-transparent px-1">
-              <div className="flex justify-between items-center text-sm sm:text-sm text-gray-400 mb-2 sm:mb-1">
-                <span>Rate</span>
-                <span className="text-white font-medium">1 SUI = {effectiveRate ? effectiveRate.toFixed(4) : '0.00'} USDC</span>
+            <div className="mt-4">
+              <div className="flex items-baseline justify-between gap-4 py-1.5 text-base">
+                <span className="text-soot-2">Rate</span>
+                <span className="font-semibold">1 SUI = {effectiveRate ? effectiveRate.toFixed(4) : '0.00'} USDC</span>
               </div>
-              <div className="flex justify-between items-center text-sm sm:text-sm text-gray-400 mb-2 sm:mb-0">
-                <span>Price Impact</span>
-                {renderPriceImpact()}
-              </div>
-              <div className="flex justify-between items-center text-sm sm:text-sm text-gray-400 mt-2 sm:mt-1">
-                <span>Network Fee</span>
-                <span>~{ESTIMATED_GAS_FEE.toFixed(6)} SUI</span>
-              </div>
-              <div className="flex justify-between items-center text-sm sm:text-sm text-gray-400 mt-2 sm:mt-1">
-                <span>Swap Provider</span>
-                <span className="text-blue-400">Cetus</span>
+              <div className="flex items-baseline justify-between gap-4 py-1.5 text-base">
+                <span className="text-soot-2">Network Fee</span>
+                <span className="font-semibold">~{ESTIMATED_GAS_FEE.toFixed(6)} SUI</span>
               </div>
               {swapQuote.priceImpact > 5 && (
-                <div className="mt-3 sm:mt-2 bg-red-900/30 border border-red-600/30 rounded-md p-3 sm:p-2 text-xs text-red-300">
-                  <div className="flex items-start">
-                    <AlertCircle size={14} className="mr-2 sm:mr-1 mt-0.5 flex-shrink-0 text-red-400" />
+                <div className="mt-3">
+                  <Notice tone="danger">
                     <span>
                       High price impact detected ({swapQuote.priceImpact.toFixed(2)}%). This trade may result in significant value loss 
                       due to low liquidity. Consider using a higher slippage tolerance or trading a smaller amount.
                     </span>
-                  </div>
+                  </Notice>
                 </div>
               )}
             </div>
@@ -1954,31 +1779,32 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
 
       {/* Transaction details for deposit step */}
       {transactionStep === 'deposit' && (
-        <div className="bg-[#1A1A1A] rounded-lg p-4 mb-4">
-          <div className="flex justify-between items-center text-sm text-gray-400 mb-2">
+        <div className="mb-4 rounded-2xl bg-paper-sunk p-4 text-base">
+          <div className="flex items-baseline justify-between gap-4 py-1.5 text-soot-2">
             <span>Swap Transaction:</span>
             <a 
               href={`https://explorer.sui.io/txblock/${swapTxDigest}?network=${getCurrentNetwork()}`} 
               target="_blank" 
               rel="noopener noreferrer"
-              className="text-blue-400 hover:underline truncate max-w-[180px]"
+              className="max-w-[180px] truncate font-semibold text-soot underline decoration-slate-300 underline-offset-4 hover:decoration-soot"
             >
               {swapTxDigest ? `${swapTxDigest.substring(0, 8)}...` : 'Loading...'}
             </a>
           </div>
-          <div className="flex justify-between items-center text-sm text-gray-400 mb-2">
+          <div className="flex items-baseline justify-between gap-4 py-1.5 text-soot-2">
             <span>Swapped Amount:</span>
-            <span className="font-medium text-white">{receiveAmount} USDC</span>
+            <span className="font-semibold text-soot">{receiveAmount} USDC</span>
           </div>
-          <div className="flex justify-between items-center text-sm text-gray-400">
+          <div className="flex items-baseline justify-between gap-4 py-1.5 text-soot-2">
             <span>Destination:</span>
-            <span className="font-medium text-white">The circle&apos;s wallet</span>
+            <span className="font-semibold text-soot">The circle&apos;s wallet</span>
           </div>
         </div>
       )}
 
       {/* Action button */}
       <button
+        type="button"
         onClick={handleSwapAndDeposit}
         disabled={
           disabled || // Add disabled prop check
@@ -1989,14 +1815,123 @@ const SimplifiedSwapUI: React.FC<SimplifiedSwapUIProps> = ({
           paymentStatus === 'underpaid' ||
           transactionStep === 'complete'
         }
-        className={`w-full mt-4 py-4 sm:py-3 rounded-lg font-medium text-white text-base sm:text-sm transition-all ${
-          disabled || processing || depositProcessing || !amount || parseFloat(amount) <= 0 || paymentStatus === 'underpaid' || transactionStep === 'complete'
-            ? 'bg-gray-400 cursor-not-allowed'
-            : 'bg-blue-600 hover:bg-blue-700'
-        }`}
+        className={`${buttonClass({ tone: 'gold', full: true })} mt-5`}
       >
         {getButtonText()}
       </button>
+
+      {/* Everything few people need: price, impact, provider, slippage */}
+      <div className="mt-5 border-t border-paper-line">
+        <button
+          type="button"
+          onClick={() => setShowSettings(!showSettings)}
+          aria-expanded={showSettings}
+          aria-controls="swap-more"
+          className="flex min-h-[52px] w-full items-center justify-between gap-4 text-start text-[17px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+        >
+          <span>
+            More
+            <span className="ms-2 text-[15px] font-normal text-soot-2">
+              {slippage}% slippage{slippageChanged ? ' (custom)' : ''}
+            </span>
+          </span>
+          <ChevronDown size={20} aria-hidden className={`shrink-0 text-soot-3 transition-transform duration-200 ${showSettings ? 'rotate-180' : ''}`} />
+        </button>
+        {showSettings && (
+          <div id="swap-more" className="space-y-5 pb-1 pt-1">
+            <div>
+              <div className="flex items-center justify-between gap-4 py-1.5 text-base">
+                <span className="text-soot-2">SUI Price:</span>
+                <span className="flex items-center gap-3">
+                  <span className="font-semibold">{suiPrice ? `$${suiPrice.toFixed(2)}` : 'Loading...'}</span>
+                  <button
+                    type="button"
+                    onClick={refreshPrice}
+                    disabled={isPriceLoading}
+                    className={buttonClass({ tone: 'quiet', size: 'sm' })}
+                  >
+                    <RefreshCw size={16} aria-hidden className={isPriceLoading ? 'animate-spin' : ''} />
+                    <span>Refresh</span>
+                  </button>
+                </span>
+              </div>
+              {priceLastUpdated && (
+                <p className="text-[15px] text-soot-2">
+                  {`updated ${Math.floor((new Date().getTime() - priceLastUpdated.getTime()) / 1000 / 60)}m ago`}
+                </p>
+              )}
+              {swapQuote && (
+                <>
+                  <div className="flex items-baseline justify-between gap-4 py-1.5 text-base">
+                    <span className="text-soot-2">Price Impact</span>
+                    <span className="font-semibold">{renderPriceImpact()}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4 py-1.5 text-base">
+                    <span className="text-soot-2">Swap Provider</span>
+                    <span className="font-semibold">Cetus</span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Settings panel */}
+            <div>
+              <p id="swap-slippage-label" className="text-base font-semibold">Slippage Tolerance</p>
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="swap-slippage-label">
+                {[1.0, 2.0, 5.0, 10.0, 15.0].map(value => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={slippage === value}
+                    onClick={() => {
+                      setSlippage(value);
+                      
+                      // Directly update the amount when slippage button is clicked
+                      if (requiredAmount > 0 && suiPrice) {
+                        const newSuggestedAmount = calculateSuggestedAmount(requiredAmount, suiPrice, value);
+                        
+                        // Only update amount if we're using suggested amount or field is empty
+                        if (suggestedAmount && (!amount || amount === '' || 
+                            (parseFloat(amount) > 0 && 
+                             Math.abs((parseFloat(amount) - suggestedAmount) / suggestedAmount) < 0.05))) {
+                          
+                          console.log(`Updating amount from slippage button: ${value}% → ${newSuggestedAmount}`);
+                          setAmount(newSuggestedAmount.toString());
+                          
+                          // Call getSwapEstimate to get the actual swap quote
+                          getSwapEstimate(newSuggestedAmount.toString());
+                        }
+                      }
+                    }}
+                    className={`min-h-[44px] min-w-[56px] rounded-full border px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 ${
+                      slippage === value 
+                        ? 'border-soot bg-soot text-paper' 
+                        : 'border-slate-300 bg-white text-soot hover:border-slate-400'
+                    }`}
+                  >
+                    {value}%
+                  </button>
+                ))}
+              </div>
+              
+              {/* Custom slippage input */}
+              <label htmlFor="swap-custom-slippage" className="sr-only">Custom slippage, 1 to 50 percent</label>
+              <input
+                id="swap-custom-slippage"
+                type="number"
+                inputMode="decimal"
+                value={customSlippage}
+                onChange={handleCustomSlippageChange}
+                placeholder="Custom (1-50%)"
+                className="mt-3 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-base text-soot placeholder:text-soot-3 focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                min="0.1"
+                max="50"
+                step="0.1"
+              />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

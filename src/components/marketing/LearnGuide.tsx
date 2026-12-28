@@ -58,17 +58,13 @@ export function LearnGuide({
   return (
     <MarketingShell legacy={false}>
       <article>
-        <header className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_460px_at_78%_-10%,rgba(232,176,75,0.10),transparent_64%)]"
-          />
-          <div className="relative mx-auto max-w-[980px] px-5 pb-14 pt-8 sm:px-8 md:pb-20 md:pt-12">
+        <header>
+          <div className="mx-auto max-w-[1100px] px-5 pb-10 pt-6 sm:px-8 md:pb-16 md:pt-10">
             <Breadcrumbs
               items={[{ label: 'Home', href: '/' }, { label: 'Learn', href: '/learn' }, { label: crumb }]}
             />
-            <h1 className="type-section mt-10 max-w-[22ch] text-balance text-mist">{title}</h1>
-            <div className="type-intro mt-6 max-w-[44rem] text-mist-2 [&_strong]:font-semibold [&_strong]:text-mist">
+            <h1 className="font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] mt-10 max-w-[22ch] text-balance text-mist">{title}</h1>
+            <div className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-6 max-w-[44rem] text-mist-2 [&_strong]:font-semibold [&_strong]:text-mist">
               {standfirst}
             </div>
             {actions && (
@@ -86,7 +82,7 @@ export function LearnGuide({
 
         {figures && (
           <section aria-label="By the numbers" className="px-5 pb-14 sm:px-8 md:pb-20">
-            <div className="mx-auto grid max-w-[980px] grid-cols-1 gap-y-10 border-y border-white/[0.08] py-10 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] sm:gap-x-10">
+            <div className="mx-auto grid max-w-[980px] grid-cols-1 gap-y-10 border-y border-night-line py-10 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] sm:gap-x-10">
               {figures}
             </div>
           </section>
@@ -95,7 +91,7 @@ export function LearnGuide({
         {toc.length > 0 && (
           <nav
             aria-label="On this page"
-            className="sticky top-[52px] z-30 border-y border-white/[0.08] bg-black/75 backdrop-blur-xl backdrop-saturate-[1.8]"
+            className="sticky top-[52px] z-30 border-y border-night-line bg-night/90 backdrop-blur-md"
           >
             <ul className="mx-auto flex max-w-[980px] items-center gap-2 overflow-x-auto px-5 py-3 [scrollbar-width:none] sm:px-8 [&::-webkit-scrollbar]:hidden">
               {toc.map((entry) => (

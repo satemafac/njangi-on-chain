@@ -131,47 +131,47 @@ export function MilestoneTimeline({
         <CheckCircle2 className="h-5 w-5" />
       </span>
     ) : isActive ? (
-      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[#1d2533] bg-white text-sm font-semibold text-[#1d2533]">
+      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-soot bg-white text-base font-semibold text-soot">
         {index + 1}
       </span>
     ) : (
-      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-300 bg-white text-sm font-semibold text-stone-400">
+      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-300 bg-white text-base font-semibold text-soot-3">
         {index + 1}
       </span>
     );
 
     return (
-      <li key={index} className="relative pl-14">
+      <li key={index} className="relative ps-14">
         {/* Connector line */}
         {index < state.milestones.length - 1 ? (
           <span
             aria-hidden
-            className={`absolute left-[17px] top-10 h-[calc(100%-18px)] w-0.5 ${
+            className={`absolute start-[17px] top-10 h-[calc(100%-18px)] w-0.5 ${
               milestone.completed ? 'bg-emerald-200' : 'bg-stone-200'
             }`}
           />
         ) : null}
-        <span className="absolute left-0 top-1">{statusIcon}</span>
+        <span className="absolute start-0 top-1">{statusIcon}</span>
 
         <div
-          className={`rounded-[20px] border p-4 sm:p-5 ${
+          className={`rounded-2xl border p-4 sm:p-5 ${
             milestone.completed
               ? 'border-emerald-200 bg-emerald-50/60'
               : isActive
                 ? 'border-[#d5dde8] bg-white shadow-[0_18px_44px_-38px_rgba(15,23,42,0.4)]'
-                : 'border-stone-200 bg-[#fbfaf7]'
+                : 'border-stone-200 bg-paper-sunk'
           }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p
-                className={`text-sm font-semibold ${
+                className={`text-base font-semibold ${
                   isUpcoming ? 'text-stone-500' : 'text-slate-900'
                 }`}
               >
                 {milestone.description || `Milestone ${index + 1}`}
               </p>
-              <p className="mt-1 text-xs text-stone-500">
+              <p className="mt-1 text-[15px] text-stone-500">
                 {milestone.kind === 'monetary'
                   ? `Target: ${formatAmount(milestone.targetAmount, coinDecimals, coinSymbol)} saved together`
                   : `Target date: ${formatDate(milestone.targetTimestampMs)}`}
@@ -180,19 +180,19 @@ export function MilestoneTimeline({
             <div className="flex flex-wrap items-center gap-2">
               {milestone.requiresVerification ? (
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm font-semibold ${
                     milestone.verifiedBy
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                       : 'border-amber-200 bg-amber-50 text-amber-800'
                   }`}
                 >
-                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <ShieldCheck className="h-4 w-4" />
                   {milestone.verifiedBy ? 'Admin confirmed' : 'Needs admin confirmation'}
                 </span>
               ) : null}
               {milestone.completed ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                  <PartyPopper className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-sm font-semibold text-emerald-700">
+                  <PartyPopper className="h-4 w-4" />
                   Reached {formatDate(milestone.completedAtMs)}
                 </span>
               ) : null}
@@ -205,12 +205,12 @@ export function MilestoneTimeline({
               <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${
-                    entryProgress.conditionMet ? 'bg-emerald-500' : 'bg-[#1d2533]'
+                    entryProgress.conditionMet ? 'bg-emerald-500' : 'bg-soot'
                   }`}
                   style={{ width: `${Math.max(2, entryProgress.percent)}%` }}
                 />
               </div>
-              <div className="mt-1.5 flex items-center justify-between text-xs text-stone-500">
+              <div className="mt-1.5 flex items-center justify-between text-[15px] text-stone-500">
                 {milestone.kind === 'monetary' ? (
                   <span>
                     {formatAmount(state.cumulativeContributed, coinDecimals, coinSymbol)} of{' '}
@@ -218,7 +218,7 @@ export function MilestoneTimeline({
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5" />
+                    <Clock className="h-4 w-4" />
                     {countdownLabel(milestone.targetTimestampMs, nowMs)}
                   </span>
                 )}
@@ -226,7 +226,7 @@ export function MilestoneTimeline({
               </div>
             </div>
           ) : (
-            <p className="mt-2 text-xs text-emerald-800/80">
+            <p className="mt-2 text-[15px] text-emerald-800/80">
               {milestone.kind === 'monetary'
                 ? `The circle had saved ${formatAmount(milestone.achievedValue, coinDecimals, coinSymbol)} together when this milestone was reached.`
                 : 'The circle kept going all the way to this date — milestone reached.'}
@@ -235,8 +235,8 @@ export function MilestoneTimeline({
 
           {/* Verification flow on the active milestone */}
           {awaitingVerification ? (
-            <div className="mt-3 rounded-[14px] border border-amber-200 bg-amber-50/70 p-3">
-              <p className="text-xs leading-5 text-amber-900">
+            <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3">
+              <p className="text-[15px] leading-relaxed text-amber-900">
                 This milestone needs the organizer&rsquo;s one-time confirmation before
                 it can complete.
                 {milestone.proofCount > 0
@@ -248,12 +248,12 @@ export function MilestoneTimeline({
                   type="button"
                   onClick={() => onVerifyMilestone(index)}
                   disabled={!signerReady || anyBusy}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#1d2533] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#101723] disabled:opacity-50"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-soot min-h-[44px] px-4 py-2 text-[15px] font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-50"
                 >
                   {isBusy(busyAction, 'verify', index) ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <ShieldCheck className="h-4 w-4" />
                   )}
                   Confirm this milestone
                 </button>
@@ -267,7 +267,7 @@ export function MilestoneTimeline({
                     }
                     placeholder="Link or reference the organizer can check (e.g. a document hash)"
                     maxLength={512}
-                    className="w-full rounded-full border border-stone-300 bg-white px-4 py-2 text-xs text-slate-900 placeholder:text-stone-400 focus:border-stone-400 focus:outline-none"
+                    className="w-full rounded-full border border-stone-300 bg-white min-h-[44px] px-4 py-2 text-[15px] text-slate-900 placeholder:text-soot-3 focus:border-stone-400 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -276,10 +276,10 @@ export function MilestoneTimeline({
                       setProofDrafts((prev) => ({ ...prev, [index]: '' }));
                     }}
                     disabled={!signerReady || anyBusy || proofDraft.trim().length === 0}
-                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-white px-4 py-2 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-50 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-white min-h-[44px] px-4 py-2 text-[15px] font-semibold text-amber-900 transition-colors hover:bg-amber-50 disabled:opacity-50"
                   >
                     {isBusy(busyAction, 'proof', index) ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                     ) : null}
                     Submit proof
                   </button>
@@ -290,8 +290,8 @@ export function MilestoneTimeline({
 
           {/* Celebrate (permissionless completion) */}
           {readyToCelebrate ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-emerald-200 bg-emerald-50/70 p-3">
-              <p className="text-xs leading-5 text-emerald-900">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3">
+              <p className="text-[15px] leading-relaxed text-emerald-900">
                 The target is reached — anyone in the circle can mark this
                 milestone complete for everyone.
               </p>
@@ -299,12 +299,12 @@ export function MilestoneTimeline({
                 type="button"
                 onClick={() => onCompleteMilestone(index)}
                 disabled={!signerReady || anyBusy}
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-soot min-h-[44px] px-4 py-2 text-[15px] font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-50"
               >
                 {isBusy(busyAction, 'complete', index) ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Sparkles className="h-4 w-4" />
                 )}
                 Celebrate this milestone
               </button>
@@ -318,7 +318,7 @@ export function MilestoneTimeline({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-stone-600">
+        <p className="text-base text-stone-600">
           {completedCount} of {state.milestones.length} milestone
           {state.milestones.length === 1 ? '' : 's'} reached ·{' '}
           {formatAmount(state.cumulativeContributed, coinDecimals, coinSymbol)} saved together
@@ -326,8 +326,8 @@ export function MilestoneTimeline({
       </div>
 
       {canRecordProgress ? (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-sky-200 bg-sky-50/70 p-4">
-          <p className="text-sm leading-6 text-sky-900">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+          <p className="text-base leading-relaxed text-sky-900">
             {typeof uncountedTotal === 'number' && uncountedTotal > 1
               ? `${uncountedTotal} collected rounds haven't been counted toward the goal yet${
                 typeof uncountedRoundNo === 'number'
@@ -343,10 +343,10 @@ export function MilestoneTimeline({
             type="button"
             onClick={onRecordProgress}
             disabled={!signerReady || anyBusy}
-            className="inline-flex items-center gap-1.5 rounded-full bg-sky-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-soot min-h-[44px] px-4 py-2 text-[15px] font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-50"
           >
             {busyAction?.kind === 'record' ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : null}
             Update progress
           </button>

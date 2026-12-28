@@ -73,7 +73,7 @@ const spots: Array<[string, string, string, string]> = [
     'swap form, destination label',
     SWAP,
     between(swap, '<span>Destination:</span>', '</div>'),
-    '<span className="font-medium text-white">The circle&apos;s wallet</span>',
+    '<span className="font-semibold text-soot">The circle&apos;s wallet</span>',
   ],
 ];
 

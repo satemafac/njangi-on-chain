@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { buttonClass } from './njangi/Button';
 import { buildCoinbaseOnrampUrl } from '@/lib/coinbase-onramp';
 import { normalizeCountryCode } from '@/lib/ramp-geo';
 import { useCoinbaseSession, type CoinbaseSessionClientError } from '@/hooks/useCoinbaseSession';
@@ -508,31 +509,16 @@ export default function CoinbaseOnrampLauncher({
     onCancel?.();
   };
 
+  // Both variants now share the design system's look; `refined` only tightens the spacing.
   const isRefined = uiVariant === 'refined';
-  const launchPanelClass = isRefined
-    ? ''
-    : 'rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-3 shadow-sm';
-  const primaryButtonClass = isRefined
-    ? 'inline-flex w-full items-center justify-center rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-[0_18px_42px_-28px_rgba(15,23,42,0.55)] transition-all hover:-translate-y-0.5 hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 sm:rounded-2xl sm:py-3.5'
-    : 'inline-flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:from-blue-500 hover:to-indigo-500 hover:shadow-md disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-400';
-  const statusTextClass = isRefined
-    ? 'mt-3 text-xs font-medium text-slate-500'
-    : 'mt-2 text-xs font-medium text-blue-700';
-  const cancelButtonClass = isRefined
-    ? 'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-stone-50 sm:min-h-[46px] sm:rounded-2xl'
-    : 'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50';
-  const retryButtonClass = isRefined
-    ? 'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-stone-300 bg-stone-50 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[46px] sm:rounded-2xl'
-    : 'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60';
-  const errorClass = isRefined
-    ? 'rounded-xl border border-red-200 bg-red-50/90 px-3 py-2.5 text-sm text-red-700 sm:rounded-2xl sm:px-4 sm:py-3'
-    : 'rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700';
-  const providerFlagNoticeClass = isRefined
-    ? 'rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-sm text-amber-700 sm:rounded-2xl sm:px-4 sm:py-3'
-    : 'rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700';
-  const sessionTextClass = isRefined
-    ? 'text-[11px] text-slate-400'
-    : 'text-xs text-slate-500';
+  const launchPanelClass = '';
+  const primaryButtonClass = buttonClass({ tone: 'ink', full: true });
+  const statusTextClass = 'mt-3 text-[15px] font-medium leading-relaxed text-soot-2';
+  const cancelButtonClass = `${buttonClass({ tone: 'quiet', size: 'sm' })} flex-1`;
+  const retryButtonClass = `${buttonClass({ tone: 'quiet', size: 'sm' })} flex-1`;
+  const errorClass = 'rounded-2xl bg-camwood-50 px-4 py-3 text-base leading-relaxed text-camwood-800';
+  const providerFlagNoticeClass = 'rounded-2xl bg-amber-50 px-4 py-3 text-base leading-relaxed text-amber-900';
+  const sessionTextClass = 'break-all text-sm text-soot-3';
 
   return (
     <div

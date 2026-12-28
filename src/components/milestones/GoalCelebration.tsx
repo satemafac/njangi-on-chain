@@ -1,12 +1,14 @@
 // GoalCelebration.tsx — The full-circle GoalAchieved moment. Fires when
 // the tracker's final milestone completes (the contract emits
-// `GoalAchieved` exactly once). Tasteful CSS confetti in the brand
-// palette (respects prefers-reduced-motion) plus a shareable summary —
+// `GoalAchieved` exactly once). The pot, full, plus a shareable summary:
+// no confetti loop running over the page.
 // the celebration belongs to the whole circle, so the copy centres
 // "we", not "you".
 
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, PartyPopper } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
+import GoalPotProgress from '@/components/goals/GoalPotProgress';
+import { buttonClass } from '@/components/njangi/Button';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 import { formatBaseAmount } from './milestone-plan';
@@ -21,9 +23,6 @@ export interface GoalCelebrationProps {
   /** Completion timestamp of the final milestone (ms); 0/undefined hides the date. */
   achievedAtMs?: number;
 }
-
-const CONFETTI_COLORS = ['#10b981', '#a07b2f', '#5f708a', '#e2b13c', '#1d2533', '#3f7d54'];
-const CONFETTI_COUNT = 18;
 
 export function GoalCelebration({
   circleName,
@@ -68,101 +67,51 @@ export function GoalCelebration({
     setTimeout(() => setCopied(false), 2500);
   };
 
-  // Deterministic confetti placement so SSR + hydration agree.
-  const confetti = useMemo(
-    () =>
-      Array.from({ length: CONFETTI_COUNT }, (_, i) => ({
-        left: `${(i * 53) % 100}%`,
-        delay: `${((i * 37) % 20) / 10}s`,
-        duration: `${3 + ((i * 29) % 20) / 10}s`,
-        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-        size: 5 + ((i * 13) % 5),
-        rotate: (i * 47) % 360,
-      })),
-    [],
-  );
-
   return (
-    <div className="relative overflow-hidden rounded-[28px] border border-emerald-200 bg-gradient-to-br from-emerald-50 via-[#fbfaf7] to-amber-50/60 p-6 shadow-[0_24px_70px_-58px_rgba(15,23,42,0.34)] sm:p-7">
-      <style>{`
-        @keyframes njangi-confetti-fall {
-          0% { transform: translateY(-12px) rotate(0deg); opacity: 0; }
-          10% { opacity: 0.9; }
-          100% { transform: translateY(180px) rotate(280deg); opacity: 0; }
-        }
-        .njangi-confetti-piece { animation: njangi-confetti-fall linear infinite; }
-        @media (prefers-reduced-motion: reduce) {
-          .njangi-confetti-piece { display: none; }
-        }
-      `}</style>
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        {confetti.map((piece, i) => (
-          <span
-            key={i}
-            className="njangi-confetti-piece absolute top-0 rounded-[2px]"
-            style={{
-              left: piece.left,
-              width: `${piece.size}px`,
-              height: `${piece.size + 3}px`,
-              backgroundColor: piece.color,
-              animationDelay: piece.delay,
-              animationDuration: piece.duration,
-              transform: `rotate(${piece.rotate}deg)`,
-            }}
-          />
-        ))}
-      </div>
-
-      <div className="relative">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full border border-emerald-300 bg-white text-emerald-700">
-          <PartyPopper className="h-6 w-6" />
-        </div>
-        <h2 className="mt-4 text-2xl font-semibold tracking-[-0.03em] text-[#171923]">
-          We did it — goal achieved!
-        </h2>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-[#4b5565]">
-          {circleName?.trim() ? (
-            <>
-              <span className="font-semibold">{circleName.trim()}</span> reached
-              every milestone it set out for
-            </>
-          ) : (
-            <>This circle reached every milestone it set out for</>
-          )}
-          {dateLabel ? ` on ${dateLabel}` : ''}. Every member&rsquo;s contribution
-          made this happen — this win belongs to the whole circle.
-        </p>
-
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:max-w-md">
-          <div className="rounded-[18px] border border-emerald-200 bg-white/80 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700">
-              Saved together
-            </p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">{amountLabel}</p>
-          </div>
-          <div className="rounded-[18px] border border-emerald-200 bg-white/80 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-700">
-              Milestones reached
-            </p>
-            <p className="mt-1 text-lg font-semibold text-slate-900">
-              {milestoneCount} of {milestoneCount}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onCopy}
-            className="inline-flex items-center gap-2 rounded-full bg-[#1d2533] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#101723]"
-          >
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {copied ? 'Copied — share it with the circle' : 'Copy celebration message'}
-          </button>
-          <p className="text-xs text-stone-500">
-            Paste it into your circle&rsquo;s WhatsApp chat and celebrate together.
+    <div className="rounded-2xl bg-paper-sunk p-5 sm:p-7">
+      <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start sm:gap-7">
+        {/* The pot, full: the same picture the page has shown filling up. */}
+        <GoalPotProgress percent={100} achieved size={132} label="goal reached" />
+        <div className="min-w-0 text-center sm:text-start">
+          <h2 className="font-display text-[1.75rem] font-bold leading-tight tracking-tight text-soot">
+            We did it — goal achieved!
+          </h2>
+          <p className="mt-2 max-w-prose text-base leading-relaxed text-soot-2">
+            {circleName?.trim() ? (
+              <>
+                <span className="font-semibold text-soot">{circleName.trim()}</span> reached
+                every milestone it set out for
+              </>
+            ) : (
+              <>This circle reached every milestone it set out for</>
+            )}
+            {dateLabel ? ` on ${dateLabel}` : ''}. Every member&rsquo;s contribution
+            made this happen — this win belongs to the whole circle.
           </p>
         </div>
+      </div>
+
+      <dl className="mt-6 divide-y divide-paper-line border-t border-paper-line">
+        <div className="flex items-baseline justify-between gap-5 py-3">
+          <dt className="text-base text-soot-2">Saved together</dt>
+          <dd className="text-end text-base font-semibold text-soot">{amountLabel}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-5 py-3">
+          <dt className="text-base text-soot-2">Milestones reached</dt>
+          <dd className="text-end text-base font-semibold text-soot">
+            {milestoneCount} of {milestoneCount}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-4">
+        <button type="button" onClick={onCopy} className={buttonClass({ tone: 'ink', full: true })}>
+          {copied ? <Check aria-hidden className="h-5 w-5" /> : <Copy aria-hidden className="h-5 w-5" />}
+          {copied ? 'Copied — share it with the circle' : 'Copy celebration message'}
+        </button>
+        <p className="mt-3 text-center text-[15px] text-soot-2">
+          Paste it into your circle&rsquo;s WhatsApp chat and celebrate together.
+        </p>
       </div>
     </div>
   );

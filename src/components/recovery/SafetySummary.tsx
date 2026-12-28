@@ -33,15 +33,15 @@ export function SafetySummary({
         {view.kind === 'unread' ? (
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden />
         ) : view.kind === 'checking' ? (
-          <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-slate-500" aria-hidden />
+          <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none text-soot-2" aria-hidden />
         ) : (
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden />
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-leaf-700" aria-hidden />
         )}
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <p className="text-[17px] font-semibold leading-tight text-soot">
             {t('safety.summary.eyebrow')}
           </p>
-          <p className="mt-1 text-sm leading-6 text-slate-700">
+          <p className="mt-1 max-w-prose text-base leading-relaxed text-soot-2">
             {view.kind === 'unread'
               ? t('safety.summary.unread')
               : view.kind === 'checking'
@@ -56,7 +56,7 @@ export function SafetySummary({
             type="button"
             onClick={onRetry}
             disabled={retrying}
-            className="inline-flex items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
           >
             {t('safety.summary.retry')}
           </button>
@@ -67,7 +67,7 @@ export function SafetySummary({
             onClick={onToggle}
             aria-expanded={expanded}
             aria-controls={detailsId}
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-stone-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gold focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 bg-white text-soot hover:border-slate-400 hover:bg-paper-sunk"
           >
             {expanded ? t('safety.summary.hide') : t('safety.summary.show')}
             {expanded ? <ChevronUp className="h-4 w-4" aria-hidden /> : <ChevronDown className="h-4 w-4" aria-hidden />}

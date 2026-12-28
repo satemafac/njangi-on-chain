@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { Check, HandCoins } from 'lucide-react';
 import {
   buildAdvanceCircleAfterClaimTx,
   buildCancelUnfinalizedEscrowForRecoveryTx,
@@ -105,6 +106,8 @@ import {
   type WhatsAppLinkNotice,
 } from '@/lib/whatsapp-link-notice';
 import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
+import { buttonClass, Notice, RingAmount, RotationRing, Skeleton } from '@/components/njangi';
+import { roundRingSeats } from '@/components/circle/ringSeats';
 import {
   progressRingCount,
   roundCopyKey,
@@ -153,6 +156,12 @@ interface CycleEscrowPanelProps {
    * payout". Labels only; nothing signs from it.
    */
   onRoundStageChange?: (round: { stage: EscrowStage; recipient: string | null }) => void;
+  /**
+   * Who has paid into the round this panel shows, as read off the escrow, or
+   * null when there is no round or it could not be read. Manage marks its
+   * member rows with it. Labels only; nothing signs from it.
+   */
+  onRoundPaidChange?: (paid: string[] | null) => void;
   /**
    * The circle-wide number of the round the panel shows (round-number.ts),
    * null until it can be placed: the manage page's "What's next" card names
@@ -210,6 +219,16 @@ interface CycleEscrowPanelProps {
    * share, the line saying how much is missing offers it as a button.
    */
   onAddFunds?: () => void;
+  /**
+   * Where the panel sits: on paper (default) or on the black stage of the
+   * pay and collect page. Colours only.
+   */
+  tone?: 'paper' | 'night';
+  /**
+   * Shown directly under the round's action row (the Pay or Collect button):
+   * the page's one line about the wallet balance. Display only.
+   */
+  afterAction?: React.ReactNode;
 }
 
 function shortenAddress(addr: string | null | undefined): string {
@@ -233,6 +252,7 @@ export function CycleEscrowPanel({
   adminAddress,
   onRoundStatusChange,
   onRoundStageChange,
+  onRoundPaidChange,
   onRoundLabelChange,
   viewerAddress,
   onTransactionSettled,
@@ -242,6 +262,8 @@ export function CycleEscrowPanel({
   onAutoOpenFired,
   hideSettledRound = false,
   onAddFunds,
+  tone = 'paper',
+  afterAction,
 }: CycleEscrowPanelProps) {
   const { isReady, userAddress, recheckSigner, signAndExecute } = useZkLoginSigner();
   // 'other-account': this tab's signer is someone else's (a sign-in in another
@@ -437,11 +459,13 @@ export function CycleEscrowPanel({
   const contributionAmountBase = liveState?.contributionAmount ?? summary?.contributionAmount ?? '0';
   const totalRequired = liveState?.requiredContributors ?? summary?.requiredContributors ?? 0;
   const paidSoFar = liveState?.contributorsSoFar ?? contributors.length;
-  const userHasPaid =
-    !!userAddress &&
-    contributors.some((c) => c.toLowerCase() === userAddress.toLowerCase());
-  const isUserRecipient =
-    !!userAddress && !!recipient && userAddress.toLowerCase() === recipient.toLowerCase();
+  // Who is looking: the signer when the tab has one, otherwise the signed-in
+  // viewer the page passed. A tab whose signer has lapsed still knows who the
+  // member is, and must never offer the collector a pay button for their own
+  // round, nor hide the collect prompt from them.
+  const roundViewer = (userAddress ?? viewerAddress ?? '').toLowerCase();
+  const userHasPaid = !!roundViewer && contributors.some((c) => c.toLowerCase() === roundViewer);
+  const isUserRecipient = !!roundViewer && !!recipient && roundViewer === recipient.toLowerCase();
 
   // The circle-wide round number (round-number.ts). The snapshot's cycle_no
   // counts laps, so every round of a lap used to share one number. Its
@@ -513,6 +537,11 @@ export function CycleEscrowPanel({
   useEffect(() => {
     onRoundStageChange?.({ stage, recipient });
   }, [stage, recipient, onRoundStageChange]);
+
+  const roundPaidKnown = Boolean(summary && liveState) && !loadError;
+  useEffect(() => {
+    onRoundPaidChange?.(roundPaidKnown ? contributors : null);
+  }, [roundPaidKnown, contributors, onRoundPaidChange]);
 
   useEffect(() => {
     onRoundLabelChange?.(roundLabel);
@@ -614,16 +643,28 @@ export function CycleEscrowPanel({
   }, [recipient, statusViewer, memberNames, adminAddress, t]);
   const shareTile = shareTileLabel({ viewerIsRecipient, stage });
 
+  // Colours for the surface the panel sits on (paper, or the black stage).
+  const night = tone === 'night';
+  const subText = night ? 'text-mist-2' : 'text-soot-2';
+  const lineColor = night ? 'border-white/10' : 'border-paper-line';
+  const signInLineClass = `text-[15px] font-medium ${night ? 'text-gold' : 'text-amber-800'}`;
+  const goldButton = buttonClass({ tone: 'gold', full: true, onNight: night });
+  const quietButton = buttonClass({ tone: 'quiet', full: true, onNight: night });
+
+  // The amount is the headline only while the round can still take or pay
+  // out money; a settled or sent-back round shows it at reading size.
+  const roundIsOpen = stage === 'in-progress' || stage === 'stalled' || stage === 'full-waiting-for-claim';
+
   // Beside a money button this tab cannot sign for: the button stays off,
   // but it says why instead of only dimming (money-press.ts).
   const signInAgainLine = (button: MoneyButton) =>
     !isReady ? (
       signerPause === 'other-account' ? (
-        <p className="text-xs font-medium text-amber-800" data-testid={`sign-in-as-this-account-${button}`}>
+        <p className={signInLineClass} data-testid={`sign-in-as-this-account-${button}`}>
           {t(SIGN_IN_AS_THIS_ACCOUNT_KEYS[button])}
         </p>
       ) : (
-        <p className="text-xs font-medium text-amber-800" data-testid={`sign-in-again-${button}`}>
+        <p className={signInLineClass} data-testid={`sign-in-again-${button}`}>
           {t(SIGN_IN_AGAIN_KEYS[button])}
         </p>
       )
@@ -655,11 +696,6 @@ export function CycleEscrowPanel({
   // The ring's centre reads "1 of 2 paid", never "50% complete".
   const ringCount = progressRingCount(paidSoFar, totalRequired);
 
-  const progressPercentage = useMemo(() => {
-    if (totalRequired <= 0) return 0;
-    return Math.min(100, Math.round((paidSoFar / totalRequired) * 100));
-  }, [paidSoFar, totalRequired]);
-
   // Per-member rows for the progress ring + status pills. We prefer the
   // full rotation list from the frozen snapshot (includes the recipient);
   // if it isn't available yet we reconstruct an approximate list from the
@@ -686,6 +722,26 @@ export function CycleEscrowPanel({
       };
     });
   }, [liveState?.members, contributors, recipient, nameFor, statusViewer, t]);
+
+  // The same rows as seats around the pot (RotationRing): the snapshot's
+  // order, the recipient in the halo, a filled seat for each share paid.
+  const ringSeats = useMemo(
+    () =>
+      roundRingSeats({
+        members: memberRows.map((member) => member.addr),
+        recipient,
+        contributors,
+        viewer: statusViewer || null,
+        labelFor: (addr) => {
+          const label = nameFor(addr);
+          // An account with no name shows its place number, not "0".
+          return /^0x/i.test(label) ? '' : label;
+        },
+        collected: stage === 'completed',
+        hidePaid: stage === 'completed',
+      }),
+    [memberRows, recipient, contributors, statusViewer, nameFor, stage],
+  );
 
   // Who still owes this round's share, named for the stalled notice. The
   // recipient pays nothing in, so they are never listed.
@@ -1377,13 +1433,13 @@ export function CycleEscrowPanel({
   }
 
   return (
-    <section className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
-      <header className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-emerald-700">
+    <section className={night ? 'text-mist' : 'text-soot'} aria-label={t('escrow.sectionTitle')}>
+      <header className="flex items-start justify-between gap-x-4">
+        <div className="min-w-0">
+          <p className={`text-[15px] font-semibold ${night ? 'text-gold' : 'text-soot-2'}`}>
             {t('escrow.sectionTitle')}
           </p>
-          <h3 className="mt-1 text-lg font-semibold text-slate-900">
+          <h3 className="mt-0.5 text-[19px] font-semibold leading-snug [overflow-wrap:anywhere]">
             {circleName
               ? roundLabel !== null
                 ? t('escrow.header.withCircle', {
@@ -1393,51 +1449,56 @@ export function CycleEscrowPanel({
                 : circleName
               : t(roundCopyKey('escrow.header.noCircle', roundLabel), { round: roundLabel ?? '' })}
           </h3>
-          <p className="mt-1 text-sm text-slate-600">{t('escrow.headerBlurb')}</p>
         </div>
         <button
           type="button"
           onClick={refresh}
           disabled={loading}
-          className="self-start rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+          className={`${buttonClass({ tone: 'text', size: 'sm', onNight: night })} -me-1 -mt-2 shrink-0 whitespace-nowrap`}
         >
           {loading ? t('escrow.refreshing') : t('escrow.refresh')}
         </button>
       </header>
 
       {!isReady ? (
-        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="mt-4">
+          <Notice tone="attention">
           {t('escrow.signInHint')}
+          </Notice>
         </div>
       ) : null}
 
       {whatsAppNotice ? (
         // Admin-only, so raw English like the activation note below. It names
         // no updates: the manage page's WhatsApp section owns that list.
-        <div className="mt-4 rounded-lg border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-900">
+        <div className="mt-4">
+          <Notice tone="info">
           {whatsAppNotice === 'group-link' ? (
             <>
-              📱 This circle is linked to a WhatsApp group, which gets no updates:
+              This circle is linked to a WhatsApp group, which gets no updates:
               WhatsApp only lets a business number message groups it created itself.
               Unlink it in the WhatsApp section of the manage page, then link a phone
               number.
             </>
           ) : (
             <>
-              📱 No WhatsApp number is linked to this circle. To get circle updates on
+              No WhatsApp number is linked to this circle. To get circle updates on
               WhatsApp, link a phone number in the WhatsApp section of the manage page.
             </>
           )}
+          </Notice>
         </div>
       ) : null}
 
       {stage === 'loading' ? (
-        <div className="mt-5 rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-600">
-          {t('escrow.loading')}
+        <div className="mt-5 space-y-3" aria-busy="true">
+          <Skeleton onNight={night} className="h-10 w-48" />
+          <Skeleton onNight={night} className="h-[52px] w-full rounded-full" />
+          <p className={`text-[15px] ${subText}`}>{t('escrow.loading')}</p>
         </div>
       ) : stage === 'no-round-open' ? (
-        <div className="mt-5 rounded-lg border border-dashed border-slate-200 p-4">
-          <p className="text-sm text-slate-700">
+        <div className={`mt-5 border-t pt-5 ${lineColor}`}>
+          <p className="text-[17px] leading-relaxed">
             {openLock.kind === 'confirming'
               ? t('escrow.confirmingRoundNotice')
               : loadError
@@ -1450,7 +1511,7 @@ export function CycleEscrowPanel({
                 type="button"
                 onClick={onStartRound}
                 disabled={openControlDisabled}
-                className="mt-3 inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                className={`${goldButton} mt-4 sm:w-auto`}
               >
                 {openControlLabel(t('escrow.openRound'))}
               </button>
@@ -1468,7 +1529,7 @@ export function CycleEscrowPanel({
                 // Kept as raw English to match the neighbouring WhatsApp
                 // warning; adding a t() key would oblige EN+FR parity updates
                 // for a string only the admin manage page renders.
-                <p className="mt-2 text-xs text-amber-700">
+                <p className={`mt-3 text-[15px] leading-relaxed ${night ? 'text-gold' : 'text-amber-800'}`}>
                   Start the circle first: use <span className="font-semibold">Start circle</span> in
                   the Start the circle section below. What this circle still needs is
                   listed above.
@@ -1476,200 +1537,80 @@ export function CycleEscrowPanel({
               ) : null}
             </>
           ) : (
-            <p className="mt-2 text-xs text-slate-500">{t('escrow.onlyAdminOpens')}</p>
+            <p className={`mt-2 text-[15px] ${subText}`}>{t('escrow.onlyAdminOpens')}</p>
           )}
         </div>
       ) : (
         <>
           {escrowCoin && escrowCoin.kind !== 'supported' ? (
-            <p
-              role="status"
-              className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-            >
+            <div className="mt-5">
+              <Notice tone="attention" role="status">
               {t(escrowCoinNoticeKey)}
-            </p>
+              </Notice>
+            </div>
           ) : null}
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg bg-emerald-50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
+          <div className="mt-5">
+            <div>
+              <p className={`text-base ${subText}`}>
                 {t('escrow.yourShare')}
               </p>
-              <p className="mt-1 text-lg font-semibold text-emerald-900">
+              <p
+                className={
+                  roundIsOpen
+                    ? 'mt-1 font-display text-[clamp(2rem,1.6rem+2.4vw,2.75rem)] font-bold leading-[1.05] tracking-tight'
+                    : 'mt-0.5 text-[22px] font-semibold leading-snug'
+                }
+              >
                 {shareTile.kind === 'share' ? friendlyAmount : t('escrow.yourShare.nothingToPay')}
               </p>
               {shareTile.kind === 'nothing-to-pay' && shareTile.note ? (
-                <p className="mt-1 text-xs font-medium text-emerald-700">
+                <p className={`mt-1.5 text-base font-medium ${night ? 'text-gold' : 'text-leaf-700'}`}>
                   {shareTile.note === 'pot-ready-to-collect'
                     ? t('escrow.yourShare.recipientNote.full')
                     : t('escrow.yourShare.recipientNote.open')}
                 </p>
               ) : null}
             </div>
-            <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-600">
+            <div className={`mt-4 divide-y border-y text-base ${night ? 'divide-white/10' : 'divide-paper-line'} ${lineColor}`}>
+            <div className="flex items-baseline justify-between gap-5 py-3">
+              <p className={`shrink-0 ${subText}`}>
                 {t('escrow.whoseTurn')}
               </p>
-              <p className="mt-1 text-lg font-semibold text-slate-900">
+              <p className="min-w-0 text-end font-semibold [overflow-wrap:anywhere]">
                 {whoseTurnText}
-              </p>
               {/* "Your payout is waiting" only once the pot is full: before
                   that, the share tile says it comes once everyone has paid. */}
               {isUserRecipient && stage === 'full-waiting-for-claim' ? (
-                <p className="mt-1 text-xs font-medium text-emerald-700">
+                <span className={`block text-[15px] font-medium ${night ? 'text-gold' : 'text-leaf-700'}`}>
                   {t('escrow.yourTurn')}
-                </p>
+                </span>
               ) : null}
+              </p>
             </div>
-            <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-600">
+            <div className="flex items-baseline justify-between gap-5 py-3">
+              <p className={`shrink-0 ${subText}`}>
                 {t('escrow.paymentsReceived')}
               </p>
               {/* A refunded round's count reads "0 / 2" once the shares are
                   back, which looks like nobody paid. Say where they went. */}
               {stage === 'refunded' ? (
-                <p className="mt-1 text-sm font-medium text-slate-900" data-testid="payments-received-refunded">
+                <p className="min-w-0 text-end font-semibold" data-testid="payments-received-refunded">
                   {t('escrow.paymentsReceived.refunded')}
                 </p>
               ) : (
-                <>
-                  <p className="mt-1 text-lg font-semibold text-slate-900">
+                <p className="min-w-0 text-end font-semibold">
                     {paidSoFar} / {totalRequired}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">{progressLabel}</p>
-                </>
+                  <span className={`block text-[15px] font-normal ${subText}`}>{progressLabel}</span>
+                </p>
               )}
             </div>
-          </div>
-
-          {liveState && totalRequired > 0 && stage !== 'refunded' ? (
-            <div className="mt-6 flex flex-col items-center">
-              <div className="relative h-36 w-36">
-                <svg className="h-full w-full" viewBox="0 0 100 100">
-                  <circle cx="50" cy="50" r="45" fill="none" stroke="#e7e5e4" strokeWidth="8" />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="45"
-                    fill="none"
-                    stroke={progressPercentage === 100 ? '#10B981' : '#0f172a'}
-                    strokeWidth="8"
-                    strokeDasharray={`${progressPercentage * 2.83} 283`}
-                    strokeDashoffset="0"
-                    transform="rotate(-90 50 50)"
-                    strokeLinecap="round"
-                    className="transition-all duration-500 ease-in-out"
-                  />
-                  <text
-                    x="50"
-                    y="48"
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    className={`fill-current ${ringCount.compact ? 'text-sm' : 'text-lg'} font-bold ${
-                      progressPercentage === 100 ? 'text-emerald-600' : 'text-slate-900'
-                    }`}
-                  >
-                    {t('escrow.ring.count', { paid: ringCount.paid, required: ringCount.required })}
-                  </text>
-                  <text
-                    x="50"
-                    y="64"
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    className="fill-current text-[9px] uppercase tracking-wide text-slate-500"
-                  >
-                    {t('escrow.ring.caption')}
-                  </text>
-                </svg>
-
-                {(() => {
-                  const ringMembers = memberRows.filter((m) => !m.isRecipient);
-                  const numDots = ringMembers.length;
-                  return ringMembers.map((member, index) => {
-                    const angle =
-                      numDots > 0 ? (index / numDots) * Math.PI * 2 - Math.PI / 2 : 0;
-                    const x = 50 + 55 * Math.cos(angle);
-                    const y = 50 + 55 * Math.sin(angle);
-                    const dotColor = member.hasContributed ? 'bg-emerald-500' : 'bg-stone-300';
-                    return (
-                      <div key={member.addr} className="group">
-                        <div
-                          className={`absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 transform rounded-full border border-white ${dotColor} transition-all duration-200 hover:scale-125`}
-                          style={{ left: `${x}%`, top: `${y}%` }}
-                        />
-                        <div
-                          className="absolute z-10 hidden rounded bg-slate-900 p-2 text-xs text-white group-hover:block"
-                          style={{
-                            left: `${x}%`,
-                            top: `${y}%`,
-                            transform: 'translate(-50%, -100%)',
-                            marginTop: '-10px',
-                          }}
-                        >
-                          <p className="whitespace-nowrap">
-                            {member.label}
-                            {member.hasContributed ? ' ✓' : ' ✘'}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  });
-                })()}
-              </div>
-
-              <div className="mt-4 text-center">
-                <p className="text-sm font-medium text-slate-900">
-                  {t('escrow.progressLabel', { paid: paidSoFar, required: totalRequired })}
-                </p>
-                <p className="text-xs text-slate-500">{t('escrow.ringCaption')}</p>
-              </div>
-
-              <div className="mt-3 grid w-full max-w-xs grid-cols-1 gap-2 text-xs">
-                {memberRows.map((member) => {
-                  // Past the collect window the payout can no longer be
-                  // collected, so the recipient is not "Receiving payout".
-                  const payoutExpired = member.isRecipient && stage === 'claim-expired';
-                  const statusText = member.isRecipient
-                    ? payoutExpired
-                      ? t('escrow.status.payoutExpired')
-                      : t('escrow.status.receiving')
-                    : member.hasContributed
-                      ? t('escrow.status.paid')
-                      : t('escrow.status.pending');
-                  const statusColorClass = payoutExpired
-                    ? 'text-amber-700 font-medium'
-                    : member.isRecipient
-                    ? 'text-sky-700 font-medium'
-                    : member.hasContributed
-                      ? 'text-emerald-700 font-medium'
-                      : 'text-slate-500';
-                  const dotColorClass = payoutExpired
-                    ? 'bg-amber-500'
-                    : member.isRecipient
-                    ? 'bg-sky-500'
-                    : member.hasContributed
-                      ? 'bg-emerald-500'
-                      : 'bg-stone-300';
-                  return (
-                    <div
-                      key={member.addr}
-                      className="flex items-center justify-between rounded-full border border-stone-200 bg-white px-3 py-2"
-                    >
-                      <div className="flex items-center">
-                        <div className={`mr-2 h-3 w-3 rounded-full ${dotColorClass}`} />
-                        <span className="font-mono">{member.label}</span>
-                      </div>
-                      <span className={`ml-4 ${statusColorClass}`}>{statusText}</span>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
-          ) : null}
+          </div>
 
           <div
             id={COLLECT_ANCHOR}
             ref={collectRowRef}
-            className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            className="mt-5 flex scroll-mt-24 flex-col gap-3"
           >
             {/* A stalled round is still open on chain (contribute checks
                 finalized/refunded/membership, never the due date), so its
@@ -1677,26 +1618,27 @@ export function CycleEscrowPanel({
                 cancel sits in its own notice below this row. */}
             {stage === 'in-progress' || stage === 'stalled' ? (
               isUserRecipient ? (
-                <p className="text-sm font-medium text-emerald-700">
+                <p className={`text-[17px] font-medium leading-relaxed ${night ? 'text-mist' : 'text-soot'}`}>
                   You&rsquo;re the recipient this round. You don&rsquo;t pay your
                   own share — just wait for the others to pay in, then tap{' '}
                   <span className="font-semibold">{t('escrow.action.collect')}</span>{' '}
                   when the pot is full.
                 </p>
               ) : userHasPaid ? (
-                <p className="text-sm font-medium text-emerald-700">
+                <p className={`text-[17px] font-medium leading-relaxed ${night ? 'text-gold' : 'text-leaf-700'}`}>
                   {t('escrow.alreadyPaid')}
                 </p>
               ) : (
                 <>
-                  <p className="text-sm text-slate-700">
+                  <p className={`text-base leading-relaxed ${subText}`}>
                     {t('escrow.prompt.payYourShare')}
                   </p>
                   <button
                     type="button"
                     onClick={onPayShare}
                     disabled={!isReady || busy === 'pay' || !payCoin}
-                    className="inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                    aria-busy={busy === 'pay' || undefined}
+                    className={goldButton}
                   >
                     {busy === 'pay'
                       ? t('escrow.action.paying')
@@ -1706,9 +1648,9 @@ export function CycleEscrowPanel({
                   {payShortfall && payShortfall.escrowId === summary?.escrowId ? (
                     <div
                       role="status"
-                      className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
+                      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-amber-50 px-4 py-3"
                     >
-                      <p className="text-sm text-amber-900">
+                      <p className="text-base text-amber-900">
                         {t('escrow.pay.shortfall', {
                           amount: formatEscrowAmount(payShortfall.missing, escrowCoin, unsupportedCoinLabel),
                         })}
@@ -1717,7 +1659,7 @@ export function CycleEscrowPanel({
                         <button
                           type="button"
                           onClick={onAddFunds}
-                          className="inline-flex items-center justify-center rounded-full border border-amber-300 bg-white px-3 py-1 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                          className={buttonClass({ tone: 'ink', size: 'sm' })}
                         >
                           {t('escrow.pay.addFunds')}
                         </button>
@@ -1731,14 +1673,15 @@ export function CycleEscrowPanel({
             {stage === 'full-waiting-for-claim' ? (
               isUserRecipient ? (
                 <>
-                  <p className="text-sm text-slate-700">
+                  <p className={`text-base leading-relaxed ${subText}`}>
                     {t('escrow.prompt.collectPayout')}
                   </p>
                   <button
                     type="button"
                     onClick={onCollectPayout}
                     disabled={!isReady || busy === 'claim' || !exitCoinType}
-                    className="inline-flex items-center justify-center rounded-full bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
+                    aria-busy={busy === 'claim' || undefined}
+                    className={goldButton}
                   >
                     {busy === 'claim'
                       ? t('escrow.action.collecting')
@@ -1747,7 +1690,7 @@ export function CycleEscrowPanel({
                   {signInAgainLine('collect')}
                 </>
               ) : (
-                <p className="text-sm text-slate-700">
+                <p className="text-[17px] leading-relaxed">
                   {t('escrow.prompt.someoneElseCollects', { recipient: recipientLabel })}
                 </p>
               )
@@ -1761,16 +1704,16 @@ export function CycleEscrowPanel({
                 outside it. When the member list could not be read, say so
                 rather than offer or hide the control on a guess. */}
             {stage === 'claim-expired' ? (
-              <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="sm:max-w-md">
-                  <p className="text-sm font-medium text-amber-700">
+              <div className="flex w-full flex-col gap-3">
+                <div>
+                  <p className={`text-[17px] font-medium leading-relaxed ${night ? 'text-gold' : 'text-amber-800'}`}>
                     {t(roundCopyKey('escrow.claimExpired', roundLabel), {
                       round: roundLabel ?? '',
                       date: claimClosedOn,
                     })}
                   </p>
                   {refundAccess === 'unknown' ? (
-                    <p role="status" className="mt-2 text-xs text-amber-700">
+                    <p role="status" className={`mt-2 text-[15px] ${night ? 'text-gold' : 'text-amber-800'}`}>
                       {t('escrow.sendBack.membershipUnknown')}
                     </p>
                   ) : null}
@@ -1780,7 +1723,8 @@ export function CycleEscrowPanel({
                     type="button"
                     onClick={onSendContributionsBack}
                     disabled={!isReady || busy === 'refund' || !exitCoinType}
-                    className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                    aria-busy={busy === 'refund' || undefined}
+                    className={goldButton}
                   >
                     {busy === 'refund' ? t('escrow.action.sendingBack') : t('escrow.action.sendBack')}
                   </button>
@@ -1795,19 +1739,19 @@ export function CycleEscrowPanel({
                 round once the duplicate-open guard is published, so the
                 re-open chains release_open_round (see onStartRound). */}
             {stage === 'refunded' ? (
-              <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-medium text-amber-700 sm:max-w-md">
+              <div className="flex w-full flex-col gap-3">
+                <p className={`text-[17px] font-medium leading-relaxed ${night ? 'text-gold' : 'text-amber-800'}`}>
                   {t(roundCopyKey(liveState?.finalized ? 'escrow.refundedExpired' : 'escrow.refunded', roundLabel), {
                     round: roundLabel ?? '',
                   })}
                 </p>
                 {showAdminRoundControls ? (
-                  <div className="flex shrink-0 flex-col items-start gap-1">
+                  <div className="flex flex-col items-stretch gap-2 sm:items-start">
                     <button
                       type="button"
                       onClick={onStartRound}
                       disabled={openControlDisabled}
-                      className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                      className={`${goldButton} sm:w-auto`}
                     >
                       {openControlLabel(t('escrow.reopenRound'))}
                     </button>
@@ -1834,24 +1778,24 @@ export function CycleEscrowPanel({
                 action, promising "the admin can open the next round" above a
                 Resume Cycle instruction (0xa3fada…675ed, 2026-08-30). */}
             {stage === 'completed' ? (
-              <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="sm:max-w-md">
-                  <p className="text-sm font-medium text-emerald-700">
+              <div className="flex w-full flex-col gap-3">
+                <div>
+                  <p className={`text-[17px] font-medium leading-relaxed ${night ? 'text-mist' : 'text-leaf-800'}`}>
                     {completedSentence}
                   </p>
                   {showAdminRoundControls && nextRound.action === 'resume-cycle' ? (
-                    <p className="mt-2 text-xs text-amber-700">
+                    <p className={`mt-2 text-[15px] leading-relaxed ${night ? 'text-gold' : 'text-amber-800'}`}>
                       Use <span className="font-semibold">Start the next lap</span> above,
                       then open its first round here.
                     </p>
                   ) : null}
                   {showAdminRoundControls && nextRound.action === 'advance-rotation' ? (
-                    <p className="mt-2 text-xs text-amber-700">
+                    <p className={`mt-2 text-[15px] leading-relaxed ${night ? 'text-gold' : 'text-amber-800'}`}>
                       Advance it below, then open the next round here.
                     </p>
                   ) : null}
                   {showAdminRoundControls && nextRound.action === 'unknown' ? (
-                    <p className="mt-2 text-xs text-amber-700">
+                    <p className={`mt-2 text-[15px] leading-relaxed ${night ? 'text-gold' : 'text-amber-800'}`}>
                       {nextRound.reason === 'pointer-unavailable'
                         ? 'Refresh to try again. No control is offered until the rotation can be read, rather than one that might be the wrong one.'
                         : 'This circle’s rotation is in a state we can’t safely act on from here. Please contact support before opening another round.'}
@@ -1859,13 +1803,13 @@ export function CycleEscrowPanel({
                   ) : null}
                 </div>
                 {showAdminRoundControls && nextRound.action === 'open-next-round' ? (
-                  <div className="flex shrink-0 flex-col items-start gap-1">
+                  <div className="flex flex-col items-stretch gap-2 sm:items-start">
                     <button
                       type="button"
                       onClick={onStartRound}
                       disabled={openControlDisabled}
                       title="Open the next member's round so everyone can pay in."
-                      className="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                      className={`${goldButton} sm:w-auto`}
                     >
                       {openControlLabel('Open the next round')}
                     </button>
@@ -1880,8 +1824,9 @@ export function CycleEscrowPanel({
                     type="button"
                     onClick={onAdvanceCycle}
                     disabled={!isReady || busy === 'advance' || !exitCoinType}
+                    aria-busy={busy === 'advance' || undefined}
                     title="This payout was collected but the rotation never moved on. Click to advance the circle to the next recipient."
-                    className="inline-flex shrink-0 items-center justify-center rounded-full border border-emerald-300 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 shadow-sm hover:bg-emerald-50 disabled:opacity-50"
+                    className={`${quietButton} sm:w-auto sm:self-start`}
                   >
                     {busy === 'advance' ? 'Advancing…' : 'Advance to next round'}
                   </button>
@@ -1891,6 +1836,8 @@ export function CycleEscrowPanel({
             ) : null}
           </div>
 
+          {afterAction ? <div className="mt-3">{afterAction}</div> : null}
+
           {/* Past its due date plus the contract's 7-day grace on the chain
               clock (or stopped by a recovery vote), with shares in it but not
               full: cancel_unfinalized_escrow* sends each recorded share back to
@@ -1899,21 +1846,21 @@ export function CycleEscrowPanel({
               the admin included, and to no one outside it; an unreadable member
               list says so rather than offer or hide the control on a guess. */}
           {stage === 'stalled' ? (
-            <div className="mt-4 flex w-full flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="sm:max-w-md">
-                <p className="text-sm font-medium text-amber-800">
+            <div className="mt-4 flex w-full flex-col gap-3 rounded-2xl bg-amber-50 px-4 py-3.5 text-amber-900">
+              <div>
+                <p className="text-base font-medium leading-relaxed">
                   {t(roundCopyKey(circleStopped === true ? 'escrow.stalled.stopped' : 'escrow.stalled', roundLabel), {
                     round: roundLabel ?? '',
                     date: cancelAvailableOn,
                   })}
                 </p>
                 {unpaidMembersLabel ? (
-                  <p className="mt-1 text-xs text-amber-900">
+                  <p className="mt-1 text-[15px]">
                     {t('escrow.stalled.unpaid', { members: unpaidMembersLabel })}
                   </p>
                 ) : null}
                 {refundAccess === 'unknown' ? (
-                  <p role="status" className="mt-2 text-xs text-amber-700">
+                  <p role="status" className="mt-2 text-[15px]">
                     {t('escrow.cancel.membershipUnknown')}
                   </p>
                 ) : null}
@@ -1923,7 +1870,8 @@ export function CycleEscrowPanel({
                   type="button"
                   onClick={onCancelStalledRound}
                   disabled={!isReady || busy === 'cancel' || !exitCoinType}
-                  className="inline-flex shrink-0 items-center justify-center rounded-full border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-800 shadow-sm hover:bg-amber-100 disabled:opacity-50"
+                  aria-busy={busy === 'cancel' || undefined}
+                  className={`${buttonClass({ tone: 'quiet', size: 'sm' })} self-start`}
                 >
                   {busy === 'cancel'
                     ? t('escrow.action.cancellingRound')
@@ -1938,11 +1886,69 @@ export function CycleEscrowPanel({
           isUserRecipient &&
           collectIssue &&
           collectIssue.escrowId === summary?.escrowId ? (
-            <p role="status" className="mt-3 text-sm text-amber-700">
+            <p role="status" className={`mt-3 text-base ${night ? 'text-gold' : 'text-amber-800'}`}>
               {collectIssue.kind === 'missing'
                 ? t('escrow.collect.claimNotFound')
                 : t('escrow.collect.claimUnreadable')}
             </p>
+          ) : null}
+
+          {liveState && totalRequired > 0 && stage !== 'refunded' ? (
+            <div className={`mt-6 grid items-center gap-x-8 gap-y-5 border-t pt-6 sm:grid-cols-[200px_minmax(0,1fr)] ${lineColor}`}>
+              <div className="mx-auto w-full max-w-[220px]">
+                <RotationRing
+                  seats={ringSeats}
+                  tone={night ? 'night' : 'paper'}
+                  label={t('escrow.progressLabel', { paid: paidSoFar, required: totalRequired })}
+                >
+                  <RingAmount
+                    amount={t('escrow.ring.count', { paid: ringCount.paid, required: ringCount.required })}
+                    note={<>{t('escrow.ring.caption')}</>}
+                  />
+                </RotationRing>
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-base font-semibold">{t('escrow.ringCaption')}</p>
+                <ul className={`mt-2 divide-y text-base ${night ? 'divide-white/10' : 'divide-paper-line'}`}>
+                {memberRows.map((member) => {
+                  // Past the collect window the payout can no longer be
+                  // collected, so the recipient is not "Receiving payout".
+                  const payoutExpired = member.isRecipient && stage === 'claim-expired';
+                  const statusText = member.isRecipient
+                    ? payoutExpired
+                      ? t('escrow.status.payoutExpired')
+                      : t('escrow.status.receiving')
+                    : member.hasContributed
+                      ? t('escrow.status.paid')
+                      : t('escrow.status.pending');
+                  const statusColorClass = payoutExpired
+                    ? night ? 'text-gold font-semibold' : 'text-amber-800 font-semibold'
+                    : member.isRecipient
+                    ? 'font-semibold'
+                    : member.hasContributed
+                      ? night ? 'text-gold font-semibold' : 'text-leaf-700 font-semibold'
+                      : subText;
+                  return (
+                    <li
+                      key={member.addr}
+                      className="flex items-center justify-between gap-4 py-2.5"
+                    >
+                      <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{member.label}</span>
+                      <span className={`flex shrink-0 items-center gap-1.5 text-[15px] ${statusColorClass}`}>
+                        {member.isRecipient && !payoutExpired ? (
+                          <HandCoins aria-hidden className="h-4 w-4" />
+                        ) : member.hasContributed && !member.isRecipient ? (
+                          <Check aria-hidden className="h-4 w-4" />
+                        ) : null}
+                        {statusText}
+                      </span>
+                    </li>
+                  );
+                })}
+                </ul>
+              </div>
+            </div>
           ) : null}
         </>
       )}

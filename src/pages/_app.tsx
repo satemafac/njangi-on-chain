@@ -15,6 +15,7 @@ import { LegalUpdateNotice } from '@/components/LegalUpdateNotice';
 import LocaleDirSync from '@/components/LocaleDirSync';
 import { Toaster } from 'react-hot-toast';
 import { Analytics } from '@vercel/analytics/next';
+import { displayFontStack, textFontStack } from '@/lib/brand-fonts';
 import { useSameUrlNavigationRecovery } from '@/hooks/useSameUrlNavigationRecovery';
 
 function AppContent({ Component, pageProps }: AppProps) {
@@ -53,36 +54,42 @@ function AppContent({ Component, pageProps }: AppProps) {
         </>
       )}
       <Component {...pageProps} />
-      {/* Toast palette mirrors BillingUpsellModal / CallbackStatusShell:
-          warm paper surface, ink text, muted green/brick status icons. */}
+      {/* Toasts in the system's own terms: an ink pill on paper, leaf for done,
+          camwood for failed. They sit above the phone tab bar (--tabbar is 0
+          where it is not shown) and clear of the home indicator. */}
       <Toaster
         position="bottom-center"
         reverseOrder={false}
+        containerStyle={{
+          bottom: 'calc(var(--tabbar, 0px) + 16px)',
+          left: 16,
+          right: 16,
+        }}
         toastOptions={{
           duration: 5000,
           style: {
-            background: '#fbfaf7',
-            color: '#171923',
-            border: '1px solid #dfd6ca',
-            borderRadius: '14px',
-            boxShadow: '0 18px 50px -24px rgba(15, 23, 42, 0.35)',
-            padding: '10px 14px',
-            fontSize: '14px',
+            background: '#1A150F',
+            color: '#F8F1E4',
+            borderRadius: '20px',
+            boxShadow: '0 16px 40px -18px rgba(15, 12, 9, 0.55)',
+            padding: '12px 16px',
+            maxWidth: '26rem',
+            fontSize: '16px',
             fontWeight: 500,
-            lineHeight: '1.45',
+            lineHeight: '1.4',
           },
           success: {
             duration: 3000,
             iconTheme: {
-              primary: '#3f7d54',
-              secondary: '#fbfaf7',
+              primary: '#86BC8E',
+              secondary: '#1A150F',
             },
           },
           error: {
             duration: 6000,
             iconTheme: {
-              primary: '#a1493c',
-              secondary: '#fbfaf7',
+              primary: '#E1937C',
+              secondary: '#1A150F',
             },
           }
         }}
@@ -104,6 +111,13 @@ export default function App(props: AppProps) {
 
   return (
     <AuthProvider>
+      {/* On :root, not a wrapper: dialogs and toasts render outside this tree. */}
+      <style jsx global>{`
+        :root {
+          --font-display: ${displayFontStack};
+          --font-text: ${textFontStack};
+        }
+      `}</style>
       <AppContent {...props} />
     </AuthProvider>
   );

@@ -41,7 +41,7 @@ const NAV_LINKS: SiteNavLink[] = [
 // than lift, tiles lifted a few steps off black with no drop shadow.
 export const goldButtonClass = appleGoldButtonClass;
 export const ghostButtonClass = quietButtonClass;
-export const cardClass = 'rounded-[28px] bg-ink-surface ring-1 ring-white/[0.06]';
+export const cardClass = 'rounded-2xl bg-ink-surface ring-1 ring-white/[0.06]';
 export const chipClass =
   'inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-4 py-2 text-sm font-medium text-cream-muted';
 export const eyebrowClass = appleEyebrowClass;
@@ -59,7 +59,7 @@ export interface Crumb {
 export function Breadcrumbs({ items, className = '' }: { items: Crumb[]; className?: string }) {
   return (
     <nav aria-label="Breadcrumb" className={className}>
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-mist-3">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] text-mist-3">
         {items.map((item, index) => (
           <li key={item.href ?? item.label} className="flex items-center gap-1.5">
             {index > 0 && (
@@ -99,6 +99,7 @@ export function MarketingShell({
   legacy = true,
   headerControls,
   sheetExtras,
+  quietHeaderAction = false,
 }: {
   children: ReactNode;
   legacy?: boolean;
@@ -106,10 +107,12 @@ export function MarketingShell({
   headerControls?: ReactNode;
   /** Extra rows for the mobile menu sheet. */
   sheetExtras?: (close: () => void) => ReactNode;
+  /** The page's own stage carries the gold action, so the bar's pill steps back. */
+  quietHeaderAction?: boolean;
 }) {
   return (
     <div
-      className={`apple ${sansFont.variable} relative min-h-screen overflow-x-clip bg-black text-mist`}
+      className={`apple ${sansFont.variable} relative min-h-screen overflow-x-clip bg-night text-mist`}
     >
       <Head>
         {/* Dark page: tint iOS safe areas / overscroll black instead of the
@@ -117,7 +120,7 @@ export function MarketingShell({
             two never duplicate. */}
         <meta name="color-scheme" content="dark" />
         <meta key="seo:theme-color" name="theme-color" content="#000000" />
-        <style>{`html,body{background-color:#000!important}`}</style>
+        <style>{`html,body{background-color:#0F0C09!important}`}</style>
       </Head>
 
       <a
@@ -129,7 +132,7 @@ export function MarketingShell({
 
       <SiteHeader
         links={NAV_LINKS}
-        primary={{ label: 'Start a circle', href: '/create-circle' }}
+        primary={{ label: 'Start a circle', href: '/create-circle', quiet: quietHeaderAction }}
         controls={headerControls}
         sheetExtras={sheetExtras}
       />
@@ -144,7 +147,7 @@ export function MarketingShell({
           { href: 'https://x.com/njangi_on_chain', label: 'X', external: true },
           { href: 'https://www.instagram.com/njangionchain', label: 'Instagram', external: true },
         ]}
-        description="Coordination software for rotating savings circles. Built on Sui with zkLogin, so joining takes a social sign-in rather than a seed phrase."
+        description="Coordination software for rotating savings circles. You sign in with an account you already have, with no seed phrase to write down."
         rights={`© ${new Date().getFullYear()} Njangi On-Chain`}
       />
     </div>
@@ -176,20 +179,15 @@ export function ArticleLayout({
   return (
     <MarketingShell legacy={false}>
       <main>
-        <header className="relative overflow-hidden">
-          {/* One warm bloom, matching the landing's horizon. */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_460px_at_78%_-10%,rgba(232,176,75,0.10),transparent_64%)]"
-          />
-          <div className="relative mx-auto max-w-[980px] px-5 pb-14 pt-8 sm:px-8 md:pb-20 md:pt-12">
+        <header>
+          <div className="mx-auto max-w-[1100px] px-5 pb-10 pt-6 sm:px-8 md:pb-16 md:pt-10">
             {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} /> : null}
             {eyebrow && <p className={`${eyebrowClass} mt-10`}>{eyebrow}</p>}
-            <h1 className={`type-section max-w-[22ch] text-balance text-mist ${eyebrow ? 'mt-3' : 'mt-10'}`}>
+            <h1 className={`font-display text-[clamp(1.75rem,1.35rem+1.7vw,2.75rem)] font-semibold leading-[1.1] max-w-[22ch] text-balance text-mist ${eyebrow ? 'mt-3' : 'mt-10'}`}>
               {title}
             </h1>
             {standfirst && (
-              <div className="type-intro mt-6 max-w-[42rem] text-mist-2">{standfirst}</div>
+              <div className="text-[17px] leading-7 sm:text-[19px] sm:leading-8 mt-6 max-w-[42rem] text-mist-2">{standfirst}</div>
             )}
             {meta && <div className="mt-8">{meta}</div>}
           </div>
@@ -200,21 +198,16 @@ export function ArticleLayout({
 
         {!hideCta && (
           <section className="mx-auto max-w-[980px] px-5 pb-24 sm:px-8">
-            <div className="relative overflow-hidden rounded-[28px] bg-ink-surface px-7 py-14 text-center sm:px-12">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 -top-32 mx-auto h-64 max-w-[640px] rounded-full"
-                style={{ background: 'radial-gradient(closest-side, rgba(232,176,75,0.14), transparent)' }}
-              />
-              <h2 className="type-headline relative text-balance text-mist">
+            <div className="rounded-2xl bg-ink-surface p-6 sm:p-10 md:p-14">
+              <h2 className="font-display text-[clamp(1.5rem,1.3rem+0.9vw,2rem)] font-semibold leading-[1.12] text-balance text-mist">
                 Run your circle with the rules in the open
               </h2>
-              <p className="type-body relative mx-auto mt-4 max-w-[36rem] text-mist-2">
+              <p className="text-[17px] leading-7 mt-4 max-w-[36rem] text-mist-2">
                 Njangi On-Chain keeps the tradition exactly as it is — everyone contributes on
                 schedule, everyone takes a turn — and puts the schedule, the order, and the full
                 history where the whole circle can see them. No treasurer holding the money.
               </p>
-              <div className="relative mt-8 flex flex-col items-center justify-center gap-5 sm:flex-row sm:gap-8">
+              <div className="relative mt-8 flex flex-col gap-x-8 gap-y-3 sm:flex-row sm:items-center">
                 <Link href="/create-circle" className={goldButtonClass}>
                   Start a circle
                 </Link>

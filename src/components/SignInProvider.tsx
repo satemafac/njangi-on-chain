@@ -43,10 +43,10 @@ type BadgeVariant = 'chip' | 'inline';
 
 const BADGE_CLASS: Record<BadgeVariant, string> = {
   // On light cards and menus.
-  chip: 'inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600',
+  chip: 'inline-flex items-center gap-2 rounded-full bg-paper-sunk px-3 py-1.5 text-sm font-medium text-soot-2',
   // Inside a dark tooltip, on its own line under the name: text and icon
   // only, in the tooltip's colour.
-  inline: 'flex items-center gap-1.5 text-xs',
+  inline: 'flex items-center gap-1.5 text-sm',
 };
 
 /** "Signed in with Google", with the option's icon. Nothing when unknown. */
@@ -67,7 +67,7 @@ export function SignInProviderBadgeView({
       data-testid="sign-in-provider-badge"
       className={`${BADGE_CLASS[variant]} ${className}`.trim()}
     >
-      <ProviderIcon provider={provider} className="h-3.5 w-3.5 shrink-0" />
+      <ProviderIcon provider={provider} className="h-4 w-4 shrink-0" />
       {t(SIGN_IN_PROVIDER_BADGE_KEY, { provider })}
     </span>
   );
@@ -104,7 +104,7 @@ export function OtherSignInHintView({
     <p
       role="note"
       data-testid="other-sign-in-hint"
-      className="mx-auto mt-3 max-w-md text-sm text-slate-500"
+      className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-soot-2"
     >
       {t(otherSignInHintKey(provider))}
     </p>

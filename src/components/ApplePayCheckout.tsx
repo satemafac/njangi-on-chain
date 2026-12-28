@@ -16,6 +16,7 @@
 // address from the session. walletAddress here only says which account the
 // page shows, and the server refuses it if that is not the signed-in one.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { buttonClass } from './njangi/Button';
 import { getPrivacyEmail } from '@/lib/constants';
 import { reportActivity } from '@/lib/idle-activity';
 import {
@@ -142,15 +143,15 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
   }, [amount, walletAddress]);
 
   return (
-    <div className="rounded-2xl border border-slate-200 p-4">
-      <p className="text-sm font-semibold text-slate-900">
-        {CHECKOUT_COPY.heading} <span className="font-normal text-slate-500">· {CHECKOUT_COPY.usOnly}</span>
+    <div className="rounded-2xl border border-paper-line bg-white p-4">
+      <p className="text-[17px] font-semibold text-soot">
+        {CHECKOUT_COPY.heading} <span className="font-normal text-soot-2">· {CHECKOUT_COPY.usOnly}</span>
       </p>
-      <p className="mt-1 text-xs text-slate-600">{CHECKOUT_COPY.seller}</p>
+      <p className="mt-1 text-[15px] leading-relaxed text-soot-2">{CHECKOUT_COPY.seller}</p>
 
       {state.kind === 'amount' && (
         <div className="mt-3">
-          <p className="mb-3 text-xs text-slate-600" data-testid="apple-pay-data-notice">
+          <p className="mb-3 text-[15px] leading-relaxed text-soot-2" data-testid="apple-pay-data-notice">
             {CHECKOUT_COPY.dataNotice}{' '}
             <a
               href={PRIVACY_POLICY_PATH}
@@ -172,29 +173,29 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
               </>
             ) : null}
           </p>
-          <label className="block text-xs font-medium text-slate-700" htmlFor="apple-pay-amount">
+          <label className="block text-base font-semibold text-soot" htmlFor="apple-pay-amount">
             {CHECKOUT_COPY.amountLabel}
           </label>
           <input
             id="apple-pay-amount"
             inputMode="decimal"
             autoComplete="off"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-[17px] font-semibold text-soot placeholder:font-normal placeholder:text-soot-3 focus:border-soot focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
             placeholder="25"
             value={amountInput}
             onChange={(e) => setAmountInput(e.target.value)}
           />
-          <p className="mt-1 text-xs text-slate-500">{CHECKOUT_COPY.amountHint}</p>
-          {pricing && <p className="mt-2 text-xs text-slate-500">{CHECKOUT_COPY.pricing}</p>}
+          <p className="mt-1.5 text-[15px] text-soot-2">{CHECKOUT_COPY.amountHint}</p>
+          {pricing && <p className="mt-2 text-[15px] text-soot-2" role="status">{CHECKOUT_COPY.pricing}</p>}
           {quote && (
-            <ul className="mt-2 space-y-0.5 text-sm text-slate-800">
+            <ul className="mt-3 space-y-1 text-base text-soot">
               {Object.values(quoteLines(quote)).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
           )}
-          {quoteError && <p className="mt-2 text-xs text-amber-800">{quoteError}</p>}
-          <p className="mt-3 text-xs text-slate-600" data-testid="apple-pay-agreements">
+          {quoteError && <p className="mt-2 text-[15px] leading-relaxed text-amber-800" role="alert">{quoteError}</p>}
+          <p className="mt-3 text-[15px] leading-relaxed text-soot-2" data-testid="apple-pay-agreements">
             {CHECKOUT_COPY.agreementLead}{' '}
             {COINBASE_AGREEMENTS.map((doc, index) => (
               <React.Fragment key={doc.href}>
@@ -215,7 +216,7 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
             type="button"
             onClick={startCheckout}
             disabled={amount === null || quote === null || opening}
-            className="mt-2 w-full rounded-full bg-black px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${buttonClass({ tone: 'ink', full: true })} mt-3`}
           >
             {opening ? CHECKOUT_COPY.opening : CHECKOUT_COPY.continue}
           </button>
@@ -231,12 +232,12 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
             allow="payment"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
             referrerPolicy="no-referrer"
-            className="h-[560px] w-full rounded-xl border border-slate-200"
+            className="h-[560px] w-full rounded-2xl border border-paper-line"
           />
           <button
             type="button"
             onClick={() => setState({ kind: 'amount' })}
-            className="mt-2 w-full rounded-full border border-slate-300 px-4 py-2 text-sm text-slate-700"
+            className={`${buttonClass({ tone: 'quiet', size: 'sm', full: true })} mt-3`}
           >
             {CHECKOUT_COPY.cancel}
           </button>
@@ -244,20 +245,20 @@ export function ApplePayCheckout({ walletAddress }: ApplePayCheckoutProps) {
       )}
 
       {state.kind === 'sent' && (
-        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+        <div className="mt-3 rounded-2xl bg-leaf-50 px-4 py-3.5 text-base leading-relaxed text-leaf-800" role="status">
           <p className="font-semibold">{CHECKOUT_COPY.sent}</p>
-          <p className="mt-1 text-xs">{CHECKOUT_COPY.sentNext}</p>
+          <p className="mt-1">{CHECKOUT_COPY.sentNext}</p>
         </div>
       )}
 
       {state.kind === 'stopped' && (
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="mt-3 rounded-2xl bg-amber-50 px-4 py-3.5 text-base leading-relaxed text-amber-900" role="alert">
           <p>{state.message}</p>
           {state.canRetry && (
             <button
               type="button"
               onClick={() => setState({ kind: 'amount' })}
-              className="mt-2 rounded-full bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white"
+              className={`${buttonClass({ tone: 'ink', size: 'sm' })} mt-3`}
             >
               {CHECKOUT_COPY.tryAgain}
             </button>

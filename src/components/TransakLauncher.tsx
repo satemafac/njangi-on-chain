@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { buttonClass } from './njangi/Button';
 import type { TransakAssetIntent } from '@/services/transak-service';
 import { rampSessionFailureMessage } from '@/lib/ramp-session-error';
 
@@ -79,11 +80,11 @@ export const TransakLauncher: React.FC<TransakLauncherProps> = ({
         type="button"
         disabled={disabled || loading || !walletAddress}
         onClick={launch}
-        className="w-full rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+        className={buttonClass({ tone: 'ink', full: true })}
       >
         {loading ? 'Opening Transak…' : buttonLabel ?? 'Buy with Transak'}
       </button>
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-[15px] leading-relaxed text-camwood-700" role="alert">{error}</p> : null}
     </div>
   );
 };

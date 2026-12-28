@@ -9,7 +9,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import localFont from 'next/font/local';
 import {
   CURRENT_LEGAL_VERSIONS,
   LEGAL_DOC_IDS,
@@ -33,33 +32,27 @@ import {
 import { getLocale, setLocale } from '../lib/i18n';
 import { LegalFooter } from './LegalFooter';
 
-// Manrope's variable Latin file, bundled (src/fonts, SIL OFL 1.1) so a build never downloads it; see src/lib/fonts.ts.
-const bodyFont = localFont({
-  src: '../fonts/manrope/manrope-latin-wght-normal.woff2',
-  weight: '200 800',
-  style: 'normal',
-  display: 'swap',
-});
-
 // Scoped styles for the rendered markdown. Inlined (instead of styled-jsx or
 // a typography plugin) to keep the page self-contained and type-check clean.
 const LEGAL_DOC_CSS = `
-.legal-doc { color: #374151; font-size: 0.95rem; line-height: 1.7; }
-.legal-doc h1 { color: #111827; font-size: 1.65rem; line-height: 1.25; font-weight: 700; margin: 1.75rem 0 0.75rem; letter-spacing: -0.02em; }
-.legal-doc h2 { color: #111827; font-size: 1.2rem; font-weight: 700; margin: 2rem 0 0.65rem; letter-spacing: -0.01em; }
-.legal-doc h3 { color: #111827; font-size: 1.05rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
-.legal-doc p { margin: 0.7rem 0; }
-.legal-doc ul, .legal-doc ol { margin: 0.7rem 0 0.7rem 1.4rem; display: grid; gap: 0.35rem; }
+.legal-doc { color: rgba(248, 241, 228, 0.86); font-size: 1.0625rem; line-height: 1.75; max-width: 68ch; overflow-wrap: anywhere; }
+.legal-doc h1 { font-family: var(--font-display), system-ui, sans-serif; color: #F8F1E4; font-size: clamp(1.875rem, 1.5rem + 1.9vw, 2.75rem); line-height: 1.1; font-weight: 700; margin: 1.25rem 0 1rem; letter-spacing: -0.02em; }
+.legal-doc h2 { color: #F8F1E4; font-size: 1.3125rem; line-height: 1.3; font-weight: 600; margin: 2.5rem 0 0.75rem; letter-spacing: -0.01em; }
+.legal-doc h3 { color: #F8F1E4; font-size: 1.125rem; font-weight: 600; margin: 1.75rem 0 0.5rem; }
+.legal-doc p { margin: 0.85rem 0; }
+.legal-doc ul, .legal-doc ol { margin: 0.85rem 0; margin-inline-start: 1.4rem; display: grid; gap: 0.45rem; }
 .legal-doc ul { list-style: disc; }
 .legal-doc ol { list-style: decimal; }
-.legal-doc blockquote { border-left: 3px solid #d97706; background: #fffbeb; color: #92400e; padding: 0.75rem 1rem; border-radius: 0 0.5rem 0.5rem 0; margin: 1rem 0; font-size: 0.9rem; }
+.legal-doc blockquote { border-inline-start: 3px solid #E8B04B; background: #1A1612; color: #F8F1E4; padding: 0.85rem 1.1rem; border-radius: 0 1rem 1rem 0; margin: 1.25rem 0; }
 .legal-doc blockquote p { margin: 0.25rem 0; }
-.legal-doc code { background: #f1ece4; border: 1px solid #e6ddd1; border-radius: 0.3rem; padding: 0.05rem 0.35rem; font-size: 0.85em; color: #1f2937; }
-.legal-doc strong { color: #111827; font-weight: 700; }
-.legal-doc a { color: #111827; text-decoration: underline; text-underline-offset: 3px; }
-.legal-doc table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.85rem; display: block; overflow-x: auto; }
-.legal-doc th, .legal-doc td { border: 1px solid #e6ddd1; padding: 0.5rem 0.65rem; text-align: left; vertical-align: top; }
-.legal-doc th { background: #f1ece4; color: #111827; font-weight: 600; }
+.legal-doc code { background: #241F19; border-radius: 0.35rem; padding: 0.05rem 0.4rem; font-size: 0.9em; color: #F8F1E4; }
+.legal-doc strong { color: #F8F1E4; font-weight: 700; }
+.legal-doc a { color: #E8B04B; text-decoration: underline; text-underline-offset: 3px; }
+.legal-doc a:hover { color: #f0bd5e; }
+.legal-doc a:focus-visible { outline: 2px solid #E8B04B; outline-offset: 2px; border-radius: 2px; }
+.legal-doc table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: 0.9375rem; display: block; overflow-x: auto; }
+.legal-doc th, .legal-doc td { border: 1px solid #373027; padding: 0.6rem 0.75rem; text-align: start; vertical-align: top; }
+.legal-doc th { background: #1A1612; color: #F8F1E4; font-weight: 600; }
 `;
 
 interface UiStrings {
@@ -169,11 +162,11 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
     <>
       <style dangerouslySetInnerHTML={{ __html: LEGAL_DOC_CSS }} />
 
-      <div className={`${bodyFont.className} min-h-screen bg-[#f6f2ea] text-[#374151]`}>
-        <header className="border-b border-[#e6ddd1] bg-[#f1ece4]/80">
-          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-            <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" aria-label={ui.otherDocs}>
-              <Link href="/" className="font-semibold text-[#111827] hover:underline">
+      <div className={`min-h-screen bg-night text-[17px] text-mist-2`}>
+        <header className="border-b border-night-line">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
+            <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base" aria-label={ui.otherDocs}>
+              <Link href="/" className="inline-flex min-h-[44px] items-center font-semibold text-mist hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">
                 {ui.home}
               </Link>
               {LEGAL_DOC_IDS.map((id) => (
@@ -183,8 +176,8 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
                   aria-current={id === doc && status === 'current' ? 'page' : undefined}
                   className={
                     id === doc
-                      ? 'rounded-full border border-[#ddd5ca] bg-white px-3 py-1 font-semibold text-[#111827]'
-                      : 'text-[#556070] hover:text-[#111827] hover:underline'
+                      ? 'inline-flex min-h-[44px] items-center rounded-full bg-white/10 px-4 font-semibold text-mist'
+                      : 'inline-flex min-h-[44px] items-center text-mist-2 hover:text-mist hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold'
                   }
                 >
                   {LEGAL_DOC_LABELS[lang][id]}
@@ -193,7 +186,7 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
             </nav>
 
             <div
-              className="inline-flex overflow-hidden rounded-full border border-[#ddd5ca] bg-white text-xs font-semibold"
+              className="inline-flex overflow-hidden rounded-full border border-white/25 text-[15px] font-semibold"
               role="group"
               aria-label={ui.languageLabel}
             >
@@ -205,8 +198,8 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
                   aria-pressed={lang === code}
                   className={
                     lang === code
-                      ? 'bg-[#111827] px-3 py-1.5 text-white'
-                      : 'px-3 py-1.5 text-[#556070] hover:text-[#111827]'
+                      ? 'min-h-[44px] min-w-[48px] bg-mist px-3 text-night focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold'
+                      : 'min-h-[44px] min-w-[48px] px-3 text-mist-2 hover:text-mist focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold'
                   }
                 >
                   {code.toUpperCase()}
@@ -216,25 +209,25 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
           </div>
         </header>
 
-        <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+        <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-14">
           {/* DRAFT banner — must remain until counsel signs off. */}
           <div
             role="status"
-            className="mb-6 flex items-start gap-3 rounded-xl border border-amber-400 bg-amber-50 p-4 text-amber-900"
+            className="mb-8 flex flex-wrap items-start gap-3 rounded-2xl bg-amber-50 p-4 text-amber-900"
           >
-            <span className="mt-0.5 shrink-0 rounded-md bg-amber-500 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">
+            <span className="shrink-0 rounded-full bg-amber-900 px-3 py-1 text-base font-bold text-amber-50">
               {draft.badge}
             </span>
-            <p className="text-sm leading-relaxed">{draft.body}</p>
+            <p className="text-base leading-relaxed">{draft.body}</p>
           </div>
 
           {status === 'earlier' ? (
             <p
               data-testid="legal-version-notice"
-              className="mb-4 rounded-lg border border-[#ddd5ca] bg-white px-4 py-3 text-sm text-[#374151]"
+              className="mb-4 rounded-2xl bg-night-tile px-4 py-3.5 text-base leading-relaxed text-mist"
             >
               {ui.earlierNotice(render.version, currentVersion)}{' '}
-              <Link href={currentHref} className="font-semibold text-[#111827] underline underline-offset-4">
+              <Link href={currentHref} className="font-semibold text-gold underline underline-offset-4 hover:text-[#f0bd5e]">
                 {ui.readCurrent}
               </Link>
             </p>
@@ -243,10 +236,10 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
           {status === 'upcoming' ? (
             <p
               data-testid="legal-version-notice"
-              className="mb-4 rounded-lg border border-[#ddd5ca] bg-white px-4 py-3 text-sm text-[#374151]"
+              className="mb-4 rounded-2xl bg-night-tile px-4 py-3.5 text-base leading-relaxed text-mist"
             >
               {ui.upcomingNotice(render.version, upcomingDate, currentVersion)}{' '}
-              <Link href={currentHref} className="font-semibold text-[#111827] underline underline-offset-4">
+              <Link href={currentHref} className="font-semibold text-gold underline underline-offset-4 hover:text-[#f0bd5e]">
                 {ui.readCurrent}
               </Link>
             </p>
@@ -255,12 +248,12 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
           {status === 'current' && upcomingVersion ? (
             <p
               data-testid="legal-upcoming-notice"
-              className="mb-4 rounded-lg border border-[#ddd5ca] bg-white px-4 py-3 text-sm text-[#374151]"
+              className="mb-4 rounded-2xl bg-night-tile px-4 py-3.5 text-base leading-relaxed text-mist"
             >
               {ui.upcomingOnCurrent(upcomingVersion, upcomingDate)}{' '}
               <Link
                 href={`${legalVersionPath(doc, upcomingVersion)}?lang=${lang}`}
-                className="font-semibold text-[#111827] underline underline-offset-4"
+                className="font-semibold text-gold underline underline-offset-4 hover:text-[#f0bd5e]"
               >
                 {ui.readUpcoming}
               </Link>
@@ -268,16 +261,16 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
           ) : null}
 
           {status === 'current' && requestedVersion && requestedVersion !== render.version ? (
-            <p className="mb-4 rounded-lg border border-[#ddd5ca] bg-white px-4 py-2 text-sm text-[#556070]">
+            <p className="mb-4 rounded-2xl bg-night-tile px-4 py-3.5 text-base leading-relaxed text-mist">
               {ui.versionNote(requestedVersion, render.version)}
             </p>
           ) : null}
 
-          <div className="rounded-2xl border border-[#e6ddd1] bg-[#fbfaf7] p-6 sm:p-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#65748b]">
+          <div className="border-t border-night-line pt-8">
+            <p className="text-base font-semibold text-mist">
               {render.title}
             </p>
-            <p className="mt-2 text-sm text-[#6b7280]">
+            <p className="mt-2 text-base text-mist-2">
               {ui.version} {render.version} · {ui.effective}:{' '}
               {formatEffectiveDate(render.effectiveDate, lang)}
             </p>
@@ -290,19 +283,19 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
           </div>
 
           {earlier.length > 0 ? (
-            <p data-testid="legal-earlier-versions" className="mt-6 text-sm text-[#556070]">
+            <p data-testid="legal-earlier-versions" className="mt-6 text-base text-mist-2">
               {ui.earlierVersions}{' '}
               {earlier.map((version, index) => (
                 <span key={version}>
                   {index > 0 ? ' · ' : null}
                   {version === render.version && status === 'earlier' ? (
-                    <span aria-current="page" className="font-semibold text-[#111827]">
+                    <span aria-current="page" className="font-semibold text-mist">
                       {version}
                     </span>
                   ) : (
                     <Link
                       href={`${legalVersionPath(doc, version)}?lang=${lang}`}
-                      className="underline underline-offset-4 hover:text-[#111827]"
+                      className="text-gold underline underline-offset-4 hover:text-[#f0bd5e]"
                     >
                       {version}
                     </Link>
@@ -312,8 +305,8 @@ export function LegalDocView({ doc, renders, status, requestedVersion = null }: 
             </p>
           ) : null}
 
-          <div className="mt-8 border-t border-[#ddd5c9] pt-4">
-            <LegalFooter />
+          <div className="mt-12 border-t border-night-line pt-6">
+            <LegalFooter tone="dark" />
           </div>
         </main>
       </div>

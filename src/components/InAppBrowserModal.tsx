@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { Check, Copy } from 'lucide-react';
+import { Button, Sheet } from '@/components/njangi';
 import { copyToClipboard, manualCopyMessage } from '@/lib/copy-to-clipboard';
 
 interface InAppBrowserModalProps {
@@ -103,121 +105,92 @@ export function InAppBrowserModal({
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isAndroid = /Android/.test(navigator.userAgent);
 
+  const canShare = (isIOS || isAndroid) && Boolean(navigator.share);
+  const browser = isIOS ? 'Safari' : isAndroid ? 'Chrome' : 'your browser';
+  const steps = isIOS
+    ? [
+        <>Tap &quot;Copy app link&quot; below</>,
+        <>Leave {browserName} and open Safari (or the browser you prefer)</>,
+        <>Tap the address bar and paste the link</>,
+        <>Tap Sign in with {provider} again there</>,
+      ]
+    : isAndroid
+      ? [
+          <>Tap &quot;Copy app link&quot; below</>,
+          <>Open Chrome or your default browser</>,
+          <>Paste the link in the address bar</>,
+          <>Tap Sign in with {provider} again there</>,
+        ]
+      : [
+          <>Copy the app link below</>,
+          <>Open your default browser</>,
+          <>Paste and visit the link</>,
+          <>Tap Sign in with {provider} again there</>,
+        ];
+
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center mb-4">
-          <div className="flex-shrink-0">
-            <svg className="h-8 w-8 text-yellow-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
-            </svg>
-          </div>
-          <h3 className="ml-3 text-lg font-medium text-gray-900">
-            Open in Browser Required
-          </h3>
-        </div>
-        
-        <p className="text-gray-600 mb-6">
-          {provider} doesn&apos;t allow login from {browserName}&apos;s browser for security reasons. 
+    <Sheet
+      open={isOpen}
+      onClose={onClose}
+      title={`Open Njangi in ${browser}`}
+      description={
+        <>
+          {provider} doesn&apos;t allow login from {browserName}&apos;s browser for security reasons.
           Please use your default browser to continue:
-        </p>
-        
-        <div className="space-y-4">
-          {/* Copy URL Button - Make this the primary action */}
-          <button
+        </>
+      }
+      footer={
+        <div className="flex w-full flex-col gap-3">
+          <Button
+            tone="gold"
+            full
             onClick={handleCopyUrl}
-            className={`w-full px-4 py-3 rounded-lg font-medium transition-all duration-200 text-lg ${
-              copyFeedback 
-                ? 'bg-green-600 text-white' 
-                : 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg'
-            }`}
+            icon={copyFeedback ? <Check aria-hidden className="h-5 w-5" /> : <Copy aria-hidden className="h-5 w-5" />}
           >
-            {copyFeedback ? '✓ Copied to Clipboard!' : '📋 Copy App Link'}
-          </button>
-          
-          {/* Platform-specific instructions */}
-          <div className="text-sm bg-blue-50 p-4 rounded-lg border-l-4 border-blue-400">
-            {isIOS && (
-              <div>
-                <p className="font-medium text-blue-800 mb-2">📱 iOS Instructions:</p>
-                <ol className="list-decimal list-inside space-y-1 text-blue-700">
-                  <li>Tap &quot;Copy App Link&quot; above</li>
-                  <li>Press your home button or swipe up</li>
-                  <li>Open Safari (or your preferred browser)</li>
-                  <li>Tap the address bar and paste the link</li>
-                  <li>Tap Sign in with {provider} again there</li>
-                </ol>
-              </div>
+            <span aria-live="polite">{copyFeedback ? 'Copied' : 'Copy app link'}</span>
+          </Button>
+          <div className="flex flex-wrap justify-center gap-x-6">
+            <Button tone="text" size="sm" onClick={handleOpenInBrowser}>
+              {isAndroid ? 'Try opening in browser' : 'Try to open it for me'}
+            </Button>
+            {/* Share/Send to yourself option for mobile */}
+            {canShare && (
+              <Button
+                tone="text"
+                size="sm"
+                onClick={() => {
+                  if (navigator.share) {
+                    navigator.share({
+                      title: `Sign in with ${provider}`,
+                      text: `Open this in your browser, then tap Sign in with ${provider}:`,
+                      url: handoffUrl
+                    }).catch(() => {
+                      // Fallback to copy
+                      handleCopyUrl();
+                    });
+                  }
+                }}
+              >
+                Share the link
+              </Button>
             )}
-            {isAndroid && (
-              <div>
-                <p className="font-medium text-blue-800 mb-2">🤖 Android Instructions:</p>
-                <ol className="list-decimal list-inside space-y-1 text-blue-700">
-                  <li>Tap &quot;Copy App Link&quot; above</li>
-                  <li>Open Chrome or your default browser</li>
-                  <li>Paste the link in the address bar</li>
-                  <li>Tap Sign in with {provider} again there</li>
-                </ol>
-                <p className="mt-2 text-xs text-blue-600">Or try the &quot;Try Opening in Browser&quot; button below</p>
-              </div>
-            )}
-            {!isIOS && !isAndroid && (
-              <div>
-                <p className="font-medium text-blue-800 mb-2">💻 Instructions:</p>
-                <ol className="list-decimal list-inside space-y-1 text-blue-700">
-                  <li>Copy the app link above</li>
-                  <li>Open your default browser</li>
-                  <li>Paste and visit the link</li>
-                  <li>Tap Sign in with {provider} again there</li>
-                </ol>
-              </div>
-            )}
-          </div>
-          
-          {/* Try Open in Browser Button - Secondary action */}
-          <button
-            onClick={handleOpenInBrowser}
-            className="w-full px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium transition-colors border border-gray-300"
-          >
-            {isAndroid ? '🔗 Try Opening in Browser' : '🔗 Attempt External Open'}
-          </button>
-          
-          {/* Share/Send to yourself option for mobile */}
-          {(isIOS || isAndroid) && navigator.share && (
-            <button
-              onClick={() => {
-                if (navigator.share) {
-                  navigator.share({
-                    title: `Sign in with ${provider}`,
-                    text: `Open this in your browser, then tap Sign in with ${provider}:`,
-                    url: handoffUrl
-                  }).catch(err => {
-                    console.log('Share failed:', err);
-                    // Fallback to copy
-                    handleCopyUrl();
-                  });
-                }
-              }}
-              className="w-full px-4 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg font-medium transition-colors border border-purple-300"
-            >
-              📤 Share Login Link
-            </button>
-          )}
-          
-          {/* Success message */}
-          <div className="text-xs text-gray-500 bg-green-50 p-3 rounded-lg">
-            <p className="font-medium text-green-800">✨ After completing login:</p>
-            <p className="text-green-700">You&apos;ll be automatically redirected back to this app!</p>
           </div>
         </div>
-        
-        <button
-          onClick={onClose}
-          className="mt-6 w-full px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+      }
+    >
+      <ol className="space-y-3">
+        {steps.map((step, i) => (
+          <li key={i} className="flex gap-3 text-[17px] leading-snug">
+            <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-paper-sunk text-[15px] font-semibold">
+              {i + 1}
+            </span>
+            <span className="pt-0.5">{step}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-5 text-base leading-relaxed text-soot-2">
+        Your sign-in finishes in that browser. Nothing is lost here: your circles are tied to your {provider} account, not to this window.
+      </p>
+    </Sheet>
   );
-} 
+}
