@@ -90,6 +90,7 @@ import { memberEventTimes, membershipFromEventTimes, readEveryEvent } from '@/li
 import { resolveCustodyWalletId } from '@/lib/custody-wallet-discovery';
 import { recoveryCoinTypeErrorMessage, resolveRecoveryCoinType } from '@/lib/recovery-coin-type';
 import { readCircleCompletion, type CircleCompletionRecord } from '@/lib/v11-circle-tx';
+import { claimOwnRefundVisible } from '@/lib/claim-own-refund-visible';
 import { circleStatusBadge, recoveryStateCardLabel, type CircleStatusTone } from '@/lib/circle-status-badge';
 import { circleStartedFromFields, potBaseUnits } from '@/lib/cycle-escrow-discovery';
 import { nextPayoutView } from '@/lib/next-payout';
@@ -1705,6 +1706,9 @@ export default function CircleDetails() {
     } catch (error) {
       console.error('Details - Failed to claim own refund:', error);
       if (error instanceof ZkLoginError && error.requireRelogin) {
+        // Say why before leaving: the loading toast used to follow the member
+        // to the home page with no word about what happened.
+        toast.error('Your sign-in has expired. Sign in again, then come back to get your security deposit back. Nothing was sent.', { id: toastId });
         router.push('/');
         return;
       }
@@ -1865,10 +1869,19 @@ export default function CircleDetails() {
       })
     : null;
   const endedDeposit = endedDepositView.status === 'read' ? endedDepositView.deposit : null;
-  // "Get my security deposit back" shows exactly when it did before this page
-  // was reordered: a stopped circle (not yet marked refunded) that carries no
-  // stop vote. Only where it shows may the page point to it.
-  const showClaimOwnRefund = Boolean(account) && recoveryStatus?.rawState === 2 && !recoveryProposal;
+  // "Get my security deposit back" shows where it always did: a stopped circle
+  // (not yet marked refunded) that carries no stop vote. It also shows on any
+  // stopped circle, stopped by vote included, when the chain says this
+  // member's deposit record is still held: `claim_own_refund` allows the claim
+  // in both stopped states (2 and 3) and pays only the signer's own record.
+  // The old rule left such a member with "has not come back yet" and no way
+  // to act. Only where the button shows may the page point to it.
+  const showClaimOwnRefund = claimOwnRefundVisible({
+    signedIn: Boolean(account),
+    recoveryRawState: recoveryStatus?.rawState,
+    hasStopVote: Boolean(recoveryProposal),
+    deposit: endedDeposit?.kind ?? null,
+  });
   const stopVoteHash = `#${STOP_VOTE_ANCHOR}`;
   const yesVotesSoFar = recoveryProposal
     ? `${recoveryProposal.yesVotes} of ${recoveryProposal.majorityThreshold} yes votes needed so far.`

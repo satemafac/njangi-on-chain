@@ -68,10 +68,10 @@ describe('a stopped circle answers the deposit question first', () => {
     expect(details).toBeGreaterThan(order);
   });
 
-  it('the claim button keeps its handler and the states it showed in', () => {
-    expect(circle).toContain(
-      "const showClaimOwnRefund = Boolean(account) && recoveryStatus?.rawState === 2 && !recoveryProposal;",
-    );
+  it('the claim button keeps its handler; its rule lives in claim-own-refund-visible.ts', () => {
+    expect(circle).toContain('const showClaimOwnRefund = claimOwnRefundVisible({');
+    expect(circle).toContain('hasStopVote: Boolean(recoveryProposal),');
+    expect(circle).toContain("deposit: endedDeposit?.kind ?? null,");
     expect(circle).toMatch(/onClick=\{\(\) => void handleClaimOwnRefund\(\)\}\s*disabled=\{isClaimingOwnRefund\}/);
     expect(circle).toContain("{isClaimingOwnRefund ? 'Sending...' : 'Get my security deposit back'}");
   });
