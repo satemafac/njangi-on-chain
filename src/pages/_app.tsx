@@ -15,6 +15,7 @@ import { LegalUpdateNotice } from '@/components/LegalUpdateNotice';
 import LocaleDirSync from '@/components/LocaleDirSync';
 import { Toaster } from 'react-hot-toast';
 import { Analytics } from '@vercel/analytics/next';
+import { displayFontStack, textFontStack } from '@/lib/brand-fonts';
 import { useSameUrlNavigationRecovery } from '@/hooks/useSameUrlNavigationRecovery';
 
 function AppContent({ Component, pageProps }: AppProps) {
@@ -104,6 +105,13 @@ export default function App(props: AppProps) {
 
   return (
     <AuthProvider>
+      {/* On :root, not a wrapper: dialogs and toasts render outside this tree. */}
+      <style jsx global>{`
+        :root {
+          --font-display: ${displayFontStack};
+          --font-text: ${textFontStack};
+        }
+      `}</style>
       <AppContent {...props} />
     </AuthProvider>
   );

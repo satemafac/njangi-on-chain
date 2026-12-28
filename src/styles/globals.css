@@ -3,27 +3,83 @@
 @tailwind utilities;
 
 :root {
-  --foreground-rgb: 0, 0, 0;
-  --background-rgb: 255, 255, 255;
+  /* _app.tsx replaces these with the bundled fonts (src/lib/brand-fonts.ts). */
+  --font-display: system-ui;
+  --font-text: system-ui;
+  /* Height of the phone tab bar; 0 where it is not shown. */
+  --tabbar: 0px;
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background: rgb(var(--background-rgb));
-}
-
-/* ---- Landing: Apple-style type system (scoped to the .apple page root) ----
-   SF Pro on Apple devices (the system font IS the design language there);
-   everyone else gets Inter with optical sizing, loaded lazily by next/font
-   only when the system font doesn't match. Sizes + tracking follow Apple's
-   marketing scale: display sizes track tighter, body copy sits at 17px. */
-.apple {
-  font-family: -apple-system, BlinkMacSystemFont, var(--font-landing-sans, Inter), 'Helvetica Neue',
-    Helvetica, Arial, sans-serif;
-  font-optical-sizing: auto;
+  color: theme('colors.soot.DEFAULT');
+  background: theme('colors.paper.DEFAULT');
+  font-family: var(--font-text), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+/* iOS zooms the page into any focused field smaller than 16px. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* ---- Rotation ring (src/components/njangi/RotationRing.tsx) ---- */
+.ring-share {
+  transition: stroke 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ring-seat {
+  transition: fill 0.4s ease, stroke 0.4s ease;
+}
+@keyframes ring-turn {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+.ring-turn {
+  animation: ring-turn 2.8s ease-in-out infinite;
+}
+/* A share that has just been paid drops from its seat into the pot. */
+@keyframes ring-drop {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+  30% {
+    opacity: 1;
+  }
+}
+.ring-drop {
+  animation: ring-drop 0.6s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+.sheet-up[data-state='open'] {
+  animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---- Public site: page root and type scale ---- */
+.apple {
+  font-family: var(--font-text), system-ui, sans-serif;
+}
+.font-display,
+.type-hero,
+.type-section,
+.type-headline,
+.type-tile,
+.type-figure {
+  font-family: var(--font-display), system-ui, sans-serif;
 }
 
 .type-hero {
@@ -282,5 +338,12 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Phone tab bar (src/components/ui/Navbar.tsx sets the attribute while it shows). */
+@media (max-width: 767px) {
+  body[data-tabbar] {
+    --tabbar: calc(64px + env(safe-area-inset-bottom));
   }
 }
