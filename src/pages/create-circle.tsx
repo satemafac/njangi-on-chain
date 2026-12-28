@@ -66,6 +66,7 @@ import GoalPotProgress from '../components/goals/GoalPotProgress';
 import { goalDisplayFont } from '../lib/fonts';
 import { useZkLoginSigner } from '../hooks/useZkLoginSigner';
 import { isGoalPoolsEnabled } from '../config/feature-flags';
+import { isFullPeriodPace } from '../config/feature-flags';
 import {
   buildOpenGoalPoolTx,
 } from '../services/goal-pool-service';
@@ -74,7 +75,7 @@ import type { NetworkType } from '../services/whatsapp-registry-service';
 import {
   MAX_MEMBERS,
   MIN_MEMBERS,
-  QUICK_START_FREQUENCIES,
+  offeredFrequencies,
   QUICK_START_MEMBERS,
   buildWhatsAppShareUrl,
   clampMembers,
@@ -193,7 +194,8 @@ const formatCurrency = (amount: number, currencyCode: string): string => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: currencyCode,
-      minimumFractionDigits: 0,
+      // "$20" or "$0.50", never "$0.5".
+      minimumFractionDigits: Number.isInteger(Math.round(amount * 100) / 100) ? 0 : 2,
       maximumFractionDigits: 2,
     }).format(amount);
   } catch {
@@ -476,9 +478,12 @@ export default function CreateCircle() {
   const { isAuthenticated, isLoading: authLoading, account, userAddress } = useAuth();
   const { isReady: signerReady, signAndExecute: signGoalPool } = useZkLoginSigner();
   const { t, locale } = useTranslation();
-  // A saved form that said "Every 2 weeks" (no longer offered) was moved to
-  // "Every week"; say so until the organizer picks a cadence.
+  // A saved form with a cadence that is not offered was moved to the nearest
+  // one ("Every 2 weeks" to weekly; "Every 3 months" to monthly once a round
+  // lasts a full period); say so until the organizer picks a cadence.
   const [biweeklyDraftMoved, setBiweeklyDraftMoved] = useState(false);
+  const fullPeriodPace = isFullPeriodPace();
+  const draftMovedKey = fullPeriodPace ? 'create.frequencyQuarterlyRetired' : 'create.frequencyBiweeklyRetired';
   // Goal pools have their own switch (feature-flags.ts). While off: the "saving toward one goal" door
   // and its upsell modal are not rendered, state is pinned to 'rotational'
   // (restored drafts included), and submit refuses the goal-pool path even
@@ -1145,6 +1150,13 @@ export default function CreateCircle() {
         // no away period; it comes back with the default.
         const restored: CircleFormData = isOfferedFrequency(parsed.cycleLength)
           ? { ...parsed, autoReleaseDelayMs: awayPeriodAfterCadenceChange(parsed, parsed.cycleLength) }
+          : isFullPeriodPace()
+          ? {
+              ...parsed,
+              cycleLength: 'monthly',
+              cycleDay: typeof parsed.cycleDay === 'number' ? parsed.cycleDay : defaultCycleDay('monthly'),
+              autoReleaseDelayMs: awayPeriodAfterCadenceChange(parsed, 'monthly'),
+            }
           : {
               ...parsed,
               cycleLength: 'weekly',
@@ -1602,12 +1614,16 @@ The Njangi On-Chain Team`;
   // circle page uses (circle-schedule-summary.ts): the contract's own spacing.
   const schedule = circleScheduleSummary({
     cycleLength: CYCLE_LENGTH_MAP[formData.cycleLength],
-    cycleDay: cycleDayOfMonth,
+    cycleDay: typeof formData.cycleDay === 'string' ? WEEKDAY_MAP[formData.cycleDay as WeekDay] : formData.cycleDay,
     members: seatCount,
     started: 'never-started',
   });
   const paceWords = schedule.roundsDue.charAt(0).toLowerCase() + schedule.roundsDue.slice(1);
-  const payLine = `Each person pays ${shareText ?? 'their share'} ${paceWords}`;
+  const payLine = fullPeriodPace
+    ? `${schedule.roundsDue}, one person collects ${potText ?? 'the pot'} and the other ${payersPerRound} pay ${
+        shareText ? `${shareText} each` : 'their share'
+      }`
+    : `Each person pays ${shareText ?? 'their share'} ${paceWords}`;
   const lapLine = schedule.fullTurn
     ? schedule.fullTurn.replace('Everyone gets one turn in', 'Everyone has collected once after')
     : null;
@@ -1619,12 +1635,14 @@ The Njangi On-Chain Team`;
     ? `${seatCount} people take turns. Each round, ${payersPerRound} put in ${shareText} and the other one collects ${potText}.`
     : `${seatCount} people take turns to collect the pot.`;
   const potNote = 'pot each round';
-  // What each "how fast" choice really sets (circle-quick-start.ts).
-  const PACE_LABELS: Record<string, string> = {
-    weekly: 'A round every week',
-    monthly: 'Everyone in a month',
-    quarterly: 'Everyone in 3 months',
-  };
+  // What each choice really sets (circle-quick-start.ts).
+  const PACE_LABELS: Record<string, string> = fullPeriodPace
+    ? { weekly: 'Every week', 'bi-weekly': 'Every 2 weeks', monthly: 'Every month' }
+    : {
+        weekly: 'A round every week',
+        monthly: 'Everyone in a month',
+        quarterly: 'Everyone in 3 months',
+      };
   const stepNumber = Math.min(wizardIndex, wizardSteps.length - 1) + 1;
   // Why the recommended away period is the number it is (auto-release.ts:
   // at least 60 days, and at least twice the pace plus a late-round allowance).
@@ -2562,11 +2580,18 @@ The Njangi On-Chain Team`;
               {wizardStep === 'pace' && (
                 <Question
                   headingRef={questionRef}
-                  title={say('How fast should the circle go round?', 'create.frequencyLabel')}
-                  help={say('A round is one person collecting the pot. No round is shorter than a week.')}
+                  title={say(
+                    fullPeriodPace ? 'How often does everyone pay?' : 'How fast should the circle go round?',
+                    'create.frequencyLabel',
+                  )}
+                  help={say(
+                    fullPeriodPace
+                      ? 'Each time, one person collects the pot. Pick what suits your group’s paydays.'
+                      : 'A round is one person collecting the pot. No round is shorter than a week.',
+                  )}
                 >
                   <div role="radiogroup" aria-label={t('create.frequencyLabel')} className="grid grid-cols-3 gap-2">
-                    {QUICK_START_FREQUENCIES.map((option) => {
+                    {offeredFrequencies().map((option) => {
                       const selected = formData.cycleLength === option.value;
                       return (
                         <button
@@ -2603,7 +2628,7 @@ The Njangi On-Chain Team`;
                   )}
                   {biweeklyDraftMoved ? (
                     <div className="mt-4">
-                      <Notice tone="attention">{t('create.frequencyBiweeklyRetired')}</Notice>
+                      <Notice tone="attention">{t(draftMovedKey)}</Notice>
                     </div>
                   ) : null}
                   <div className="mt-6">
@@ -2682,7 +2707,7 @@ The Njangi On-Chain Team`;
                       value={schedule.roundsDue}
                       note={lapLine ?? undefined}
                       onChange={() => editFromReview('pace')}
-                      changeLabel="Change how fast the circle goes round"
+                      changeLabel={fullPeriodPace ? 'Change how often everyone pays' : 'Change how fast the circle goes round'}
                     />
                     <ReviewRow
                       label="Security deposit"
@@ -2701,7 +2726,7 @@ The Njangi On-Chain Team`;
                   </div>
                   {biweeklyDraftMoved ? (
                     <div className="mt-4">
-                      <Notice tone="attention">{t('create.frequencyBiweeklyRetired')}</Notice>
+                      <Notice tone="attention">{t(draftMovedKey)}</Notice>
                     </div>
                   ) : null}
 

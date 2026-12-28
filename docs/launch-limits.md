@@ -109,6 +109,10 @@ its due date plus 7 days the people who did pay into it are refunded. The worst 
 is always `(members - 1) x contribution`, for whoever collects first, and the amount
 at risk falls by one contribution for each later turn.
 
+A slower pace does not change that amount, only how long it takes to show: in a
+monthly circle a missed payment can stay unnoticed for up to about a month, and
+deposits stay in the circle for as many months as it has members.
+
 The launch caps keep that worst case under $670 per circle, whatever its size: $400 for
 five people at $100, $600 for seven.
 

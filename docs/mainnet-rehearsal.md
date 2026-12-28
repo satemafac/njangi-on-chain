@@ -260,6 +260,8 @@ Add your usual local sign-in settings, run `npm run dev`, and with the three inv
   members;
 - [ ] all deposits held, an active delegate set, circle started;
 - [ ] one round opened, paid by everyone and collected by the right person;
+- [ ] the create screen offers every week, every 2 weeks and every month, and after that first collect the
+  next round, once opened, is due one full period after the first one's scheduled date;
 - [ ] a second round left unpaid, and its paid share returned;
 - [ ] a member who already collected this lap cannot call a stop vote (abort `101`);
 - [ ] a member who has not collected uses "Call a stop vote", a majority passes it, the circle is stopped,

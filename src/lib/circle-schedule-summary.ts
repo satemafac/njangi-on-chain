@@ -18,10 +18,15 @@
 // - Payout is pull-only: once everyone has paid, the member whose turn it is
 //   can collect the pot.
 //
+// All of that is the v13 testnet package. With isFullPeriodPace on, a round is
+// scheduled one full period after the last, whatever the member count
+// (njangi_core::next_round_time): see fullPeriodSummary.
+//
 // The member count is the one the contract divides by: the circle's members
 // once it has started (activate_circle requires the rotation to be every
 // member), or the size it was set up for before then.
 
+import { isFullPeriodPace } from '../config/feature-flags';
 import {
   MAX_MEMBERS,
   MIN_MEMBERS,
@@ -65,7 +70,42 @@ function daysText(days: number): string {
   return new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(roundToHalfDay(days));
 }
 
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** cycle_length → the period between rounds, in words and as a count of weeks or months. */
+const FULL_PERIODS: Record<number, { every: string; unit: 'week' | 'month'; count: number }> = {
+  0: { every: 'every week', unit: 'week', count: 1 },
+  1: { every: 'every month', unit: 'month', count: 1 },
+  2: { every: 'every 3 months', unit: 'month', count: 3 },
+  3: { every: 'every 2 weeks', unit: 'week', count: 2 },
+};
+
+/** One round, so one payout, per period (njangi_core::next_round_time). */
+function fullPeriodSummary(input: CircleScheduleInput): CircleSchedule {
+  const { every, unit, count } = FULL_PERIODS[input.cycleLength] ?? FULL_PERIODS[0];
+  const members = knownMembers(input.members);
+  const day =
+    unit === 'week'
+      ? WEEKDAYS[input.cycleDay] ?? null
+      : input.cycleDay >= 1 && input.cycleDay <= 28
+        ? `the ${formatDayOfMonth(input.cycleDay, 'en')}`
+        : null;
+  const on = day ? ` on ${unit === 'week' ? 'a ' : ''}${day}` : '';
+  const fullTurn = members === null ? null : `Everyone gets one turn in about ${members * count} ${unit}s`;
+  const turnSentence = members === null ? '' : ` With ${members} members, everyone gets one turn in about ${members * count} ${unit}s.`;
+  const first =
+    input.started === 'never-started'
+      ? ' The first round may be due a little later, because every round gives members at least a week to pay.'
+      : '';
+  return {
+    roundsDue: every.charAt(0).toUpperCase() + every.slice(1),
+    fullTurn,
+    sentence: `A round is due ${every}${on}.${turnSentence}${first} ${COLLECT_SENTENCE}`,
+  };
+}
+
 export function circleScheduleSummary(input: CircleScheduleInput): CircleSchedule {
+  if (isFullPeriodPace()) return fullPeriodSummary(input);
   const members = knownMembers(input.members);
   const monthlyOrQuarterly = input.cycleLength === 1 || input.cycleLength === 2;
 

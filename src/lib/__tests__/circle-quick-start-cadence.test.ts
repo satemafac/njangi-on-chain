@@ -200,9 +200,10 @@ describe('the "How often" picker', () => {
 
   it('shows the hint under it, and moves a saved bi-weekly form to weekly with a note', () => {
     expect(page).toContain('{cadenceHintText ? <p className="text-base leading-relaxed text-soot-2">{cadenceHintText}</p> : null}');
-    expect(page).toMatch(/isOfferedFrequency\(parsed\.cycleLength\)\s*\?\s*\{ \.\.\.parsed, autoReleaseDelayMs: [^\n]+ \}\s*:\s*\{\s*\.\.\.parsed,\s*cycleLength: 'weekly',/);
+    expect(page).toMatch(/isOfferedFrequency\(parsed\.cycleLength\)\s*\?\s*\{ \.\.\.parsed, autoReleaseDelayMs: [^\n]+ \}\s*:\s*isFullPeriodPace\(\)\s*\?[^:]*\{[\s\S]{0,400}?\}\s*:\s*\{\s*\.\.\.parsed,\s*cycleLength: 'weekly',/);
     expect(page).toContain("if (restored.cycleLength !== parsed.cycleLength) setBiweeklyDraftMoved(true);");
-    expect(page).toContain("{t('create.frequencyBiweeklyRetired')}");
+    expect(page).toContain("fullPeriodPace ? 'create.frequencyQuarterlyRetired' : 'create.frequencyBiweeklyRetired'");
+    expect(page).toContain('{t(draftMovedKey)}');
   });
 });
 

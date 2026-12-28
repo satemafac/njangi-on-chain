@@ -223,8 +223,9 @@ module njangi::njangi_core {
         let (year, month, day) = timestamp_to_date(current_time);
         let day_ms = get_day_ms(current_time);
         
-        if (cycle_length == 0) {
-            // Weekly payouts - handle future tense
+        if (cycle_length == 0 || cycle_length == 3) {
+            // Weekly and every-2-weeks payouts: the first one is on the next
+            // chosen weekday (next_round_time spaces the ones after it).
             let weekday = get_weekday(current_time);
             let days_until = if (cycle_day > weekday) {
                 // Selected day is later this week
@@ -265,36 +266,6 @@ module njangi::njangi_core {
             
             // Get timestamp for the target day of next month/current month (always in the future)
             date_to_timestamp(next_year, next_month, cycle_day)
-        } else if (cycle_length == 3) {
-            // Bi-weekly payouts - handle like weekly but advance by 14 days
-            let weekday = get_weekday(current_time);
-            let days_until = if (cycle_day > weekday) {
-                // Selected day is later this week
-                (cycle_day - weekday) as u64
-            } else if (cycle_day < weekday || (cycle_day == weekday && day_ms > 0)) {
-                // Selected day is earlier than today, so schedule for the next cycle (in 1 or 2 weeks)
-                (DAYS_IN_WEEK - weekday + cycle_day) as u64
-            } else {
-                // Selected day is today with no time elapsed
-                0
-            };
-
-            // Calculate the base timestamp for the next occurrence of the target day
-            let next_occurrence_base_ts = current_time + (days_until * MS_PER_DAY) - day_ms;
-
-            // Refined simple approach:
-            // If target weekday is later this week -> schedule it.
-            // If target weekday is today or earlier -> schedule it + 14 days from start of that day.
-            if (days_until == 0 && day_ms == 0) {
-               // Target is exactly now, return current time
-               current_time
-            } else if (cycle_day <= weekday) { // Target day is today (after 00:00) or has passed this week
-                // Schedule 14 days after the *start* of the calculated next occurrence day
-                next_occurrence_base_ts + MS_PER_BI_WEEK
-            } else { // Target day is later this week
-                // Schedule for the upcoming day this week
-                next_occurrence_base_ts
-            }
         } else { // Quarterly cycle_length == 2
             // Quarterly works similar to monthly, but we need to calculate the next quarter date
             let day_of_month = day;
@@ -320,6 +291,28 @@ module njangi::njangi_core {
             // Get timestamp for the target day of next quarter (always in the future)
             date_to_timestamp(next_year, next_month, cycle_day)
         }
+    }
+
+    /// The scheduled date of the round after the one scheduled at `scheduled`:
+    /// one full period later (a week, 2 weeks, or the same day of the next
+    /// month / quarter), whatever the number of members. So "every month"
+    /// means one payout a month. Dates already past at `now` are skipped, not
+    /// owed: a circle that ran late continues on its next regular date.
+    public fun next_round_time(cycle_length: u64, cycle_day: u64, scheduled: u64, now: u64): u64 {
+        let mut next = scheduled;
+        loop {
+            next = if (cycle_length == 0) {
+                next + MS_PER_WEEK
+            } else if (cycle_length == 3) {
+                next + MS_PER_BI_WEEK
+            } else {
+                // One millisecond on, because a date that is exactly the
+                // chosen day at midnight counts as its own next occurrence.
+                calculate_next_payout_time(cycle_length, cycle_day, next + 1)
+            };
+            if (next > now) break
+        };
+        next
     }
 
     // ----------------------------------------------------------

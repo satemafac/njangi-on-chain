@@ -553,6 +553,13 @@ the testnet lineage an organizer can still call v13's
 member vote is the reliable exit; the fresh mainnet lineage has no older
 version.
 
+**Also waiting on that publish: one round per period**: each round is due a
+full week, 2 weeks or calendar month after the last
+(`njangi_core::next_round_time`), whatever the member count; v13 divides the
+period by the member count. The app's picker and schedule texts follow
+`isFullPeriodPace()`, which reads `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED`, so there
+is no flag of its own to set. No repair entrypoint.
+
 For any upgrade use the
 CLI: `suiup install sui@testnet -y` when it lags the network (v12 needed
 1.85.2 for protocol 144; v13 used 1.86.0), make sure the deployer that holds

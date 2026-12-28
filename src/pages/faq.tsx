@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useState } from 'react';
+import { isFullPeriodPace } from '../config/feature-flags';
 import { SUPPORT_MAILTO } from '../lib/constants';
 import { Seo } from '../components/Seo';
 import { breadcrumbs, faqPage } from '../lib/structured-data';
@@ -128,7 +129,9 @@ export default function FAQPage() {
         {
           id: "contribution-frequency",
           question: "How often do I need to contribute?",
-          answer: "Contribution frequency is set when creating or joining a circle. Common options include: weekly, bi-weekly, monthly, or quarterly. Most circles use monthly contributions as it aligns with salary cycles and gives everyone predictable payment schedules. The schedule is fixed when the circle is created, and tracked automatically."
+          answer: isFullPeriodPace()
+            ? "Once a round. The organizer picks the pace when creating the circle: every week, every 2 weeks or every month. Each round, one person collects the pot and everyone else pays their share, so a circle of 5 that pays every month takes about 5 months to go round. The pace is fixed once the circle is created."
+            : "Contribution frequency is set when creating or joining a circle. Common options include: weekly, bi-weekly, monthly, or quarterly. Most circles use monthly contributions as it aligns with salary cycles and gives everyone predictable payment schedules. The schedule is fixed when the circle is created, and tracked automatically."
         },
         {
           id: "mobile-app",
