@@ -129,7 +129,7 @@ export default function FAQPage() {
         {
           id: "contribution-frequency",
           question: "How often do I need to contribute?",
-          answer: "Contribution frequency is set when creating or joining a circle. Common options include: weekly, bi-weekly, monthly, or quarterly. Most circles use monthly contributions as it aligns with salary cycles and gives everyone predictable payment schedules. The schedule is fixed when the circle is created, and tracked automatically."
+          answer: "The organizer picks how often when creating the circle: every week, every month or every 3 months. Most circles pay monthly, because it lines up with payday and is easy to plan for. The schedule is fixed when the circle is created, and the app keeps track of it for you."
         },
         {
           id: "mobile-app",
