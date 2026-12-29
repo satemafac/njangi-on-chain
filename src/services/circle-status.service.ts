@@ -4,7 +4,7 @@
  * Fetches on-chain circle data for WhatsApp status responses
  */
 
-import { isFullPeriodPace } from '../config/feature-flags';
+import { isFullPeriodPace } from '../lib/circle-pace';
 import { getConfiguredNetworkFromEnv, type NetworkType } from '@/config/public-env';
 import { getNetworkConfig } from './network-config';
 import joinRequestDatabase from './join-request-database';

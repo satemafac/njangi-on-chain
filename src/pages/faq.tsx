@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useState } from 'react';
-import { isFullPeriodPace } from '../config/feature-flags';
+import { isFullPeriodPace } from '../lib/circle-pace';
 import { SUPPORT_MAILTO } from '../lib/constants';
 import { Seo } from '../components/Seo';
 import { breadcrumbs, faqPage } from '../lib/structured-data';

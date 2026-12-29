@@ -1,0 +1,378 @@
+diff --git a/move/sources/njangi_circles.move b/move/sources/njangi_circles.move
+index 0c5e405..55756ae 100644
+--- a/move/sources/njangi_circles.move
++++ b/move/sources/njangi_circles.move
+@@ -3010,16 +3010,15 @@ module njangi::njangi_circles {
+         let cycle_day = config::get_cycle_day(&circle.id);
+         let now = clock::timestamp_ms(clock);
+         
++        // The next round is scheduled one full period after this one, across
++        // laps too: resume_cycle keeps this date while it is still ahead.
++        circle.next_payout_time = core::next_round_time(cycle_length, cycle_day, circle.next_payout_time, now);
++
+         // If we're at the last position in the rotation, pause after cycle completion
+         if (circle.current_position + 1 >= rotation_len) {
+-            // Set paused_after_cycle flag to true
+-            circle.paused_after_cycle = true;
+-            
+             // We don't advance the cycle yet since we're paused
+             // The admin will need to call resume_cycle to continue
+-            
+-            // Update next_payout_time to current time to prevent automatic payouts
+-            circle.next_payout_time = now;
++            circle.paused_after_cycle = true;
+ 
+             // Emit event
+             event::emit(CyclePaused {
+@@ -3030,67 +3029,6 @@ module njangi::njangi_circles {
+         } else {
+             // Just move to the next position in the same cycle
+             circle.current_position = circle.current_position + 1;
+-            
+-            // For position advancement within the same cycle, we need to maintain the cycle pattern
+-            // For weekly cycles, we need to stay on the same weekday
+-            // For monthly cycles, we need to stay on the same day of month, etc.
+-            
+-            if (circle.current_position == 0) {
+-                // This means we're at the first position after cycling (edge case)
+-                // Calculate like a new cycle
+-                circle.next_payout_time = core::calculate_next_payout_time(
+-                    cycle_length, 
+-                    cycle_day, 
+-                    now
+-                );
+-            } else {
+-                // We're advancing positions within the same cycle
+-                
+-                // Calculate the proper interval based on cycle type
+-                let interval_ms = if (cycle_length == 0) { // Weekly cycle
+-                    // For weekly cycles, we maintain the same weekday
+-                    // Calculate days until the next instance of the same weekday
+-                    core::ms_per_day() * 7 / rotation_len
+-                } else if (cycle_length == 3) { // Bi-weekly cycle
+-                    // For bi-weekly, same as weekly but with 14 days
+-                    core::ms_per_day() * 14 / rotation_len
+-                } else if (cycle_length == 1) { // Monthly cycle 
+-                    // For monthly, we try to keep the same day of month
+-                    // An average month is 30 days
+-                    core::ms_per_day() * 30 / rotation_len
+-                } else { // Quarterly cycle
+-                    // For quarterly cycles (90 days)
+-                    core::ms_per_day() * 90 / rotation_len
+-                };
+-                
+-                // Update next_payout_time by adding the interval
+-                circle.next_payout_time = circle.next_payout_time + interval_ms;
+-                
+-                // If this is a weekly or bi-weekly cycle, we need to verify the weekday matches
+-                if (cycle_length == 0 || cycle_length == 3) {
+-                    // Get the weekday of the calculated next payout
+-                    let next_weekday = core::get_weekday(circle.next_payout_time);
+-
+-                    // If the weekday has drifted from the configured cycle_day, recalculate
+-                    if (next_weekday != cycle_day) {
+-                        // Recalculate to get back to the correct weekday
+-                        // We still want the next position's payout, but on the right day
+-                        let days_to_add = if (cycle_day >= next_weekday) {
+-                            cycle_day - next_weekday
+-                        } else {
+-                            7 - (next_weekday - cycle_day) // Days until next occurrence
+-                        };
+-                        
+-                        // Adjust the next_payout_time to be on the correct weekday
+-                        // Keep the time of day the same
+-                        let time_of_day_ms = core::get_day_ms(circle.next_payout_time);
+-                        let base_day = circle.next_payout_time - time_of_day_ms; // Midnight of the day
+-                        
+-                        // Add days to get to the correct weekday, plus the time of day
+-                        circle.next_payout_time = base_day + (days_to_add * core::ms_per_day()) + time_of_day_ms;
+-                    };
+-                };
+-            };
+         };
+     }
+     
+@@ -3123,12 +3061,17 @@ module njangi::njangi_circles {
+         // member admitted while paused still owes theirs and can post it now,
+         // because their deposit_balance is 0.
+ 
+-        // Calculate next payout time based on the cycle configuration
+-        circle.next_payout_time = core::calculate_next_payout_time(
+-            config::get_cycle_length(&circle.id),
+-            config::get_cycle_day(&circle.id),
+-            clock::timestamp_ms(clock)
+-        );
++        // The last collect already scheduled this round. Only a pause that
++        // outlasted that date moves it, to the next regular one.
++        let now = clock::timestamp_ms(clock);
++        if (circle.next_payout_time <= now) {
++            circle.next_payout_time = core::next_round_time(
++                config::get_cycle_length(&circle.id),
++                config::get_cycle_day(&circle.id),
++                circle.next_payout_time,
++                now
++            );
++        };
+         
+         // Clear pause flag
+         circle.paused_after_cycle = false;
+@@ -4519,6 +4462,11 @@ module njangi::njangi_circles {
+     // (njangi_cycle_escrow needs a real, active, shared Circle).
+     // ----------------------------------------------------------
+ 
++    #[test_only]
++    public fun set_cycle_schedule_for_testing(circle: &mut Circle, cycle_length: u64, cycle_day: u64) {
++        config::set_cycle_schedule(&mut circle.id, cycle_length, cycle_day);
++    }
++
+     /// Builds and shares a minimal ACTIVE circle: every address in
+     /// `member_addrs` is an active member, in rotation order, with the
+     /// first address as admin/position 0. Weekly cycle on weekday 0.
+diff --git a/move/sources/njangi_core.move b/move/sources/njangi_core.move
+index 300a0e3..8cc9d09 100644
+--- a/move/sources/njangi_core.move
++++ b/move/sources/njangi_core.move
+@@ -241,8 +241,9 @@ module njangi::njangi_core {
+         let (year, month, day) = timestamp_to_date(current_time);
+         let day_ms = get_day_ms(current_time);
+         
+-        if (cycle_length == 0) {
+-            // Weekly payouts - handle future tense
++        if (cycle_length == 0 || cycle_length == 3) {
++            // Weekly and every-2-weeks payouts: the first one is on the next
++            // chosen weekday (next_round_time spaces the ones after it).
+             let weekday = get_weekday(current_time);
+             let days_until = if (cycle_day > weekday) {
+                 // Selected day is later this week
+@@ -283,36 +284,6 @@ module njangi::njangi_core {
+             
+             // Get timestamp for the target day of next month/current month (always in the future)
+             date_to_timestamp(next_year, next_month, cycle_day)
+-        } else if (cycle_length == 3) {
+-            // Bi-weekly payouts - handle like weekly but advance by 14 days
+-            let weekday = get_weekday(current_time);
+-            let days_until = if (cycle_day > weekday) {
+-                // Selected day is later this week
+-                (cycle_day - weekday) as u64
+-            } else if (cycle_day < weekday || (cycle_day == weekday && day_ms > 0)) {
+-                // Selected day is earlier than today, so schedule for the next cycle (in 1 or 2 weeks)
+-                (DAYS_IN_WEEK - weekday + cycle_day) as u64
+-            } else {
+-                // Selected day is today with no time elapsed
+-                0
+-            };
+-
+-            // Calculate the base timestamp for the next occurrence of the target day
+-            let next_occurrence_base_ts = current_time + (days_until * MS_PER_DAY) - day_ms;
+-
+-            // Refined simple approach:
+-            // If target weekday is later this week -> schedule it.
+-            // If target weekday is today or earlier -> schedule it + 14 days from start of that day.
+-            if (days_until == 0 && day_ms == 0) {
+-               // Target is exactly now, return current time
+-               current_time
+-            } else if (cycle_day <= weekday) { // Target day is today (after 00:00) or has passed this week
+-                // Schedule 14 days after the *start* of the calculated next occurrence day
+-                next_occurrence_base_ts + MS_PER_BI_WEEK
+-            } else { // Target day is later this week
+-                // Schedule for the upcoming day this week
+-                next_occurrence_base_ts
+-            }
+         } else { // Quarterly cycle_length == 2
+             // Quarterly works similar to monthly, but we need to calculate the next quarter date
+             let day_of_month = day;
+@@ -340,6 +311,24 @@ module njangi::njangi_core {
+         }
+     }
+ 
++    /// The scheduled date of the round after the one scheduled at `scheduled`:
++    /// one full period later (a week, 2 weeks, or the same day of the next
++    /// month / quarter), whatever the number of members. So "every month"
++    /// means one payout a month. Dates already past at `now` are skipped, not
++    /// owed: a circle that ran late continues on its next regular date.
++    public fun next_round_time(cycle_length: u64, cycle_day: u64, scheduled: u64, now: u64): u64 {
++        let mut next = scheduled;
++        loop {
++            // One millisecond on, because a date that is exactly the chosen
++            // day at midnight counts as its own next occurrence. Counting to
++            // the next chosen day also brings an off-day date back in step.
++            next = calculate_next_payout_time(cycle_length, cycle_day, next + 1);
++            if (cycle_length == 3) next = next + MS_PER_WEEK;
++            if (next > now) break
++        };
++        next
++    }
++
+     // ----------------------------------------------------------
+     // Defines USD amounts in cents (e.g., $10.50 = 1050)
+     // ----------------------------------------------------------
+diff --git a/move/sources/njangi_cycle_escrow.move b/move/sources/njangi_cycle_escrow.move
+index 122e946..fc64c85 100644
+--- a/move/sources/njangi_cycle_escrow.move
++++ b/move/sources/njangi_cycle_escrow.move
+@@ -112,10 +112,9 @@ module njangi::njangi_cycle_escrow {
+     /// that a stalled cycle doesn't strand funds for long.
+     const CANCEL_GRACE_MS: u64 = 7 * 24 * 60 * 60 * 1000; // 7 days
+     /// Floor on a round's due date, counted from the moment it opens. The
+-    /// circle's scheduled due date advances by (cycle length ÷ members)
+-    /// within a lap and is NOT refreshed when the organizer opens a round,
+-    /// so a round opened on the "every month" rhythm the app promises can
+-    /// carry a due date already weeks in the past — and `cancel_unfinalized_escrow`
++    /// circle's scheduled due date advances one period per collect and is NOT
++    /// refreshed when the organizer opens a round, so a round opened late can
++    /// carry a due date already in the past, and `cancel_unfinalized_escrow`
+     /// would let anyone refund it the moment the first share landed. Every
+     /// round therefore gets at least this long to fill before its cancel
+     /// window (due + CANCEL_GRACE_MS) can open; a scheduled due date further
+diff --git a/move/tests/njangi_round_pace_tests.move b/move/tests/njangi_round_pace_tests.move
+new file mode 100644
+index 0000000..15225c0
+--- /dev/null
++++ b/move/tests/njangi_round_pace_tests.move
+@@ -0,0 +1,146 @@
++// The pace of a circle: one round, so one payout, per week, per 2 weeks or
++// per calendar month, whatever the number of members. The schedule used to
++// divide the period by the member count, so "monthly" sent the whole circle
++// round in a month and "every 2 weeks" paid out weekly.
++#[test_only]
++module njangi::njangi_round_pace_tests {
++    use sui::test_scenario::{Self as ts, Scenario};
++    use sui::clock::{Self, Clock};
++    use njangi::njangi_circles::{Self as circles, Circle};
++    use njangi::njangi_core as core;
++
++    const WEEKLY: u64 = 0;
++    const MONTHLY: u64 = 1;
++    const QUARTERLY: u64 = 2;
++    const EVERY_2_WEEKS: u64 = 3;
++
++    const ADMIN: address = @0xA;
++    const DAY: u64 = 86_400_000;
++
++    fun date(y: u64, m: u64, d: u64): u64 { core::date_to_timestamp(y, m, d) }
++
++    #[test]
++    fun test_first_round_every_2_weeks_is_on_the_next_chosen_weekday() {
++        // Monday 2027-01-04. A circle started on the Tuesday, or later on the
++        // Monday itself, is due the Monday after, not three weeks out.
++        let monday = date(2027, 1, 4);
++        assert!(core::get_weekday(monday) == 0, 0);
++        assert!(core::calculate_next_payout_time(EVERY_2_WEEKS, 0, monday + DAY) == monday + 7 * DAY, 1);
++        assert!(core::calculate_next_payout_time(EVERY_2_WEEKS, 0, monday + 1) == monday + 7 * DAY, 2);
++        assert!(core::calculate_next_payout_time(EVERY_2_WEEKS, 0, monday - DAY) == monday, 3);
++    }
++
++    #[test]
++    fun test_next_round_is_one_full_period_later() {
++        let monday = date(2027, 1, 4);
++        assert!(core::next_round_time(WEEKLY, 0, monday, monday) == monday + 7 * DAY, 0);
++        assert!(core::next_round_time(EVERY_2_WEEKS, 0, monday, monday) == monday + 14 * DAY, 1);
++        // The calendar day holds across short months, leap years and New Year.
++        assert!(core::next_round_time(MONTHLY, 28, date(2027, 1, 28), 0) == date(2027, 2, 28), 2);
++        assert!(core::next_round_time(MONTHLY, 28, date(2027, 2, 28), 0) == date(2027, 3, 28), 3);
++        assert!(core::next_round_time(MONTHLY, 1, date(2028, 2, 1), 0) == date(2028, 3, 1), 4);
++        assert!(core::next_round_time(MONTHLY, 1, date(2027, 12, 1), 0) == date(2028, 1, 1), 5);
++        assert!(core::next_round_time(QUARTERLY, 15, date(2027, 11, 15), 0) == date(2028, 2, 15), 6);
++    }
++
++    #[test]
++    fun test_missed_dates_are_skipped_and_the_rhythm_is_kept() {
++        let monday = date(2027, 1, 4);
++        // Collected 30 days late: 14 and 28 days on have passed, 42 has not.
++        assert!(core::next_round_time(EVERY_2_WEEKS, 0, monday, monday + 30 * DAY) == monday + 42 * DAY, 0);
++        // The result is always ahead: a date equal to now is skipped too.
++        assert!(core::next_round_time(WEEKLY, 0, monday, monday + 7 * DAY) == monday + 14 * DAY, 1);
++        assert!(core::next_round_time(MONTHLY, 1, date(2027, 1, 1), date(2027, 4, 10)) == date(2027, 5, 1), 2);
++    }
++
++    #[test]
++    fun test_a_date_off_the_chosen_day_returns_to_it() {
++        // Circles paused under v13 carry the moment of the pause, and its
++        // monthly circles carry dates a third of a month apart.
++        let wednesday = date(2027, 1, 6) + 12_345;
++        assert!(core::next_round_time(WEEKLY, 0, wednesday, wednesday) == date(2027, 1, 11), 0);
++        assert!(core::next_round_time(EVERY_2_WEEKS, 0, wednesday, wednesday) == date(2027, 1, 18), 1);
++        assert!(core::next_round_time(MONTHLY, 1, wednesday, wednesday) == date(2027, 2, 1), 2);
++    }
++
++    /// A running circle of `members`, on `cycle_length`, first due `first`.
++    fun circle_on(cycle_length: u64, day: u64, first: u64, members: vector<address>): (Scenario, Clock) {
++        let mut scenario = ts::begin(ADMIN);
++        let mut clock = clock::create_for_testing(ts::ctx(&mut scenario));
++        clock::set_for_testing(&mut clock, first - 7 * DAY);
++        circles::share_circle_for_testing(members, 1_000_000_000, 100, &clock, ts::ctx(&mut scenario));
++        ts::next_tx(&mut scenario, ADMIN);
++        let mut circle = ts::take_shared<Circle>(&scenario);
++        circles::set_cycle_schedule_for_testing(&mut circle, cycle_length, day);
++        assert!(circles::get_next_payout_time(&circle) == first, 100);
++        ts::return_shared(circle);
++        ts::next_tx(&mut scenario, ADMIN);
++        (scenario, clock)
++    }
++
++    /// Everyone collects two days before the due date, for two laps with a
++    /// resume in between; every due date must be the next one in `dates`.
++    fun run_two_laps(cycle_length: u64, day: u64, members: vector<address>, dates: vector<u64>) {
++        let first = *vector::borrow(&dates, 0);
++        let (mut scenario, mut clock) = circle_on(cycle_length, day, first, members);
++        let mut circle = ts::take_shared<Circle>(&scenario);
++        let n = vector::length(&members);
++        let mut i = 0;
++        while (i < 2 * n) {
++            let due = circles::get_next_payout_time(&circle);
++            assert!(due == *vector::borrow(&dates, i), i);
++            clock::set_for_testing(&mut clock, due - 2 * DAY);
++            circles::advance_rotation_position_and_cycle(&mut circle, *vector::borrow(&members, i % n), &clock);
++            if (i == n - 1) {
++                circles::resume_cycle(&mut circle, &clock, ts::ctx(&mut scenario));
++            };
++            i = i + 1;
++        };
++        ts::return_shared(circle);
++        clock::destroy_for_testing(clock);
++        ts::end(scenario);
++    }
++
++    #[test]
++    fun test_monthly_circle_pays_out_once_a_calendar_month() {
++        run_two_laps(MONTHLY, 1, vector[ADMIN, @0xB, @0xC, @0xD, @0xE], vector[
++            date(2027, 1, 1), date(2027, 2, 1), date(2027, 3, 1), date(2027, 4, 1), date(2027, 5, 1),
++            date(2027, 6, 1), date(2027, 7, 1), date(2027, 8, 1), date(2027, 9, 1), date(2027, 10, 1),
++        ]);
++    }
++
++    #[test]
++    fun test_every_2_weeks_circle_pays_out_every_2_weeks() {
++        let m = date(2027, 1, 4);
++        run_two_laps(EVERY_2_WEEKS, 0, vector[ADMIN, @0xB, @0xC], vector[
++            m, m + 14 * DAY, m + 28 * DAY, m + 42 * DAY, m + 56 * DAY, m + 70 * DAY,
++        ]);
++    }
++
++    #[test]
++    fun test_weekly_circle_still_pays_out_every_week() {
++        let m = date(2027, 1, 4);
++        run_two_laps(WEEKLY, 0, vector[ADMIN, @0xB, @0xC], vector[
++            m, m + 7 * DAY, m + 14 * DAY, m + 21 * DAY, m + 28 * DAY, m + 35 * DAY,
++        ]);
++    }
++
++    #[test]
++    fun test_a_long_break_between_laps_resumes_on_the_next_regular_date() {
++        let members = vector[ADMIN, @0xB, @0xC];
++        let (mut scenario, mut clock) = circle_on(MONTHLY, 1, date(2027, 1, 1), members);
++        let mut circle = ts::take_shared<Circle>(&scenario);
++        let mut i = 0;
++        while (i < 3) {
++            circles::advance_rotation_position_and_cycle(&mut circle, *vector::borrow(&members, i), &clock);
++            i = i + 1;
++        };
++        assert!(circles::get_next_payout_time(&circle) == date(2027, 4, 1), 0);
++        clock::set_for_testing(&mut clock, date(2027, 6, 10));
++        circles::resume_cycle(&mut circle, &clock, ts::ctx(&mut scenario));
++        assert!(circles::get_next_payout_time(&circle) == date(2027, 7, 1), 1);
++        ts::return_shared(circle);
++        clock::destroy_for_testing(clock);
++        ts::end(scenario);
++    }
++}

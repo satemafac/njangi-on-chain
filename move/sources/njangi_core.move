@@ -301,15 +301,11 @@ module njangi::njangi_core {
     public fun next_round_time(cycle_length: u64, cycle_day: u64, scheduled: u64, now: u64): u64 {
         let mut next = scheduled;
         loop {
-            next = if (cycle_length == 0) {
-                next + MS_PER_WEEK
-            } else if (cycle_length == 3) {
-                next + MS_PER_BI_WEEK
-            } else {
-                // One millisecond on, because a date that is exactly the
-                // chosen day at midnight counts as its own next occurrence.
-                calculate_next_payout_time(cycle_length, cycle_day, next + 1)
-            };
+            // One millisecond on, because a date that is exactly the chosen
+            // day at midnight counts as its own next occurrence. Counting to
+            // the next chosen day also brings an off-day date back in step.
+            next = calculate_next_payout_time(cycle_length, cycle_day, next + 1);
+            if (cycle_length == 3) next = next + MS_PER_WEEK;
             if (next > now) break
         };
         next

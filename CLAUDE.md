@@ -520,10 +520,10 @@ Heroku is retired: Vercel is the only deploy target. The `Procfile`,
 remove a public function or a struct, so after a publish the only room left is
 the spare it reports.
 
-**The testnet lineage stops at v13**: to fit, `move/` dropped the entry points
+**`main` cannot upgrade the testnet lineage**: to fit, `move/` dropped the entry points
 v11 retired (abort 89) and the events nothing emits, `njangi_payments` with
 them. Sui refuses that as an upgrade of v13, so the code below reaches testnet
-only as a fresh lineage. Testnet circles stay on v13.
+only as a fresh lineage. The one exception is v14, below.
 
 **Never compare with `@njangi` on chain**: a publish leaves address constants at
 the compiled 0x0. Use `njangi_core::runtime_package_id()`. Move tests cannot
@@ -553,12 +553,18 @@ the testnet lineage an organizer can still call v13's
 member vote is the reliable exit; the fresh mainnet lineage has no older
 version.
 
-**Also waiting on that publish: one round per period**: each round is due a
-full week, 2 weeks or calendar month after the last
+**One round per period (Testnet v14, prepared, not published)**: each round is
+due a full week, 2 weeks or calendar month after the last
 (`njangi_core::next_round_time`), whatever the member count; v13 divides the
-period by the member count. The app's picker and schedule texts follow
-`isFullPeriodPace()`, which reads `NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED`, so there
-is no flag of its own to set. No repair entrypoint.
+period by the member count. The fresh lineage has it from version 1. For the
+testnet lineage it is v13's own source (`d1f89fa9`) plus
+`move/releases/testnet-v14/pacing.patch`, published with
+`scripts/upgrade-testnet-v14.sh` (dry run unless `--yes`); any later testnet
+upgrade starts from there, never from `main`. The app follows
+`isFullPeriodPace()` (`src/lib/circle-pace.ts`): true with
+`NEXT_PUBLIC_LAUNCH_LIMITS_ENABLED`, or on testnet when the site's package is
+an approved version 14 or later, so there is no flag to set. No repair
+entrypoint.
 
 For any upgrade use the
 CLI: `suiup install sui@testnet -y` when it lags the network (v12 needed

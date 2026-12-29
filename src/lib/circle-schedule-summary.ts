@@ -26,7 +26,7 @@
 // once it has started (activate_circle requires the rotation to be every
 // member), or the size it was set up for before then.
 
-import { isFullPeriodPace } from '../config/feature-flags';
+import { isFullPeriodPace } from './circle-pace';
 import {
   MAX_MEMBERS,
   MIN_MEMBERS,
