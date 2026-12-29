@@ -79,6 +79,7 @@ import {
 } from '@/lib/organizer-away-copy';
 import { isSuiCoinType, readCircleCompletion, type CircleCompletionRecord } from '@/lib/v11-circle-tx';
 import { memberListLabel, memberListText, organizerTagShown } from '@/lib/member-list-label';
+import { seatName } from '@/lib/seat-name';
 import {
   ZkLoginClient,
   ZkLoginError,
@@ -5163,7 +5164,12 @@ export default function ManageCircle() {
         const lapDone = circle.isActive && circle.paused && recoveryStopped !== true;
         const seats: RingSeat[] = seated.map((member, index) => ({
           id: member.address,
-          name: memberLabel(member.address).primary,
+          name: seatName(member.address, {
+            memberNames: memberNameMap,
+            organizerAddress: circle.admin,
+            viewerAddress: userAddress,
+            viewerName: account?.name,
+          }),
           turn: lapDone
             ? 'collected'
             : turnAt < 0
@@ -5880,6 +5886,7 @@ export default function ManageCircle() {
                       isAdmin
                       memberNames={memberNameMap}
                       adminAddress={circle.admin}
+                      viewerName={account?.name}
                       showAdminOpenButton
                       circleIsActive={circle.isActive && depositsHeldForRounds}
                       autoOpenWhenReady={autoOpenFirstRound}

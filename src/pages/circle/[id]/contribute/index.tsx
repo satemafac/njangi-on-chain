@@ -4433,6 +4433,7 @@ export default function ContributeToCircle() {
                   isAdmin={!!userAddress && circle.admin === userAddress}
                   memberNames={memberNameMap}
                   adminAddress={circle.admin}
+                  viewerName={account?.name}
                   onRoundStatusChange={setRoundStatus}
                   onRoundStageChange={setRoundStage}
                   viewerAddress={userAddress}

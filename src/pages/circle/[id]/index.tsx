@@ -119,6 +119,7 @@ import {
 } from '@/components/njangi';
 import { PayoutOrderList, type PayoutOrderRow, type PayoutOrderWords } from '@/components/circle/PayoutOrderList';
 import { placeholderSeats, roundRingSeats } from '@/components/circle/ringSeats';
+import { seatName } from '@/lib/seat-name';
 import { useCircleRound } from '@/components/circle/useCircleRound';
 import { resolveEscrowStage, type EscrowStage } from '@/lib/cycle-escrow-collect';
 import { resolveRoundMemberStatus } from '@/lib/round-member-status';
@@ -1779,12 +1780,13 @@ export default function CircleDetails() {
           recipient: roundState.recipient,
           contributors: roundContributors,
           viewer: userAddress,
-          // The seat shows an initial: "O" for the organizer, a place number
-          // for an account with no name.
-          labelFor: (address) => {
-            const label = memberLabel(address);
-            return label === 'The organizer' ? 'Organizer' : /^0x/i.test(label) ? '' : label;
-          },
+          labelFor: (address) =>
+            seatName(address, {
+              memberNames: circleRound.names,
+              organizerAddress: circle.admin,
+              viewerAddress: userAddress,
+              viewerName: account?.name,
+            }),
           collected: roundState.claimed,
           lapDone,
           hidePaid: !roundIsOpen && roundStage !== 'claim-expired',

@@ -108,6 +108,7 @@ import {
 import { COLLECT_ANCHOR } from '@/lib/circle-primary-action';
 import { buttonClass, Notice, RingAmount, RotationRing, Skeleton } from '@/components/njangi';
 import { roundRingSeats } from '@/components/circle/ringSeats';
+import { seatName } from '@/lib/seat-name';
 import {
   progressRingCount,
   roundCopyKey,
@@ -142,6 +143,11 @@ interface CycleEscrowPanelProps {
    * "The organizer" (escrow.whoseTurn.organizer).
    */
   adminAddress?: string | null;
+  /**
+   * The signed-in member's own name, for the initial on their seat when no
+   * join request names them (the organizer), as the other pages' rings show.
+   */
+  viewerName?: string | null;
   /**
    * The signed-in member's part in the round this panel shows (paid, due,
    * recipient, no round, …), read off the escrow. The page around the
@@ -250,6 +256,7 @@ export function CycleEscrowPanel({
   isAdmin,
   memberNames,
   adminAddress,
+  viewerName,
   onRoundStatusChange,
   onRoundStageChange,
   onRoundPaidChange,
@@ -732,15 +739,17 @@ export function CycleEscrowPanel({
         recipient,
         contributors,
         viewer: statusViewer || null,
-        labelFor: (addr) => {
-          const label = nameFor(addr);
-          // An account with no name shows its place number, not "0".
-          return /^0x/i.test(label) ? '' : label;
-        },
+        labelFor: (addr) =>
+          seatName(addr, {
+            memberNames,
+            organizerAddress: adminAddress,
+            viewerAddress: statusViewer || null,
+            viewerName,
+          }),
         collected: stage === 'completed',
         hidePaid: stage === 'completed',
       }),
-    [memberRows, recipient, contributors, statusViewer, nameFor, stage],
+    [memberRows, recipient, contributors, statusViewer, memberNames, adminAddress, viewerName, stage],
   );
 
   // Who still owes this round's share, named for the stalled notice. The
