@@ -138,6 +138,16 @@
             "en": "Stricter checks before a circle can start.",
             "fr": "Contrôles renforcés avant le démarrage d'un cercle."
           }
+        },
+        {
+          "version": 14,
+          "packageId": "0x5aa5e1a0a9073453f5a8ef76e2dff72c50fab68257378afe520a052277c8aaea",
+          "publishedAt": "2026-12-29T21:13:05Z",
+          "digest": "961nLMcKggjfFtGp8m4E3XHJwUTkcvLwVdnxcKLQeyvj",
+          "summary": {
+            "en": "One round per week, 2 weeks or month, whatever the number of members.",
+            "fr": "Un tour par semaine, toutes les 2 semaines ou par mois, quel que soit le nombre de membres."
+          }
         }
       ],
       "watched": [
