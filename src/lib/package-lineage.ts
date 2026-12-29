@@ -70,7 +70,11 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
   // — it defines new types and an event (`circleCompletionPackageId`); v13
   // (2026-12-09, PR #238) makes Start require an active recovery state — a
   // body-only change that defines no new types, so nothing new is anchored
-  // to it.
+  // to it; v14 (2026-12-29, PR #311) makes each round due a full week,
+  // 2 weeks or month after the last, whatever the member count — built from
+  // v13's source plus move/releases/testnet-v14/pacing.patch, not from main;
+  // it adds `njangi_core::next_round_time` and defines no new types or
+  // events, so nothing new is anchored to it either.
   //
   // published-at = latest package (move-call target); original-id stays v1
   // (type identity + event filters). Every version since has been an UPGRADE,
@@ -81,7 +85,7 @@ const PACKAGE_LINEAGE_BY_NETWORK: Record<NetworkType, PublishedPackageMetadata> 
   // Either would have been upgrade-incompatible and forced a new lineage,
   // stranding every existing circle.
   testnet: {
-    publishedAt: '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
+    publishedAt: '0x5aa5e1a0a9073453f5a8ef76e2dff72c50fab68257378afe520a052277c8aaea',
     originalId: '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02',
     // v6 introduced the timed-escrow types; they stay anchored here even
     // after future upgrades move published-at.

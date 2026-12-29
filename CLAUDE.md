@@ -512,7 +512,8 @@ Heroku is retired: Vercel is the only deploy target. The `Procfile`,
 | 10 | `0x1ee9995c…` | PR #83 (`finalize_and_redeem*` collects an already-finalized round: same guards as `redeem_claim`, a finalized round's stray `Claim` is void, 206); published 2026-10-03 with `sui` 1.81.0, tx `Ew6fu3Am…`, ~0.77 SUI; `NEXT_PUBLIC_ESCROW_FINALIZED_COLLECT_ENABLED=true`; defines no new types; superseded by v11 |
 | 11 | `0x5f71b5c8…` | PR #109 (circles pin their coin and amounts, `create_circle_with_asset<T>`; security deposits are per-member records in the circle's custody wallet, `post_security_deposit<T>`; stop once, then `refund_asset<T>` per coin; `adopt_asset_policy<T>` converts older circles; opens need a running, unpaused circle, 236/237; retired entrypoints abort 89; AssetRegistry blessed by the UpgradeCap); published 2026-10-05 with `sui` 1.81.0, tx `36HdQaWL…`, ~0.77 SUI; registry setup tx `66SxWiGE…` (SUI roles 3; USDC registered, roles 7, Pyth USDC/USD feed, display-only); `NEXT_PUBLIC_V11_ENABLED=true` must flip together with the package id; defines new types and events (`assetTermsPackageId`); superseded by v12 |
 | 12 | `0xa6817276…` | commit `1f3346ed` (a round's due date is floored at open time + 7 days, `MIN_ROUND_WINDOW_MS`, so a late-opened round is never born cancellable; one member, one seat, `E_DUPLICATE_ROTATION_SEAT` 94, and `set_rotation_position` moves a seated member; the planned close `complete_circle`: admin, paused at the end of a lap, no open round, 57 / 95 / 93, records a `CircleCompletion` dynamic field and emits `CircleCompleted`, then `refund_asset<T>` / `claim_own_refund<T>` return every deposit); published 2026-12-08 15:10Z with `sui` 1.85.2, tx `EX1z5CFe…`, ~1.94 SUI; `complete_circle` verified by devInspect (abort 57 on a running circle; v11 has no such function); no repair entrypoint; the app's "Close the circle" (chains `refund_asset<T>`) needs `NEXT_PUBLIC_CIRCLE_WIND_DOWN_ENABLED=true` set together with the package id; defines new types and an event (`circleCompletionPackageId`); superseded by v13 |
-| 13 | `0x3ba09c3a…` | PR #238 (Start, `activate_circle`, requires an active recovery state, abort 96 `E_RECOVERY_NOT_ACTIVE`); published 2026-12-09 21:01Z with `sui` 1.86.0, tx `CNqkjwJc…`, ~1.94 SUI, gas paid from the deployer's address balance; abort 96 verified by devInspect; defines no new types or events; no repair entrypoint; all references point here |
+| 13 | `0x3ba09c3a…` | PR #238 (Start, `activate_circle`, requires an active recovery state, abort 96 `E_RECOVERY_NOT_ACTIVE`); published 2026-12-09 21:01Z with `sui` 1.86.0, tx `CNqkjwJc…`, ~1.94 SUI, gas paid from the deployer's address balance; abort 96 verified by devInspect; defines no new types or events; no repair entrypoint; superseded by v14 |
+| 14 | `0x5aa5e1a0…` | PR #311 (each round is due a full week, 2 weeks or month after the last, whatever the member count, `njangi_core::next_round_time`; built from v13's source `d1f89fa9` plus `move/releases/testnet-v14/pacing.patch`, not from `main`); published 2026-12-29 21:13Z with `sui` 1.86.1 (protocol 147), tx `961nLMcK…`, ~1.94 SUI; defines no new types or events; no repair entrypoint; the create screen follows `isFullPeriodPace()` once the site's package id is v14; all references point here |
 
 **Package size**: Sui refuses a package object over 102,400 bytes, and neither
 `sui move build` nor the Move tests check it (main reached 106,450 on
@@ -553,7 +554,7 @@ the testnet lineage an organizer can still call v13's
 member vote is the reliable exit; the fresh mainnet lineage has no older
 version.
 
-**One round per period (Testnet v14, prepared, not published)**: each round is
+**One round per period (Testnet v14, published 2026-12-29)**: each round is
 due a full week, 2 weeks or calendar month after the last
 (`njangi_core::next_round_time`), whatever the member count; v13 divides the
 period by the member count. The fresh lineage has it from version 1. For the
@@ -568,10 +569,13 @@ entrypoint.
 
 For any upgrade use the
 CLI: `suiup install sui@testnet -y` when it lags the network (v12 needed
-1.85.2 for protocol 144; v13 used 1.86.0), make sure the deployer that holds
-the UpgradeCap can pay (v12 and v13 each cost ~1.94 SUI; the `--dry-run`
-simulates with a stand-in gas coin, so it passes even when the real balance
-cannot; the CLI pays from the address balance too), then `sui client
+1.85.2 for protocol 144; v13 used 1.86.0; v14 needed 1.86.1 for protocol
+147), make sure the deployer that holds the UpgradeCap can pay (v12, v13 and
+v14 each cost ~1.94 SUI; the `--dry-run` simulates with a stand-in gas coin,
+so it passes even when the real balance cannot; the gas budget must fit in
+the address balance OR in the coins, because the CLI does not add the two:
+v14's first try failed gas selection with 2.05 + 0.70 SUI against a 2.5 SUI
+budget, before signing), then `sui client
 upgrade --upgrade-capability <cap from Published.toml>` from `move/` — the
 CLI holds the deployer key and rewrites `Published.toml` itself.
 

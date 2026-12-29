@@ -79,7 +79,7 @@ describe('circle-chain helpers', () => {
         }),
       ).toEqual([
         '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02',
-        '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
+        '0x5aa5e1a0a9073453f5a8ef76e2dff72c50fab68257378afe520a052277c8aaea',
         '0x859e3add80ce891423d49702b2b3350addf1726ca634000c7394748c0c416c8e',
         '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee',
         '0xa6817276f63d8225c4b9755195ba70a8767cdccff873d716290252f34f79c2ef',
@@ -98,7 +98,7 @@ describe('circle-chain helpers', () => {
         }),
       ).toEqual([
         '0xc5aed33e4da2530d0f9b36a64d96d662b109ba2962bb6918bc3fa21be1622465',
-        '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
+        '0x5aa5e1a0a9073453f5a8ef76e2dff72c50fab68257378afe520a052277c8aaea',
         '0x89cddf4dfe654e7c7b16333096d9e750cf04bb96f7de934403a512d460594f02',
         '0x859e3add80ce891423d49702b2b3350addf1726ca634000c7394748c0c416c8e',
         '0x5f71b5c82f167be517a09604a1f911a642e037ce0ae2e8f9e004f67eb52893ee',
@@ -211,10 +211,10 @@ describe('getPublishedPackageMetadata passes through every lineage field', () =>
     expect(getPublishedPackageMetadata('mainnet').circleCompletionPackageId).toBeNull();
   });
 
-  it('points testnet calls at v13 while v12 stays the planned-close types package', () => {
+  it('points testnet calls at v14 while v12 stays the planned-close types package', () => {
     const meta = getPublishedPackageMetadata('testnet');
     expect(meta.publishedAt).toBe(
-      '0x3ba09c3ae74ada5b372d3159e9ddabc93809678a1ce1d40bbebecdd25e3ed84c',
+      '0x5aa5e1a0a9073453f5a8ef76e2dff72c50fab68257378afe520a052277c8aaea',
     );
     expect(meta.publishedAt).not.toBe(meta.circleCompletionPackageId);
   });
