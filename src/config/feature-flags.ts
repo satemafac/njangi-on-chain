@@ -300,17 +300,3 @@ export function disabledResponse(capability: string, message: string) {
     message,
   };
 }
-
-/**
- * What a circle's pace means in the package the app points at. True: one
- * round, so one payout, per week, 2 weeks or month (njangi_core
- * `next_round_time`). False (testnet's v13 lineage): the period is the whole
- * lap's, divided by the member count.
- *
- * Both rules arrive in the same publish as the launch limits, so this reads
- * that flag rather than adding one that could be set apart from it: a
- * mismatch would show members the wrong due dates.
- */
-export function isFullPeriodPace(): boolean {
-  return isLaunchLimitsEnabled();
-}

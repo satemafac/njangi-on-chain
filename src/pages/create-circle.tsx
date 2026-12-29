@@ -66,7 +66,7 @@ import GoalPotProgress from '../components/goals/GoalPotProgress';
 import { goalDisplayFont } from '../lib/fonts';
 import { useZkLoginSigner } from '../hooks/useZkLoginSigner';
 import { isGoalPoolsEnabled } from '../config/feature-flags';
-import { isFullPeriodPace } from '../config/feature-flags';
+import { isFullPeriodPace } from '../lib/circle-pace';
 import {
   buildOpenGoalPoolTx,
 } from '../services/goal-pool-service';

@@ -53,6 +53,16 @@ module njangi::njangi_round_pace_tests {
         assert!(core::next_round_time(MONTHLY, 1, date(2027, 1, 1), date(2027, 4, 10)) == date(2027, 5, 1), 2);
     }
 
+    #[test]
+    fun test_a_date_off_the_chosen_day_returns_to_it() {
+        // Circles paused under v13 carry the moment of the pause, and its
+        // monthly circles carry dates a third of a month apart.
+        let wednesday = date(2027, 1, 6) + 12_345;
+        assert!(core::next_round_time(WEEKLY, 0, wednesday, wednesday) == date(2027, 1, 11), 0);
+        assert!(core::next_round_time(EVERY_2_WEEKS, 0, wednesday, wednesday) == date(2027, 1, 18), 1);
+        assert!(core::next_round_time(MONTHLY, 1, wednesday, wednesday) == date(2027, 2, 1), 2);
+    }
+
     /// A running circle of `members`, on `cycle_length`, first due `first`.
     fun circle_on(cycle_length: u64, day: u64, first: u64, members: vector<address>): (Scenario, Clock) {
         let mut scenario = ts::begin(ADMIN);

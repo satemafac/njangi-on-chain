@@ -13,7 +13,7 @@ export const MAX_MEMBERS = 20;
 /** A first circle is usually a handful of people, not the contract minimum. */
 export const QUICK_START_MEMBERS = 5;
 
-import { isFullPeriodPace } from '../config/feature-flags';
+import { isFullPeriodPace } from './circle-pace';
 
 export type QuickStartFrequency = 'weekly' | 'bi-weekly' | 'monthly' | 'quarterly';
 

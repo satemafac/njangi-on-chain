@@ -1,11 +1,12 @@
 /**
  * One round, so one payout, per week, 2 weeks or month, whatever the member
- * count (njangi_core::next_round_time). On with the launch limits flag: both
- * rules arrive in the same publish.
+ * count (njangi_core::next_round_time). On with the launch limits flag (the
+ * fresh lineage), or on Testnet once the site calls v14 or later.
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { isFullPeriodPace } from '@/config/feature-flags';
+import { isFullPeriodPace } from '@/lib/circle-pace';
+import * as contractStatus from '@/lib/contract-status';
 import {
   dayOfMonthHint,
   isOfferedFrequency,
@@ -85,4 +86,30 @@ it('the contract steps one full period, not a share of it', () => {
   const circles = readFileSync(join(process.cwd(), 'move/sources/njangi_circles.move'), 'utf8');
   expect(circles).toContain('core::next_round_time(cycle_length, cycle_day, circle.next_payout_time, now)');
   expect(circles).not.toMatch(/\/ rotation_len/);
+});
+
+describe('on Testnet without the launch limits', () => {
+  beforeEach(() => {
+    delete process.env[KEY];
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const siteCalls = (network: 'testnet' | 'mainnet', version: number | null) =>
+    jest.spyOn(contractStatus, 'getSiteContractStatus').mockReturnValue({
+      network,
+      current: version === null ? null : { version },
+    } as unknown as contractStatus.SiteContractStatus);
+
+  it.each([
+    ['testnet', 13, false],
+    ['testnet', 14, true],
+    ['testnet', 15, true],
+    ['testnet', null, false],
+    ['mainnet', 14, false],
+  ] as const)('%s at version %s: %s', (network, version, expected) => {
+    siteCalls(network, version);
+    expect(isFullPeriodPace()).toBe(expected);
+  });
 });
