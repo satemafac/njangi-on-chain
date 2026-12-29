@@ -602,6 +602,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'dashboard.emptyBody': 'Start by creating a circle or joining one with an invite link.',
     'dashboard.emptyJoin': 'Join a circle',
     'dashboard.emptyCreate': 'Create a circle',
+    'dashboard.startGoal': 'Start a shared goal',
     // Under "No circles yet" when the list was read in full and is empty
     // (signin-provider.ts): the circles may belong to another sign-in option.
     'dashboard.emptyOtherSignIn.Google':
@@ -694,6 +695,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'billing.maxCircles.title': 'More circles are a Premium feature',
     'billing.maxCircles.body':
       'The Free plan covers one circle. Premium lets you organize several circles side by side.',
+    'billing.sharedGoals.title': 'Starting a shared goal is part of Premium',
+    'billing.sharedGoals.body':
+      'Only the person who starts the goal needs Premium. Everyone you share it with chips in without a plan.',
     'billing.smartGoals.title': 'Smart goals are a Premium feature',
     'billing.smartGoals.body':
       'Set savings targets and milestones for your circle and watch progress build every round.',
@@ -1380,6 +1384,7 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
       "Commencez par créer un cercle ou rejoignez-en un avec un lien d'invitation.",
     'dashboard.emptyJoin': 'Rejoindre un cercle',
     'dashboard.emptyCreate': 'Créer un cercle',
+    'dashboard.startGoal': 'Lancer un objectif commun',
     'dashboard.emptyOtherSignIn.Google':
       'Votre session est ouverte avec Google. Chaque option de connexion ouvre son propre portefeuille. Si vous avez créé ou rejoint vos cercles avec Facebook ou Apple, déconnectez-vous et reconnectez-vous avec cette option.',
     'dashboard.emptyOtherSignIn.Facebook':
@@ -1468,6 +1473,9 @@ export const DICTIONARIES: Record<Locale, StringDict> = {
     'billing.maxCircles.title': "Plus de cercles, c'est une fonctionnalité Premium",
     'billing.maxCircles.body':
       "Le forfait Gratuit couvre un cercle. Premium vous permet d'organiser plusieurs cercles en parallèle.",
+    'billing.sharedGoals.title': 'Lancer un objectif commun fait partie de Premium',
+    'billing.sharedGoals.body':
+      "Seule la personne qui lance l'objectif a besoin de Premium. Les personnes avec qui vous le partagez participent sans abonnement.",
     'billing.smartGoals.title': 'Les objectifs intelligents sont une fonctionnalité Premium',
     'billing.smartGoals.body':
       "Fixez des objectifs d'épargne et des jalons pour votre cercle et suivez la progression à chaque tour.",

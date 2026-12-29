@@ -1186,6 +1186,18 @@ export default function CreateCircle() {
     }
   }, [formData.cycleType]);
 
+  // /create-circle?start=goal (START_GOAL_HREF) is "Start a shared goal" on the
+  // dashboard: answer the first question for them, through the same door as the
+  // card, so the flag and the plan check still apply. Once, so Back stays Back.
+  const startGoalHandledRef = useRef(false);
+  useEffect(() => {
+    if (!router.isReady || authLoading || !isAuthenticated) return;
+    if (startGoalHandledRef.current || router.query.start !== 'goal') return;
+    startGoalHandledRef.current = true;
+    chooseSmartGoal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.start, authLoading, isAuthenticated]);
+
   // Function to fetch the actual circle ID from blockchain events
   const fetchCircleId = async (): Promise<string | null> => {
     if (!account?.userAddr) {
@@ -3067,6 +3079,8 @@ The Njangi On-Chain Team`;
           open={showSmartGoalUpsell}
           onClose={() => setShowSmartGoalUpsell(false)}
           feature="smartGoals"
+          title={t('billing.sharedGoals.title')}
+          message={t('billing.sharedGoals.body')}
         />
       )}
     </Screen>

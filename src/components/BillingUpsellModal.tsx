@@ -139,6 +139,8 @@ export interface BillingUpsellModalProps {
   onClose: () => void;
   /** Which gate rejected — drives the headline copy. */
   feature?: EntitlementFeature | null;
+  /** Replaces the feature's headline. */
+  title?: string;
   /** Optional server message (from the 402 body) shown under the headline. */
   message?: string;
 }
@@ -147,6 +149,7 @@ export function BillingUpsellModal({
   open,
   onClose,
   feature,
+  title,
   message,
 }: BillingUpsellModalProps) {
   const { t } = useTranslation();
@@ -156,7 +159,7 @@ export function BillingUpsellModal({
     <Sheet
       open={open}
       onClose={onClose}
-      title={t(copyKeys.titleKey)}
+      title={title || t(copyKeys.titleKey)}
       description={message || t(copyKeys.bodyKey)}
       footer={
         <>
