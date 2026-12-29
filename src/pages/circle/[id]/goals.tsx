@@ -22,7 +22,7 @@ import GoalCelebration from '@/components/milestones/GoalCelebration';
 import GoalPotProgress from '@/components/goals/GoalPotProgress';
 import { Button, Notice, Screen, Section, Skeleton, StageHeader, buttonClass } from '@/components/njangi';
 import BillingUpsellModal from '@/components/BillingUpsellModal';
-import { isGoalPoolsEnabled } from '@/config/feature-flags';
+import { isGoalPoolsEnabled, START_GOAL_HREF } from '@/config/feature-flags';
 import {
   clearPendingMilestonePlan,
   explainMilestoneError,
@@ -453,7 +453,7 @@ export default function CircleGoalsPage() {
               runs as a classic rotation.
               {isAdmin
                 ? isGoalPoolsEnabled()
-                  ? ' As the organizer you can start a new smart-goal circle any time, or review this circle’s settings.'
+                  ? ' As the organizer you can start a shared goal any time, or review this circle’s settings.'
                   : ' As the organizer you can review this circle’s settings.'
                 : ''}
             </p>
@@ -467,10 +467,10 @@ export default function CircleGoalsPage() {
                     link would land on a form with no such choice. */}
                 {isGoalPoolsEnabled() ? (
                   <NextLink
-                    href="/create-circle"
+                    href={START_GOAL_HREF}
                     className={buttonClass({ tone: 'ink' })}
                   >
-                    Create a smart-goal circle
+                    Start a shared goal
                   </NextLink>
                 ) : null}
               </div>

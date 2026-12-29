@@ -218,6 +218,9 @@ export function isGoalPoolsEnabled(): boolean {
   return flagEnabled(process.env.NEXT_PUBLIC_GOAL_POOLS_ENABLED);
 }
 
+/** Opens /create-circle on the shared-goal form. Link to it only while isGoalPoolsEnabled(). */
+export const START_GOAL_HREF = '/create-circle?start=goal';
+
 /**
  * The Testnet/Mainnet switch: the landing header and dashboard controls and
  * the stored 'sui-network' choice read by src/services/network-config.ts.

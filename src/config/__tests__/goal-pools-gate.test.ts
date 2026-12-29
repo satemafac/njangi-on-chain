@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { START_GOAL_HREF } from '../feature-flags';
 
 /**
  * Goal-pool creation is gated on NEXT_PUBLIC_GOAL_POOLS_ENABLED (default
@@ -61,10 +62,33 @@ describe('the create page gates goal pools on isGoalPoolsEnabled()', () => {
 describe('the circle goals page gates its create link on isGoalPoolsEnabled()', () => {
   const page = read('pages', 'circle', '[id]', 'goals.tsx');
 
-  it('hides the "Create a smart-goal circle" link while the flag is off', () => {
-    expect(page).toContain("import { isGoalPoolsEnabled } from '@/config/feature-flags';");
+  it('hides the "Start a shared goal" link while the flag is off', () => {
+    expect(page).toContain("import { isGoalPoolsEnabled, START_GOAL_HREF } from '@/config/feature-flags';");
     expect(page).toMatch(
-      /\{isGoalPoolsEnabled\(\) \? \(\s*<NextLink\s+href="\/create-circle"[\s\S]*?Create a smart-goal circle[\s\S]*?\) : null\}/,
+      /\{isGoalPoolsEnabled\(\) \? \(\s*<NextLink\s+href=\{START_GOAL_HREF\}[\s\S]*?Start a shared goal[\s\S]*?\) : null\}/,
+    );
+  });
+});
+
+describe('the dashboard offers a new goal only while isGoalPoolsEnabled()', () => {
+  const page = read('pages', 'dashboard.tsx');
+
+  it('hands the goals section its start link only while the flag is on', () => {
+    expect(page).toContain('startHref={isGoalPoolsEnabled() ? START_GOAL_HREF : undefined}');
+  });
+
+  it('gates every link to the goal form', () => {
+    const uses = page.match(/START_GOAL_HREF(?! \} from)/g) ?? [];
+    const gated = page.match(/isGoalPoolsEnabled\(\) \? (?:START_GOAL_HREF|\(\s*<ButtonLink onNight href=\{START_GOAL_HREF\})/g) ?? [];
+    expect(gated).toHaveLength(2);
+    // The import is the only other mention.
+    expect(uses).toHaveLength(gated.length);
+  });
+
+  it('opens the form through the gated door, not around it', () => {
+    expect(START_GOAL_HREF).toBe('/create-circle?start=goal');
+    expect(read('pages', 'create-circle.tsx')).toMatch(
+      /router\.query\.start !== 'goal'\) return;\s*startGoalHandledRef\.current = true;\s*chooseSmartGoal\(\);/,
     );
   });
 });

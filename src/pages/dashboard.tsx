@@ -128,7 +128,7 @@ import {
 } from '../services/circle-service';
 // Use alias path for the modal import
 import ConfirmationModal from '@/components/ConfirmationModal';
-import { isNetworkSwitchEnabled } from '@/config/feature-flags';
+import { isGoalPoolsEnabled, isNetworkSwitchEnabled, START_GOAL_HREF } from '@/config/feature-flags';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLiveCircleLifecycle } from '@/hooks/useLiveCircleLifecycle';
 import { useListedCircleStops } from '@/hooks/useListedCircleStops';
@@ -6546,6 +6546,11 @@ export default function Dashboard() {
               <Button onNight onClick={() => setIsJoinDialogOpen(true)}>
                 {t('dashboard.emptyJoin')}
               </Button>
+              {isGoalPoolsEnabled() ? (
+                <ButtonLink onNight href={START_GOAL_HREF}>
+                  {t('dashboard.startGoal')}
+                </ButtonLink>
+              ) : null}
             </div>
           </div>
         )}
@@ -7159,6 +7164,16 @@ export default function Dashboard() {
             </Section>
           </div>
 
+          <div className="min-w-0 lg:col-start-1">
+            {/* Shared goals: goals that do not rotate. Right after the circles,
+                on a phone too, because this is where a new one is started. */}
+            <GoalPoolsSection
+              userAddress={userAddress}
+              network={network}
+              startHref={isGoalPoolsEnabled() ? START_GOAL_HREF : undefined}
+            />
+          </div>
+
           <aside className="min-w-0 border-t border-paper-line pt-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-t-0 lg:pt-0">
             <Section
               id="balance"
@@ -7337,11 +7352,6 @@ export default function Dashboard() {
               </div>
             </Section>
           </aside>
-
-          <div className="min-w-0 lg:col-start-1">
-            {/* Shared goals (additive: goals that do not rotate) */}
-            <GoalPoolsSection userAddress={userAddress} network={network} />
-          </div>
         </div>
       </Screen>
 

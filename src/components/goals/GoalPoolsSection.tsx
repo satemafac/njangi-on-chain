@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { Plus } from 'lucide-react';
 import { getPooledSuiClient } from '@/services/sui-rpc-failover';
 import { getNetworkConfig } from '@/services/network-config';
 import type { NetworkType } from '@/services/whatsapp-registry-service';
@@ -10,13 +11,22 @@ import {
   type MemberGoalPool,
   type GoalPoolState,
 } from '@/lib/goal-pool-discovery';
-import { Button, Notice } from '@/components/njangi';
+import { Button, ButtonLink, Notice } from '@/components/njangi';
 import { resolveSupportedCoin, UNSUPPORTED_COIN_LABEL, type SupportedCoin } from '@/lib/supported-coins';
 
 interface Props {
   userAddress: string | null;
   network: NetworkType;
+  /**
+   * Where a new goal is started; leave it out while new goals are switched
+   * off. Goals that already exist are listed either way.
+   */
+  startHref?: string;
 }
+
+// Only the person who starts a goal needs Premium, and only while billing is on.
+const BILLING_ENABLED =
+  (process.env.NEXT_PUBLIC_BILLING_ENABLED || 'false').toLowerCase() === 'true';
 
 // Lightweight client-side cache so the section paints instantly on the next
 // dashboard mount. Sui stays the source of truth — this is a localStorage
@@ -207,10 +217,11 @@ function matchesFilter(view: PoolView, filter: PoolFilter): boolean {
 /**
  * "Your shared goals": a dashboard section that lists the non-rotating goals
  * the signed-in user opened, chipped in to or receives, one row each, like
- * the circles above it; a row links to the goal's own page. Additive to the circles list; renders nothing when the
- * user has no pools so it never clutters the dashboard for the common case.
+ * the circles above it; a row links to the goal's own page. With `startHref`
+ * it always shows, because it is also where a new goal is started; without it,
+ * it renders nothing when the user has no pools.
  */
-export default function GoalPoolsSection({ userAddress, network }: Props) {
+export default function GoalPoolsSection({ userAddress, network, startHref }: Props) {
   const [summaries, setSummaries] = useState<MemberGoalPool[]>([]);
   const [states, setStates] = useState<Record<string, GoalPoolState | null>>({});
   // `known` flips true once we've resolved at least one source (cache or chain),
@@ -308,8 +319,9 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
   // Keep the section out of the layout entirely until we know there are pools:
   // avoids an empty-flash for the (common) zero-pool case. A check that FAILED
   // is not that case, so it falls through to the notice below.
-  if (!known || !userAddress) return null;
-  if (summaries.length === 0 && failure === 'none') return null;
+  // With somewhere to start one, the section is there from the first paint.
+  if (!userAddress) return null;
+  if (!startHref && (!known || (summaries.length === 0 && failure === 'none'))) return null;
 
   const unchecked =
     failure === 'none' ? null : (
@@ -349,12 +361,31 @@ export default function GoalPoolsSection({ userAddress, network }: Props) {
 
   return (
     <section id="goals" aria-labelledby="goals-heading" className="scroll-mt-24 border-t border-paper-line py-8">
-      <h2 id="goals-heading" className="text-[21px] font-semibold leading-tight tracking-tight text-soot">
-        Your shared goals
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="goals-heading" className="text-[21px] font-semibold leading-tight tracking-tight text-soot">
+          Your shared goals
+        </h2>
+        {startHref ? (
+          <ButtonLink href={startHref} size="sm" tone="ink" icon={<Plus aria-hidden className="h-[18px] w-[18px]" />}>
+            Start a shared goal
+          </ButtonLink>
+        ) : null}
+      </div>
       {views.length > 0 ? (
         <p className="mt-2.5 max-w-prose text-base leading-relaxed text-soot-2">
           Shared goals you opened, chipped in to, or receive the pot from. Open one to pay in, pay it out, or take a refund.
+        </p>
+      ) : failure === 'none' ? (
+        <p className="mt-2.5 max-w-prose text-base leading-relaxed text-soot-2">
+          {known ? (
+            <>
+              Friends chip in any amount toward one target or date, and one person receives the pot. No turns and no
+              security deposit.
+              {BILLING_ENABLED ? ' Starting one is part of Premium; chipping in is not.' : null}
+            </>
+          ) : (
+            'Checking your shared goals…'
+          )}
         </p>
       ) : null}
       {unchecked ? <div className="mt-4">{unchecked}</div> : null}
